@@ -57,3 +57,4 @@ See `.env.example`.
 
 This zip is Phase 1 + initial Phase 2 scaffold. The architecture, schema and route foundation are ready, but the full end-to-end marketplace still needs subsequent implementation for complete buyer, vendor and admin workflows.
 "# abcd" 
+"# bnm" 
