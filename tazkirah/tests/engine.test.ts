@@ -25,7 +25,7 @@ const mailsSince = (t: number) => {
 test("reminder engine: due reminders go out once, follow-ups respect the tracker", async () => {
   const { upsertProfile, setPendingEmail, verifyEmailToken, inboxFor, setTrack, getProfile, unsubscribeEmailToken } = await import("@/server/appdb");
   const { tick } = await import("@/server/scheduler");
-  const { occurrencesOn } = await import("@/lib/schedule");
+  const { occurrencesOn, passagesForDay } = await import("@/lib/schedule");
   const { getLibrary } = await import("@/server/library");
   const { DEFAULT_SETTINGS } = await import("@/lib/settings");
 
@@ -59,7 +59,8 @@ test("reminder engine: due reminders go out once, follow-ups respect the tracker
   const inbox = inboxFor(id);
   assert.equal(inbox[0].deed, "salah");
   const passage = getLibrary().deeds.salah.find((p) => p.ref === inbox[0].ref)!;
-  assert.ok(passage.tone === "warning", "default tone is warning");
+  const planned = passagesForDay(occurrencesOn(settings, day), getLibrary().deeds, settings.tone, day)[0]!;
+  assert.equal(passage.ref, planned.ref, "the server sends the rotation's passage (the same one the phone app schedules)");
   assert.ok(html.includes(passage.citation), "email carries the citation");
   assert.ok(!passage.prayers || passage.prayers.includes("asr"), "prayer-specific passages only at their prayer");
 

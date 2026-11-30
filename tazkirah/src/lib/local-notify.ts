@@ -9,7 +9,7 @@ import { LocalNotifications, type LocalNotificationSchema } from "@capacitor/loc
 import type { Library } from "@/content/library-types";
 import { DEED_BY_ID } from "@/content/deeds";
 import { getAppState, setAppHook, update } from "./store";
-import { dayIndex, occurrencesOn, passagesForDay, pickPassage } from "./schedule";
+import { occurrencesOn, passagesForDay, pickPassage } from "./schedule";
 import { reminderTitle, reminderUrl, shortQuote } from "./message";
 import { addDays, ymdIn } from "./time";
 import { getJson } from "./app-data";
@@ -84,7 +84,7 @@ export async function buildSchedule(now = new Date()): Promise<LocalNotification
   for (let i = 0; i < DAYS_AHEAD && out.length < MAX_SCHEDULED; i++) {
     const day = addDays(today, i);
     const occ = occurrencesOn(s.settings, day);
-    const chosen = passagesForDay(occ, lib.deeds, s.settings.tone, dayIndex(day));
+    const chosen = passagesForDay(occ, lib.deeds, s.settings.tone, day);
     for (const [k, o] of occ.entries()) {
       if (o.at <= now) continue;
       if (o.kind === "followup" && o.prayer && (s.tracks[o.day] ?? []).includes(o.prayer)) continue;

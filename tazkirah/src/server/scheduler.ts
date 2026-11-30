@@ -1,5 +1,5 @@
 import { DEED_BY_ID } from "@/content/deeds";
-import { dayIndex, occurrencesOn, passagesForDay, pickPassage, type Occurrence } from "@/lib/schedule";
+import { occurrencesOn, passagesForDay, pickPassage, type Occurrence } from "@/lib/schedule";
 import type { LibraryPassage } from "@/content/library-types";
 import { passageBn, reminderTitle, reminderUrl, shortQuote } from "@/lib/message";
 import { addDays, ymdIn } from "@/lib/time";
@@ -61,10 +61,10 @@ export async function tick(now = new Date()) {
     if (!s.place || !s.deeds.length) continue;
     const today = ymdIn(now, s.place.tz);
     const lib = getLibrary().deeds;
-    // same rule as the phone app: one step per day, no repeat within a day
+    // same rotation as the phone app
     const due = [addDays(today, -1), today].flatMap((day) => {
       const occ = occurrencesOn(s, day);
-      const chosen = passagesForDay(occ, lib, s.tone, dayIndex(day));
+      const chosen = passagesForDay(occ, lib, s.tone, day);
       return occ.map((o, k) => ({ ...o, passage: chosen[k] }));
     }).filter((o) => o.at.getTime() <= now.getTime() && now.getTime() - o.at.getTime() < GRACE_MS);
     for (const o of due) {

@@ -101,34 +101,40 @@ export function TonePicker({ tone, examples }: { tone: Tone; examples: Record<"w
     { id: "both", title: "দুটোই, পালাক্রমে", desc: "কখনো সতর্কবাণী, কখনো ফজিলত" },
   ];
   return (
-    <div className="space-y-3" role="radiogroup" aria-label="রিমাইন্ডারের ধরন">
-      {options.map((o) => {
-        const on = tone === o.id;
-        return (
-          <button
-            key={o.id}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => updateSettings({ tone: o.id })}
-            className={`leaf block w-full p-4 text-left !shadow-none transition ${on ? "!border-green ring-1 ring-green" : "hover:!border-rule-strong"}`}
-          >
-            <span className="flex items-center gap-3">
-              <span className={`grid size-5 place-items-center rounded-full border-[1.5px] ${on ? "border-green" : "border-rule-strong"}`}>
-                {on && <span className="size-2.5 rounded-full bg-green" />}
+    <div>
+      <div className="space-y-3" role="radiogroup" aria-label="রিমাইন্ডারের ধরন">
+        {options.map((o) => {
+          const on = tone === o.id;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => updateSettings({ tone: o.id })}
+              className={`leaf block w-full p-4 text-left !shadow-none transition ${on ? "!border-green ring-1 ring-green" : "hover:!border-rule-strong"}`}
+            >
+              <span className="flex items-center gap-3">
+                <span className={`grid size-5 place-items-center rounded-full border-[1.5px] ${on ? "border-green" : "border-rule-strong"}`}>
+                  {on && <span className="size-2.5 rounded-full bg-green" />}
+                </span>
+                <span className="font-semibold text-ink">{o.title}</span>
               </span>
-              <span className="font-semibold text-ink">{o.title}</span>
-            </span>
-            <span className="mt-1 block pl-8 text-[0.88rem] text-ink-3">{o.desc}</span>
-            {o.ex && (
-              <span className="mt-3 ml-8 block border-l-2 border-rule-strong pl-3">
-                <span className="bn-text block text-[0.95rem] leading-7 text-ink-2">“{o.ex.text}”</span>
-                <span className="mt-1 block text-[0.78rem] text-ink-3">— {o.ex.citation}</span>
-              </span>
-            )}
-          </button>
-        );
-      })}
+              <span className="mt-1 block pl-8 text-[0.88rem] text-ink-3">{o.desc}</span>
+              {o.ex && (
+                <span className="mt-3 ml-8 block border-l-2 border-rule-strong pl-3">
+                  <span className="bn-text block text-[0.95rem] leading-7 text-ink-2">“{o.ex.text}”</span>
+                  <span className="mt-1 block text-[0.78rem] text-ink-3">— {o.ex.citation}</span>
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-[0.82rem] leading-6 text-ink-3">
+        একই আয়াত বা হাদিস যেন এক মাসের মধ্যে আবার না আসে — তাই কোনো আমলে বেছে নেওয়া ধরনের উদ্ধৃতি এক মাসের জন্য যথেষ্ট না থাকলে,
+        মাঝে মাঝে সেই আমলেরই অন্য ধরনের উদ্ধৃতি আসবে।
+      </p>
     </div>
   );
 }

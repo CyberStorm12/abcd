@@ -9,6 +9,10 @@
  *     text (Abu Bakr Zakaria translation for Quran; corpus Bengali for hadith).
  *     It is what a lock-screen notification shows; the full text is one tap away.
  *
+ * More passages per deed are in content/extra/<deed>.json (and <deed>.<part>.json);
+ * scripts/data/reminders.ts checks both under the same rules and writes the library
+ * the app reads, so they never reach the client bundle as source.
+ *
  * tone: "warning" = consequence of neglect (what the user asked to be reminded of),
  *       "virtue"  = reward of doing it (used when the user picks that tone, and for
  *                   voluntary deeds that carry no warning).
@@ -70,7 +74,6 @@ export const DEEDS: Deed[] = [
       { ref: "bukhari:553", tone: "warning", excerpt: "যে ব্যক্তি ‘আসরের সালাত ছেড়ে দেয় তার ‘আমল বিনষ্ট হয়ে যায়।", prayers: ["asr"] },
       { ref: "bukhari:552", tone: "warning", excerpt: "যদি কোন ব্যক্তির ‘আসরের সালাত ছুটে যায়, তাহলে যেন তার পরিবার-পরিজন ও মাল-সম্পদ সব কিছুই ধ্বংস হয়ে গেল।", prayers: ["asr"] },
       { ref: "bukhari:657", tone: "warning", excerpt: "মুনাফিকদের জন্য ফজর ও ‘ইশার সালাত অপেক্ষা অধিক ভারী সালাত আর নেই। এ দু’ সালাতের কী ফাযীলাত, তা যদি তারা জানতো, তবে হামাগুড়ি দিয়ে হলেও তারা উপস্থিত হতো।", prayers: ["fajr", "isha"] },
-      { ref: "bukhari:1143", tone: "warning", excerpt: "যে ব্যক্তির মাথা পাথর দিয়ে বিচূর্ণ করা হচ্ছিল, সে হল ঐ লোক যে কুরআন শিখে তা পরিত্যাগ করে এবং ফরজ সালাত আদায় না করে ঘুমিয়ে থাকে।" },
       { ref: "q:23:9-11", tone: "virtue" },
       { ref: "q:29:45", tone: "virtue" },
       { ref: "bukhari:527", tone: "virtue", excerpt: "আমি আল্লাহর রাসূল সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম -কে জিজ্ঞেস করলাম, কোন্ ‘আমল আল্লাহর নিকট অধিক প্রিয়? তিনি বললেন, ‘যথা সময়ে সালাত আদায় করা।" },
@@ -142,7 +145,6 @@ export const DEEDS: Deed[] = [
       { ref: "bukhari:1403", tone: "warning", excerpt: "যাকে আল্লাহ সম্পদ দান করেছেন, কিন্তু সে এর যাকাত আদায় করেনি, কিয়ামতের দিন তার সম্পদকে টেকো (বিষের তীব্রতার কারণে) মাথা বিশিষ্ট বিষধর সাপের আকৃতি দান করে তার গলায় ঝুলিয়ে দেয়া হবে।" },
       { ref: "muslim:987a", tone: "warning", excerpt: "সোনা-রূপার অধিকারী যেসব লোক এ হাক (হক) (যাকাত) আদায় করে না, কিয়ামতের দিন তার ঐ সোনা-রূপা দিয়ে তার জন্য আগুনের অনেক পাত তৈরি করা হবে, অতঃপর তা জাহান্নামের আগুনে গরম করা হবে। অতঃপর তা দিয়ে কপালদেশ ও পার্শ্বদেশ ও পিঠে দাগ দেয়া হবে।" },
       { ref: "q:2:277", tone: "virtue" },
-      { ref: "muslim:2588", tone: "virtue", excerpt: "সদাকাহ করাতে সম্পদের হ্রাস হয় না।" },
     ],
   },
 
@@ -172,7 +174,6 @@ export const DEEDS: Deed[] = [
     category: "habit",
     schedule: { type: "prayer", prayers: ["fajr", "asr"], offsetMin: 20 },
     passages: [
-      { ref: "q:20:124", tone: "warning" },
       { ref: "q:43:36", tone: "warning" },
       { ref: "q:63:9", tone: "warning" },
       { ref: "bukhari:6407", tone: "warning", excerpt: "যে তার প্রতিপালকের যিকর করে, আর যে যিকর করে না, তাদের উপমা হলো জীবিত ও মৃত ব্যক্তি।" },
@@ -238,7 +239,6 @@ export const DEEDS: Deed[] = [
     passages: [
       { ref: "tirmidhi:747", tone: "virtue", excerpt: "প্রতি সোমবার ও বৃহস্পতিবার (আল্লাহ তা'আলার দরবারে) আমল পেশ করা হয়। সুতরাং আমার আমলসমূহ যেন রোযা পালনরত অবস্থায় পেশ করা হোক এটাই আমার পছন্দনীয়।" },
       { ref: "muslim:1162b", tone: "virtue", excerpt: "সোমবারের সওম সম্পর্কে জিজ্ঞেস করা হলে তিনি বললেন, এ দিন আমি জন্মলাভ করেছি এবং এ দিনই আমি নুবুওয়াতপ্রাপ্ত হয়েছি বা আমার উপর (কুরআন) নাযিল করা হয়েছে।" },
-      { ref: "bukhari:1894", tone: "virtue", excerpt: "ঐ সত্তার শপথ, যাঁর হাতে আমার প্রাণ, অবশ্যই সওম পালনকারীর মুখের গন্ধ আল্লাহর নিকট মিসকের সুগন্ধির চাইতেও উৎকৃষ্ট" },
     ],
   },
   {
@@ -365,7 +365,6 @@ export const DEEDS: Deed[] = [
       { ref: "q:40:19", tone: "warning" },
       { ref: "bukhari:6243", tone: "warning", excerpt: "নিশ্চয়ই আল্লাহ তা‘আলা বানী আদমের জন্য যিনার একটা অংশ নির্ধারিত রেখেছেন। সে তাতে অবশ্যই জড়িত হবে। চোখের যিনা হলো দেখা, জিহবার যিনা হলো কথা বলা, কুপ্রবৃত্তি কামনা ও খাহেশ সৃষ্টি করা এবং যৌনাঙ্গ তা সত্য অথবা মিথ্যা প্রমাণ করে।" },
       { ref: "muslim:2159a", tone: "warning", excerpt: "আমি নবী সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম এর নিকট আচমকা নজর পড়া ব্যাপারে প্রশ্ন করলাম। তিনি আমাকে আদেশ করলেন, যেন আমি আমার দৃষ্টি দ্রুত ফিরিয়ে নেই।" },
-      { ref: "bukhari:6474", tone: "virtue", excerpt: "যে ব্যক্তি তার দু’চোয়ালের মাঝের বস্তু (জিহ্বা) এবং দু’রানের মাঝখানের বস্তু (লজ্জাস্থান) এর জামানত আমাকে দিবে, আমি তার জান্নাতের যিম্মাদার।" },
       { ref: "q:23:5-7", tone: "virtue" },
     ],
   },

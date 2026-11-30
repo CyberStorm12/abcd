@@ -1,4 +1,4 @@
-import { DEED_BY_ID, type PrayerName } from "@/content/deeds";
+import { DEED_BY_ID, type PrayerName, type Schedule } from "@/content/deeds";
 import type { LibraryPassage } from "@/content/library-types";
 import type { Settings, Tone } from "./settings";
 import { dayTimes, prayerEnds } from "./prayer";
@@ -97,25 +97,100 @@ export function pickPassage(lib: LibraryPassage[], tone: Tone, prayer: PrayerNam
 /** Days since 1970-01-01 for a local calendar date. */
 export const dayIndex = ({ y, m, d }: YMD) => Math.round(Date.UTC(y, m - 1, d) / 86_400_000);
 
-const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+/** How many days the rotation tries to go before showing a passage again. */
+export const FRESH_DAYS = 30;
+
+const fnv = (s: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+
+/** Reminder days of a deed before `ymd`, counted on its own calendar: every day, its weekdays, or months. */
+export function occurrenceIndex(sc: Schedule, ymd: YMD): number {
+  if (sc.type === "monthly") return ymd.y * 12 + ymd.m - 1;
+  const day = dayIndex(ymd);
+  const days = sc.type === "lastThird" ? undefined : sc.days;
+  if (!days?.length) return day;
+  const set = [...new Set(days)];
+  const e = day + 4; // 1970-01-01 was a Thursday, so e % 7 is the weekday
+  return Math.floor(e / 7) * set.length + set.filter((w) => w < e % 7).length;
+}
+
+/** Reminder days of a deed within FRESH_DAYS (a year, for a monthly one). */
+export function daysPerWindow(sc: Schedule): number {
+  if (sc.type === "monthly") return 12;
+  const days = sc.type === "lastThird" ? undefined : sc.days;
+  return days?.length ? Math.ceil((FRESH_DAYS * new Set(days).size) / 7) : FRESH_DAYS;
+}
+
+/** Spreads `minor` evenly through `major`; both keep their own order. */
+function interleave<T>(major: T[], minor: T[]): T[] {
+  if (!minor.length || !major.length) return [...major, ...minor];
+  const n = major.length + minor.length;
+  const out: T[] = [];
+  let a = 0;
+  let b = 0;
+  for (let i = 0; i < n; i++) {
+    const nextMinor = b < minor.length ? Math.floor(((b + 0.5) * n) / minor.length) : Infinity;
+    out.push(i === nextMinor || a >= major.length ? minor[b++] : major[a++]);
+  }
+  return out;
+}
+
+/**
+ * The passages a user's reminders for one deed go through, in order.
+ *
+ * Only the user's tone, unless the deed has too few of that tone to last FRESH_DAYS:
+ * then, rather than repeat sooner, the deed's other passages fill the gap (catalog
+ * order, as few as needed). Narrations about one prayer are kept only if the user
+ * is reminded at that prayer.
+ *
+ * The order is by a hash of each ref, so it is stable when passages are added, with
+ * the smaller of warnings/virtues and the prayer-specific narrations spread evenly —
+ * at most one of those per block of `perDay` entries, so each can go to its own
+ * prayer (a short list keeps only as many as fit).
+ */
+export function rotationOrder(
+  deedId: string,
+  all: LibraryPassage[],
+  tone: Tone,
+  prayers: PrayerName[] | null,
+  target: number,
+  perDay = 1,
+): LibraryPassage[] {
+  const specific = (p: LibraryPassage) => prayers !== null && Boolean(p.prayers?.length);
+  const eligible = all.filter((p) => !specific(p) || p.prayers!.some((x) => prayers!.includes(x)));
+  let pool = eligible;
+  if (tone !== "both") {
+    const preferred = eligible.filter((p) => p.tone === tone);
+    const other = eligible.filter((p) => p.tone !== tone);
+    pool = preferred.length >= target ? preferred : [...preferred, ...other.slice(0, target - preferred.length)];
+  }
+  const sorted = (xs: LibraryPassage[]) =>
+    xs.map((p) => [fnv(`${deedId}|${p.ref}`), p] as const).sort((x, y) => x[0] - y[0]).map(([, p]) => p);
+  const general = pool.filter((p) => !specific(p));
+  let special = pool.filter(specific);
+  if (perDay > 1) special = special.slice(0, Math.floor(general.length / (perDay - 1)));
+  const w = sorted(general.filter((p) => p.tone === "warning"));
+  const v = sorted(general.filter((p) => p.tone === "virtue"));
+  return interleave(w.length >= v.length ? interleave(w, v) : interleave(v, w), sorted(special));
+}
 
 /**
  * Chooses the passage for each of one day's reminders.
  *
- * For each deed, its general passages (not tied to a prayer) are read in a fixed cycle:
- * the day's reminders take consecutive entries, and each day starts S entries further on,
- * where S ≥ the number of reminders that day and shares no factor with the list length. So:
- *  - reminders of the same day never share a passage (when there are enough passages);
- *  - a given reminder (e.g. Dhuhr) never shows yesterday's passage, and over the days it
- *    goes through the whole list.
- * Prayer-specific narrations (e.g. about Asr) take that prayer's place every other day,
- * and are offered first to its "time is running out" follow-up.
+ * Each deed walks its rotationOrder: every reminder day takes the next block of
+ * entries, one per reminder, so a passage comes back only after the whole list has
+ * been shown — after FRESH_DAYS when the list is long enough. Narrations about one
+ * prayer go to that prayer's reminder. "Time is running out" follow-ups walk the
+ * same list half a cycle away, so they never meet the day's own reminders.
  */
 export function passagesForDay(
   occurrences: Pick<Occurrence, "deedId" | "prayer" | "kind">[],
   lib: Record<string, LibraryPassage[]>,
   tone: Tone,
-  day: number,
+  ymd: YMD,
 ): (LibraryPassage | null)[] {
   const result: (LibraryPassage | null)[] = occurrences.map(() => null);
   const byDeed = new Map<string, number[]>();
@@ -123,44 +198,41 @@ export function passagesForDay(
 
   for (const [deedId, idxs] of byDeed) {
     const all = lib[deedId];
-    if (!all?.length) continue;
-    const toned = tone === "both" ? all : all.filter((p) => p.tone === tone);
-    const pool = toned.length ? toned : all; // voluntary deeds may have no warnings
-    const general = pool.filter((p) => !p.prayers?.length);
-    const base = general.length ? general : pool;
-    const u = base.length;
-    const used = new Set<string>();
-    const specificFor = (o: Pick<Occurrence, "prayer">) => (o.prayer ? pool.filter((p) => p.prayers?.includes(o.prayer!)) : []);
-    const take = (p: LibraryPassage, i: number) => {
-      used.add(p.ref);
-      result[i] = p;
-    };
-
+    const sc = DEED_BY_ID[deedId]?.schedule;
+    if (!all?.length || !sc) continue;
+    const prayers = sc.type === "prayer" ? [...new Set(idxs.map((i) => occurrences[i].prayer).filter((p): p is PrayerName => !!p))] : null;
     const mains = idxs.filter((i) => occurrences[i].kind === "main");
     const follows = idxs.filter((i) => occurrences[i].kind === "followup");
-    let stride = Math.max(1, mains.length);
-    while (u > 1 && gcd(stride, u) !== 1) stride++;
+    const order = rotationOrder(deedId, all, tone, prayers, daysPerWindow(sc) * idxs.length, Math.max(mains.length, follows.length));
+    const n = order.length;
+    if (!n) continue;
+    const step = occurrenceIndex(sc, ymd);
 
-    mains.forEach((i, k) => {
-      const specific = specificFor(occurrences[i]);
-      if (specific.length && day % 2 === 0) {
-        const sp = specific[Math.floor(day / 2) % specific.length];
-        if (!used.has(sp.ref)) return take(sp, i);
+    const walk = (slots: number[], start: number) => {
+      const free = new Set(slots);
+      const rest: LibraryPassage[] = [];
+      const forPrayer = (p: LibraryPassage) =>
+        prayers && p.prayers?.length ? slots.find((i) => free.has(i) && p.prayers!.includes(occurrences[i].prayer!)) : undefined;
+      for (let j = 0; j < slots.length; j++) {
+        const p = order[(start + j) % n];
+        if (!(prayers && p.prayers?.length)) {
+          rest.push(p);
+          continue;
+        }
+        const at = forPrayer(p);
+        if (at !== undefined) {
+          result[at] = p;
+          free.delete(at);
+          continue;
+        }
+        // unreachable while rotationOrder keeps one per block; never show it at another prayer
+        const sub = Array.from({ length: n }, (_, t) => order[(start + slots.length + t) % n]).find((q) => !q.prayers?.length);
+        rest.push(sub ?? p);
       }
-      const start = (stride * day + k) % u;
-      let pick = base[start];
-      for (let j = 0; j < u && used.has(pick.ref); j++) pick = base[(start + j) % u];
-      take(pick, i);
-    });
-
-    follows.forEach((i, k) => {
-      const specific = specificFor(occurrences[i]);
-      const rotated = specific.map((_, j) => specific[(j + Math.floor(day / 2)) % specific.length]);
-      const start = (stride * day + mains.length + k) % u;
-      const rest = base.map((_, j) => base[(start + j) % u]);
-      const candidates = [...rotated, ...rest];
-      take(candidates.find((p) => !used.has(p.ref)) ?? candidates[0], i);
-    });
+      for (const i of slots) if (free.has(i)) result[i] = rest.shift() ?? null;
+    };
+    walk(mains, mains.length * step);
+    walk(follows, follows.length * step + Math.floor(n / 2));
   }
   return result;
 }

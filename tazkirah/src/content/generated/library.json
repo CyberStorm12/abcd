@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-30T16:41:24.779Z",
+ "generatedAt": "2026-11-30T18:57:53.564Z",
  "deeds": {
   "salah": [
    {
@@ -173,20 +173,6 @@
     "bn": "আবূ হুরাইরাহ্ (রাযি.) হতে বর্ণিত। তিনি বলেন যে, নবী সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম বলেছেনঃ মুনাফিকদের জন্য ফজর ও ‘ইশার সালাত অপেক্ষা অধিক ভারী সালাত আর নেই। এ দু’ সালাতের কী ফাযীলাত, তা যদি তারা জানতো, তবে হামাগুড়ি দিয়ে হলেও তারা উপস্থিত হতো। (রাসূলুল্লাহ্ সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম বলেন) আমি ইচ্ছে করেছিলাম যে, মুয়ায্যিনকে ইকামাত দিতে বলি এবং কাউকে লোকদের ইমামত করতে বলি, আর আমি নিজে একটি আগুনের মশাল নিয়ে গিয়ে অতঃপর যারা সালাতে আসেনি, তাদের উপর আগুন ধরিয়ে দেই। (৬৪৪) (আধুনিক প্রকাশনীঃ ৬১৭, ইসলামিক ফাউন্ডেশনঃ)",
     "en": "Narrated Abu Huraira:The Prophet (ﷺ) said, \"No prayer is heavier upon the hypocrites than the Fajr and the `Isha' prayers and if they knew what is in them (in reward), they would have attended them, even if (it was) crawling. Certainly, I felt the urge to order the Mu'adh-dhin (call-maker) so that he would pronounce Iqama, then order a man to lead the people (in prayer), then take a flame of fire so that I burn (the houses) upon those who had not left for the prayer yet",
     "excerpt": "মুনাফিকদের জন্য ফজর ও ‘ইশার সালাত অপেক্ষা অধিক ভারী সালাত আর নেই। এ দু’ সালাতের কী ফাযীলাত, তা যদি তারা জানতো, তবে হামাগুড়ি দিয়ে হলেও তারা উপস্থিত হতো।",
-    "grade": {
-     "class": "sahih",
-     "by": []
-    }
-   },
-   {
-    "ref": "bukhari:1143",
-    "kind": "hadith",
-    "tone": "warning",
-    "citation": "সহীহ বুখারী ১১৪৩",
-    "ar": "حَدَّثَنَا مُؤَمَّلُ بْنُ هِشَامٍ، قَالَ حَدَّثَنَا إِسْمَاعِيلُ، قَالَ حَدَّثَنَا عَوْفٌ، قَالَ حَدَّثَنَا أَبُو رَجَاءٍ، قَالَ حَدَّثَنَا سَمُرَةُ بْنُ جُنْدَبٍ ـ رضى الله عنه ـ عَنِ النَّبِيِّ صلى الله عليه وسلم فِي الرُّؤْيَا قَالَ ‏ \"‏ أَمَّا الَّذِي يُثْلَغُ رَأْسُهُ بِالْحَجَرِ فَإِنَّهُ يَأْخُذُ الْقُرْآنَ فَيَرْفِضُهُ وَيَنَامُ عَنِ الصَّلاَةِ الْمَكْتُوبَةِ ‏\"‏‏.‏",
-    "bn": "সামুরাহ ইবনু জুনদাব (রাযি.) সূত্রে নবী সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম হতে বর্ণিত। তিনি তাঁর স্বপ্ন বর্ণনার এক পর্যায়ে বলেছেন, যে ব্যক্তির মাথা পাথর দিয়ে বিচূর্ণ করা হচ্ছিল, সে হল ঐ লোক যে কুরআন শিখে তা পরিত্যাগ করে এবং ফরজ সালাত আদায় না করে ঘুমিয়ে থাকে।* (৮৪৫) (আধুনিক প্রকাশনীঃ ১০৭২. , ইসলামিক ফাউন্ডেশনঃ)",
-    "en": "Narrated Samura bin Jundab:The Prophet (ﷺ) said in his narration of a dream that he saw, \"He whose head was being crushed with a stone was one who learnt the Qur'an but never acted on it, and slept ignoring the compulsory prayers",
-    "excerpt": "যে ব্যক্তির মাথা পাথর দিয়ে বিচূর্ণ করা হচ্ছিল, সে হল ঐ লোক যে কুরআন শিখে তা পরিত্যাগ করে এবং ফরজ সালাত আদায় না করে ঘুমিয়ে থাকে।",
     "grade": {
      "class": "sahih",
      "by": []
@@ -870,20 +856,6 @@
     "en": "Indeed, those who believe and do righteous deeds and establish prayer and give zakāh will have their reward with their Lord, and there will be no fear concerning them, nor will they grieve.",
     "excerpt": null,
     "grade": null
-   },
-   {
-    "ref": "muslim:2588",
-    "kind": "hadith",
-    "tone": "virtue",
-    "citation": "সহীহ মুসলিম ২৫৮৮",
-    "ar": "حَدَّثَنَا يَحْيَى بْنُ أَيُّوبَ، وَقُتَيْبَةُ، وَابْنُ، حُجْرٍ قَالُوا حَدَّثَنَا إِسْمَاعِيلُ، - وَهُوَ ابْنُ جَعْفَرٍ - عَنِ الْعَلاَءِ، عَنْ أَبِيهِ، عَنْ أَبِي هُرَيْرَةَ، عَنْ رَسُولِ اللَّهِ صلى الله عليه وسلم قَالَ ‏ \"‏ مَا نَقَصَتْ صَدَقَةٌ مِنْ مَالٍ وَمَا زَادَ اللَّهُ عَبْدًا بِعَفْوٍ إِلاَّ عِزًّا وَمَا تَوَاضَعَ أَحَدٌ لِلَّهِ إِلاَّ رَفَعَهُ اللَّهُ ‏\"‏ ‏.‏",
-    "bn": "ইয়াহইয়া ইবনু আইয়্যুব, কুতাইবাহ ও ইবনু হুজর (রহঃ) ..... আবু হুরাইরাহ (রাযিঃ) থেকে বর্ণিত। রসূলুল্লাহ সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম বলেছেন, সদাকাহ করাতে সম্পদের হ্রাস হয় না। যে ব্যক্তি ক্ষমা করে আল্লাহ তার মর্যাদা বাড়িয়ে দেন। আর কেউ আল্লাহর সম্ভষ্টি লাভে বিনীত হলে তিনি তার মর্যাদা সমুন্নত করে দেন। (ইসলামিক ফাউন্ডেশন ৬৩৫৬, ইসলামিক সেন্টার)",
-    "en": "Abu Huraira reported Allah's Messenger (ﷺ) as saying:Charity does not decrease wealth, no one forgives another except that Allah increases his honor, and no one humbles himself for the sake of Allah except that Allah raises his status",
-    "excerpt": "সদাকাহ করাতে সম্পদের হ্রাস হয় না।",
-    "grade": {
-     "class": "sahih",
-     "by": []
-    }
    }
   ],
   "quran": [
@@ -1062,27 +1034,6 @@
    }
   ],
   "adhkar": [
-   {
-    "ref": "q:20:124",
-    "kind": "quran",
-    "tone": "warning",
-    "citation": "সূরা ত্বা-হা ২০:১২৪",
-    "ar": "وَمَنْ أَعْرَضَ عَن ذِكْرِى فَإِنَّ لَهُۥ مَعِيشَةً ضَنكًا وَنَحْشُرُهُۥ يَوْمَ ٱلْقِيَـٰمَةِ أَعْمَىٰ ۝١٢٤",
-    "bn": "‘আর যে আমার স্মরণ থেকে বিমুখ থাকবে, নিশ্চয় তার জীবন-যাপন হবে সংকুচিত এবং আমরা তাকে কিয়ামতের দিন জমায়েত করব অন্ধ অবস্থায়।",
-    "bnAyahs": [
-     {
-      "n": 124,
-      "ar": "وَمَنْ أَعْرَضَ عَن ذِكْرِى فَإِنَّ لَهُۥ مَعِيشَةً ضَنكًا وَنَحْشُرُهُۥ يَوْمَ ٱلْقِيَـٰمَةِ أَعْمَىٰ",
-      "bn": "‘আর যে আমার স্মরণ থেকে বিমুখ থাকবে, নিশ্চয় তার জীবন-যাপন হবে সংকুচিত এবং আমরা তাকে কিয়ামতের দিন জমায়েত করব অন্ধ অবস্থায়।",
-      "bnTaisirul": "আর যে আমার স্মরণ থেকে মুখ ফিরিয়ে নেবে, তার জীবিকা হবে সংকীর্ণ আর তাকে কিয়ামাতের দিন উত্থিত করব অন্ধ অবস্থায়।’",
-      "bnMuhiuddin": "এবং যে আমার স্মরণ থেকে মুখ ফিরিয়ে নেবে, তার জীবিকা সংকীর্ণ হবে এবং আমি তাকে কেয়ামতের দিন অন্ধ অবস্থায় উত্থিত করব।",
-      "en": "And whoever turns away from My remembrance - indeed, he will have a depressed [i.e., difficult] life, and We will gather [i.e., raise] him on the Day of Resurrection blind.\""
-     }
-    ],
-    "en": "And whoever turns away from My remembrance - indeed, he will have a depressed [i.e., difficult] life, and We will gather [i.e., raise] him on the Day of Resurrection blind.\"",
-    "excerpt": null,
-    "grade": null
-   },
    {
     "ref": "q:43:36",
     "kind": "quran",
@@ -1710,20 +1661,6 @@
     "bn": "মুহাম্মাদ ইবনুল মুসান্না ও মুহাম্মাদ ইবনু বাশশার (রহঃ) ..... আবূ কাতাদাহ আল আনসারী (রাযিঃ) থেকে বর্ণিত যে, রসূলুল্লাহ সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম এর সওম সম্পর্কে জিজ্ঞেস করা হল। এতে রসূলুল্লাহ সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম অসন্তুষ্ট হলেন। তখন উমর (রাযিঃ) বললেন, আমরা আল্লাহর উপর (আমাদের) প্রতিপালক হিসেবে, ইসলামের উপর (আমাদের) দীন হিসেবে, মুহাম্মাদ সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম এর উপর (আমাদের) রসূল হিসেবে এবং আমাদের কৃত বাই’আতের উপর আমরা সন্তুষ্ট। অতঃপর সারা বছর সওম পালন সম্পর্কে জিজ্ঞেস করা হল। তিনি বললেন, সে সওম পালন করেনি, ইফত্বারও করেনি, সে সওম পালন করেনি এবং সওমহীনও থাকেনি। অতঃপর একাধারে দু'দিন সওম পালন করা ও একদিন সওম পালন না করা সম্পর্কে জিজ্ঞেস করা হল। তিনি বললেন, এভাবে সওম পালনের সামর্থ্য কার আছে? অতঃপর একদিন সওম পালন ও দু'দিন সওম ত্যাগ করা সম্পর্কে জিজ্ঞেস করা হল। তিনি বললেন, আল্লাহ যেন আমাদের এরূপ সওম পালনের সামর্থ্য দান করেন। অতঃপর একদিন সওম পালন করা ও একদিন না করা সম্পর্কে জিজ্ঞেস করা হল। তিনি বললেন, তা আমার ভাই দাউদ (আঃ) এর সওম। অতঃপর সোমবারের সওম সম্পর্কে জিজ্ঞেস করা হলে তিনি বললেন, এ দিন আমি জন্মলাভ করেছি এবং এ দিনই আমি নুবুওয়াতপ্রাপ্ত হয়েছি বা আমার উপর (কুরআন) নাযিল করা হয়েছে। তিনি আরও বললেন, প্রতি মাসে তিনদিন এবং গোটা রমযান মাস সওম পালন করাই হল সারা বছর সওম পালনের সমতুল্য। অতঃপর আরাফাহ দিবসের সওম সম্পর্কে জিজ্ঞেস করা হলে তিনি বললেন, তাতে পূর্ববর্তী বছর ও পরবর্তী বছরের গুনাহের কাফফারাহ হয়ে যাবে। অতঃপর আশুরার সওম সম্পর্কে জিজ্ঞেস করা হলে তিনি বললেন, বিগত বছরের গুনাহের কাফফারাহ হয়ে যাবে। এ হাদীসে শু'বাহ এর বর্ণনায় আরও আছে, “অতঃপর সোমবার ও বৃহস্পতিবারের সওম সম্পর্কে জিজ্ঞেস করা হল।\" কিন্তু আমাদের বৃহস্পতিবারের কথা ভুলবশতঃ বর্ণিত হয়েছে, তাই আমরা তার উল্লেখ করা থেকে বিরত থাকলাম। (ইসলামিক ফাউন্ডেশন ২৬১৪, ইসলামীক সেন্টার)",
     "en": "Abu Qatada al-Ansari (Allah be pleased with him) reported that the Messenger of Allah (ﷺ) was asked about his fasting. The Messenger of Allah (ﷺ) felt annoyed. Thereupon 'Umar (Allah be pleased with him) said:We are pleased with Allah as the Lord, with Islam as our Code of Life, with Muhammad as the Messenger and with our pledge (to you for willing and cheerful submission) as a (sacred) commitment. He was then asked about perpetual fasting, whereupon he said: He neither fasted nor did he break it, or he did not fast and he did not break it. He was then asked about fasting for two days and breaking one day. He (the Holy Prophet) said: And who has strength enough to do it? He was asked about fasting for a day and breaking for two days, whereupon he said: May Allah bestow upon us strength to do it. He was then asked about fasting for a day and breaking on the other, whereupon he said: That is the fasting of my brother David (peace be upon him). He was then asked about fasting on Monday, whereupon he said: It was the day on which I was born. on which I was commissioned with prophethood or revelation was sent to me, (and he further) said: Three days' fasting every month and of the whole of Ramadan every year is a perpetual fast. He was asked about fasting on the day of 'Arafa (9th of Dhu'I-Hijja), whereupon he said: It expiates the sins of the preceding year and the coming year. He was asked about fasting on the day of 'Ashura (10th of Muharram), whereupon be said: It expiates the sins of the preceding year. (Imam Muslim said that in this hadith there is a) narration of Imam Shu'ba that he was asked about fasting on Monday and Thursday, but we (Imam Muslim) did not mention Thursday for we found it as an error (in reporting)",
     "excerpt": "সোমবারের সওম সম্পর্কে জিজ্ঞেস করা হলে তিনি বললেন, এ দিন আমি জন্মলাভ করেছি এবং এ দিনই আমি নুবুওয়াতপ্রাপ্ত হয়েছি বা আমার উপর (কুরআন) নাযিল করা হয়েছে।",
-    "grade": {
-     "class": "sahih",
-     "by": []
-    }
-   },
-   {
-    "ref": "bukhari:1894",
-    "kind": "hadith",
-    "tone": "virtue",
-    "citation": "সহীহ বুখারী ১৮৯৪",
-    "ar": "حَدَّثَنَا عَبْدُ اللَّهِ بْنُ مَسْلَمَةَ، عَنْ مَالِكٍ، عَنْ أَبِي الزِّنَادِ، عَنِ الأَعْرَجِ، عَنْ أَبِي هُرَيْرَةَ ـ رضى الله عنه ـ أَنَّ رَسُولَ اللَّهِ صلى الله عليه وسلم قَالَ ‏ \"‏ الصِّيَامُ جُنَّةٌ، فَلاَ يَرْفُثْ وَلاَ يَجْهَلْ، وَإِنِ امْرُؤٌ قَاتَلَهُ أَوْ شَاتَمَهُ فَلْيَقُلْ إِنِّي صَائِمٌ‏.‏ مَرَّتَيْنِ، وَالَّذِي نَفْسِي بِيَدِهِ لَخُلُوفُ فَمِ الصَّائِمِ أَطْيَبُ عِنْدَ اللَّهِ تَعَالَى مِنْ رِيحِ الْمِسْكِ، يَتْرُكُ طَعَامَهُ وَشَرَابَهُ وَشَهْوَتَهُ مِنْ أَجْلِي، الصِّيَامُ لِي، وَأَنَا أَجْزِي بِهِ، وَالْحَسَنَةُ بِعَشْرِ أَمْثَالِهَا ‏\"‏‏.‏",
-    "bn": "আবূ হুরাইরাহ্ (রাঃ) হতে বর্ণিত। আল্লাহর রাসূল সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম বলেছেনঃ সিয়াম ঢাল স্বরূপ। সুতরাং অশ্লীলতা করবে না এবং মূর্খের মত কাজ করবে না। যদি কেউ তার সাথে ঝগড়া করতে চায়, তাকে গালি দেয়, তবে সে যেন দুই বার বলে, আমি সওম পালন করছি। ঐ সত্তার শপথ, যাঁর হাতে আমার প্রাণ, অবশ্যই সওম পালনকারীর মুখের গন্ধ আল্লাহর নিকট মিসকের সুগন্ধির চাইতেও উৎকৃষ্ট, সে আমার জন্য আহার, পান ও কামাচার পরিত্যাগ করে। সিয়াম আমারই জন্য। তাই এর পুরস্কার আমি নিজেই দান করব। আর প্রত্যেক নেক কাজের বিনিময় দশ গুণ। (১৯০৪, ৫৯২৭, ৭৪৯২, ৭৫৩৮, মুসলিম ১৩/২৯, হাঃ ১১৫১, আহমাদ ৭৩০৮) (আধুনিক প্রকাশনীঃ ১৭৫৯, ইসলামিক ফাউন্ডেশনঃ)",
-    "en": "Narrated Abu Huraira:Allah's Messenger (ﷺ) said, \"Fasting is a shield (or a screen or a shelter). So, the person observing fasting should avoid sexual relation with his wife and should not behave foolishly and impudently, and if somebody fights with him or abuses him, he should tell him twice, 'I am fasting.\" The Prophet (ﷺ) added, \"By Him in Whose Hands my soul is, the smell coming out from the mouth of a fasting person is better in the sight of Allah than the smell of musk. (Allah says about the fasting person), 'He has left his food, drink and desires for My sake. The fast is for Me. So I will reward (the fasting person) for it and the reward of good deeds is multiplied ten times",
-    "excerpt": "ঐ সত্তার শপথ, যাঁর হাতে আমার প্রাণ, অবশ্যই সওম পালনকারীর মুখের গন্ধ আল্লাহর নিকট মিসকের সুগন্ধির চাইতেও উৎকৃষ্ট",
     "grade": {
      "class": "sahih",
      "by": []
@@ -2669,20 +2606,6 @@
     "bn": "কুতাইবাহ ইবনু সাঈদ, আবূ বাকর ইবনু আবূ শাইবাহ ও যুহায়র ইবনু হারব (রহঃ) ...... জারীর ইবনু আবদুল্লাহ (রাযিঃ) হতে বর্ণিত। তিনি বলেন, আমি নবী সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম এর নিকট আচমকা নজর পড়া ব্যাপারে প্রশ্ন করলাম। তিনি আমাকে আদেশ করলেন, যেন আমি আমার দৃষ্টি দ্রুত ফিরিয়ে নেই। (ইসলামিক ফাউন্ডেশন ৫৪৫৯, ইসলামিক সেন্টার)",
     "en": "Jarir b. 'Abdullah reported:I asked Allah's Messenger (ﷺ) about the sudden glance (that is cast) on the face (of a non-Mahram). He commanded me that I should turn away my eyes",
     "excerpt": "আমি নবী সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম এর নিকট আচমকা নজর পড়া ব্যাপারে প্রশ্ন করলাম। তিনি আমাকে আদেশ করলেন, যেন আমি আমার দৃষ্টি দ্রুত ফিরিয়ে নেই।",
-    "grade": {
-     "class": "sahih",
-     "by": []
-    }
-   },
-   {
-    "ref": "bukhari:6474",
-    "kind": "hadith",
-    "tone": "virtue",
-    "citation": "সহীহ বুখারী ৬৪৭৪",
-    "ar": "حَدَّثَنَا مُحَمَّدُ بْنُ أَبِي بَكْرٍ الْمُقَدَّمِيُّ، حَدَّثَنَا عُمَرُ بْنُ عَلِيٍّ، سَمِعَ أَبَا حَازِمٍ، عَنْ سَهْلِ بْنِ سَعْدٍ، عَنْ رَسُولِ اللَّهِ صلى الله عليه وسلم قَالَ ‏ \"‏ مَنْ يَضْمَنْ لِي مَا بَيْنَ لَحْيَيْهِ وَمَا بَيْنَ رِجْلَيْهِ أَضْمَنْ لَهُ الْجَنَّةَ ‏\"‏‏.‏",
-    "bn": "«وَمَنْ كَانَ يُؤْمِنُ بِاللَّهِ وَالْيَوْمِ الآخِرِ فَلْيَقُلْ خَيْرًا، أَوْ لِيَصْمُتْ». وَقَوْلِهِ تَعَالَى: (مَا يَلْفِظُ مِنْ قَوْلٍ إِلاَّ لَدَيْهِ رَقِيبٌ عَتِيدٌ). নবী সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম এর বাণীঃ আর যে ব্যক্তি আল্লাহ্ ও আখিরাতের প্রতি ঈমান রাখে, সে যেন ভাল কথা বলে অথবা চুপ থাকে। আল্লাহর বাণীঃ যে কথাই মানুষ উচ্চারণ করে (তা সংরক্ষণের জন্য) তার নিকটে একজন সদা তৎপর প্রহরী আছে। (সূরাহ ক্বাফ ৫০/১৮) ৬৪৭৪. সাহল ইবনু সা‘দ (রাঃ) হতে বর্ণিত। রাসূলুল্লাহ্ সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম বলেছেনঃ যে ব্যক্তি তার দু’চোয়ালের মাঝের বস্তু (জিহ্বা) এবং দু’রানের মাঝখানের বস্তু (লজ্জাস্থান) এর জামানত আমাকে দিবে, আমি তার জান্নাতের যিম্মাদার।[1] (আধুনিক প্রকাশনী- ৬০২৪, ইসলামিক ফাউন্ডেশন)",
-    "en": "Narrated Sahl bin Sa`d:Allah's Messenger (ﷺ) said, \"Whoever can guarantee (the chastity of) what is between his two jaw-bones and what is between his two legs (i.e. his tongue and his private parts), I guarantee Paradise for him",
-    "excerpt": "যে ব্যক্তি তার দু’চোয়ালের মাঝের বস্তু (জিহ্বা) এবং দু’রানের মাঝখানের বস্তু (লজ্জাস্থান) এর জামানত আমাকে দিবে, আমি তার জান্নাতের যিম্মাদার।",
     "grade": {
      "class": "sahih",
      "by": []

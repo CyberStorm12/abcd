@@ -5,6 +5,7 @@ import { getLibrary } from "@/server/library";
 import { refHref } from "@/lib/citation";
 import { bn } from "@/lib/bn";
 import { Divider } from "@/components/ornament";
+import { IconChevron } from "@/components/icons";
 
 export const metadata: Metadata = { title: "নীতিমালা ও উৎস" };
 
@@ -30,6 +31,7 @@ export default function AboutPage() {
           ["শুধু কুরআন ও হাদিস", "অ্যাপে দেখানো প্রতিটি ধর্মীয় বক্তব্য কুরআনের আয়াত বা হাদিসের মূল পাঠ থেকে হুবহু নেওয়া, রেফারেন্সসহ। আমরা নিজেরা কোনো ধর্মীয় কথা, সারাংশ, ব্যাখ্যা বা ফতোয়া লিখি না; কোনো এআই দিয়েও লেখানো হয় না। অ্যাপের নিজের লেখা অংশ (যেমন “আসরের সময় হয়েছে”) শুধু সময় বা অ্যাপের কাজ বোঝায়।"],
           ["রিমাইন্ডারে শুধু সহীহ ও হাসান হাদিস", "সহীহ বুখারী ও সহীহ মুসলিমের হাদিস সহীহ হিসেবে গৃহীত। অন্যান্য গ্রন্থের ক্ষেত্রে উৎসে থাকা মুহাদ্দিসদের মান-নির্ণয় (প্রধানত শায়খ আলবানী) দেখানো হয়। যঈফ, মাওযূ বা মুনকার কোনো হাদিস রিমাইন্ডারে পাঠানো হয় না — বিল্ডের সময় স্বয়ংক্রিয়ভাবে যাচাই হয়।"],
           ["হুবহু উদ্ধৃতি, যন্ত্রে যাচাই করা", "নোটিফিকেশনের ছোট জায়গায় হাদিসের মূল বক্তব্যের অংশটুকু দেখানো হয়। সেই অংশ উৎসের বাংলা পাঠের হুবহু অংশ কি না, তা প্রতিবার বিল্ডের সময় প্রোগ্রাম মিলিয়ে দেখে; না মিললে অ্যাপ তৈরিই হয় না। পূর্ণ হাদিস সবসময় এক চাপ দূরে।"],
+          ["একই উদ্ধৃতি বারবার নয়", "প্রতিটি আমলের উদ্ধৃতিগুলো একটি নির্দিষ্ট ক্রমে ঘুরে আসে: পুরো তালিকা দেখানো শেষ না হলে কোনোটি আবার আসে না, আর তালিকা যথেষ্ট বড় হলে এক মাসের মধ্যে কোনো পুনরাবৃত্তি হয় না। কোনো নির্দিষ্ট ওয়াক্তের হাদিস (যেমন আসর-সংক্রান্ত) শুধু সেই ওয়াক্তেই আসে।"],
           ["অনুবাদ", "কুরআনের অনুবাদগুলো পরিচিত আলেমদের করা; অনুবাদকের টীকা-চিহ্ন (ব্যাখ্যা) বাদ দেওয়া হয়েছে। অনুবাদ মূল আরবির অর্থ বোঝার সহায়ক — মূল সবসময় পাশে দেওয়া থাকে।"],
           ["“হাদিসে উদ্ধৃত আয়াত”", "কোনো হাদিসের আরবি পাঠে একটি আয়াতের শব্দাবলি হুবহু থাকলে প্রোগ্রাম তা মিলিয়ে দেখায়। এটি তাফসির বা ব্যাখ্যা নয় — শুধু দুই মূল পাঠের শাব্দিক মিল।"],
           ["গোপনীয়তা", "নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না। ডিভাইসটি একটি এলোমেলো কোড দিয়ে চেনা হয়। এলাকা শুধু নামাজের সময় হিসাবের জন্য, আর ইমেইল শুধু যাচাইয়ের পর রিমাইন্ডার পাঠাতে ব্যবহৃত হয়। “আমল” পাতা থেকে সব তথ্য মুছে ফেলা যায়।"],
@@ -69,32 +71,43 @@ export default function AboutPage() {
           রিমাইন্ডারে যা পাঠানো হয়
         </h2>
         <p className="mt-1 mb-6 text-[0.92rem] text-ink-3">
-          {bn(DEEDS.length)}টি আমলের জন্য মোট {bn(totalPassages)}টি যাচাই করা উদ্ধৃতি — যেকোনোটিতে চাপ দিয়ে মূল পাঠ দেখুন।
+          {bn(DEEDS.length)}টি আমলের জন্য মোট {bn(totalPassages)}টি যাচাই করা উদ্ধৃতি — আমলে চাপ দিয়ে তালিকা খুলুন, যেকোনো উদ্ধৃতিতে চাপ দিয়ে মূল পাঠ দেখুন।
         </p>
         <div className="space-y-8">
           {cats.map((c) => (
             <div key={c}>
               <h3 className="eyebrow mb-3">{CATEGORY_LABELS[c].title}</h3>
-              <dl className="space-y-4">
-                {DEEDS.filter((d) => d.category === c).map((d) => (
-                  <div key={d.id}>
-                    <dt className="font-semibold text-ink">{d.title}</dt>
-                    <dd className="mt-1.5 flex flex-wrap gap-1.5">
-                      {(lib.deeds[d.id] ?? []).map((p) => (
-                        <Link
-                          key={p.ref}
-                          href={refHref(p.ref)}
-                          className={`rounded-full border px-2.5 py-0.5 text-[0.78rem] transition hover:border-ink-3 ${
-                            p.tone === "warning" ? "border-madder/30 text-madder" : "border-green/30 text-green"
-                          }`}
-                        >
-                          {p.citation}
-                        </Link>
-                      ))}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <div className="divide-y divide-rule border-y border-rule">
+                {DEEDS.filter((d) => d.category === c).map((d) => {
+                  const list = lib.deeds[d.id] ?? [];
+                  const warnings = list.filter((p) => p.tone === "warning").length;
+                  return (
+                    <details key={d.id} className="group">
+                      <summary className="flex cursor-pointer list-none items-baseline gap-3 py-3 [&::-webkit-details-marker]:hidden">
+                        <IconChevron size={15} className="shrink-0 self-center text-ink-3 transition-transform group-open:rotate-90" />
+                        <span className="font-semibold text-ink">{d.title}</span>
+                        <span className="ml-auto shrink-0 text-[0.8rem] text-ink-3">
+                          {bn(list.length)}টি · <span className="text-madder">{bn(warnings)} সতর্কবাণী</span> ·{" "}
+                          <span className="text-green">{bn(list.length - warnings)} ফজিলত</span>
+                        </span>
+                      </summary>
+                      <div className="flex flex-wrap gap-1.5 pb-4 pl-7">
+                        {list.map((p) => (
+                          <Link
+                            key={p.ref}
+                            href={refHref(p.ref)}
+                            className={`rounded-full border px-2.5 py-0.5 text-[0.78rem] transition hover:border-ink-3 ${
+                              p.tone === "warning" ? "border-madder/30 text-madder" : "border-green/30 text-green"
+                            }`}
+                          >
+                            {p.citation}
+                          </Link>
+                        ))}
+                      </div>
+                    </details>
+                  );
+                })}
+              </div>
             </div>
           ))}
         </div>
