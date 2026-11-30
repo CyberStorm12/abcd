@@ -151,6 +151,9 @@ button {
   .rubric[data-tone="virtue"] {
     color: var(--green-2);
   }
+  .rubric[data-tone="guidance"] {
+    color: var(--ink-2);
+  }
 
   /* Quran Arabic — generous leading for harakat */
   .ar-quran {

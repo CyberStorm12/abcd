@@ -4,6 +4,7 @@ import path from "node:path";
 import { config } from "./config";
 import type { LibraryPassage } from "@/content/library-types";
 import { GRADE_CLASS_BN } from "@/lib/grades";
+import { TONE_LABEL } from "@/lib/tone";
 
 type Transport = ReturnType<typeof nodemailer.createTransport>;
 let transport: Transport | null = null;
@@ -69,8 +70,8 @@ export function reminderEmail(opts: {
   deedTitle: string;
 }) {
   const { passage: p, bnText } = opts;
-  const toneLabel = p.tone === "warning" ? "সতর্কবাণী" : "ফজিলত";
-  const toneColor = p.tone === "warning" ? C.madder : C.green;
+  const toneLabel = TONE_LABEL[p.tone];
+  const toneColor = p.tone === "warning" ? C.madder : p.tone === "virtue" ? C.green : C.ink2;
   const grade = p.grade ? ` · ${GRADE_CLASS_BN[p.grade.class]}` : "";
   const arabic =
     p.kind === "quran"

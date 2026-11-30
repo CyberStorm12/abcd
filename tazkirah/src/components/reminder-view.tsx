@@ -7,6 +7,7 @@ import { reminderTitle, reminderUrl } from "@/lib/message";
 import { GradeBadge, GradeDetails, HadithBn, SourceLink } from "./passage";
 import { AyahTexts, CopyButton, EnglishToggleText, MarkPrayed, ShareButton } from "./client-bits";
 import { Divider } from "./ornament";
+import { TONE_LABEL } from "@/lib/tone";
 
 /**
  * What a reminder opens: the verified passage in full. Rendered from the
@@ -37,7 +38,7 @@ export function ReminderView({
 
       <div className="mt-8 space-y-6">
         <span className="rubric" data-tone={passage.tone}>
-          {passage.tone === "warning" ? "সতর্কবাণী" : "ফজিলত"}
+          {TONE_LABEL[passage.tone]}
         </span>
 
         {ref.kind === "quran" ? (

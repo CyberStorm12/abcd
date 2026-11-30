@@ -1,3 +1,5 @@
+import type { PassageTone } from "@/content/deeds";
+import { TONE_LABEL } from "@/lib/tone";
 import Link from "next/link";
 import { GRADE_CLASS_BN, gradeBn, graderBn, type Grade, type GradeClass } from "@/lib/grades";
 import { COLLECTION_BY_SLUG } from "@/content/collections";
@@ -80,14 +82,14 @@ export function Quote({
   href?: string;
   arabic?: string;
   arabicKind?: "quran" | "hadith";
-  tone?: "warning" | "virtue";
+  tone?: PassageTone;
   extra?: React.ReactNode;
 }) {
   return (
     <figure className="space-y-4">
       {tone && (
         <span className="rubric" data-tone={tone}>
-          {tone === "warning" ? "সতর্কবাণী" : "ফজিলত"}
+          {TONE_LABEL[tone]}
         </span>
       )}
       {arabic && (

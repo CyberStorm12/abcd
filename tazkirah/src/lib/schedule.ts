@@ -117,7 +117,7 @@ export function occurrenceIndex(sc: Schedule, ymd: YMD): number {
   return Math.floor(e / 7) * set.length + set.filter((w) => w < e % 7).length;
 }
 
-/** Reminder days of a deed within FRESH_DAYS (a year, for a monthly one). */
+/** Reminder days of a deed within FRESH_DAYS (a year, for a monthly one) — how long a list must be to last that long. */
 export function daysPerWindow(sc: Schedule): number {
   if (sc.type === "monthly") return 12;
   const days = sc.type === "lastThird" ? undefined : sc.days;
@@ -141,40 +141,36 @@ function interleave<T>(major: T[], minor: T[]): T[] {
 /**
  * The passages a user's reminders for one deed go through, in order.
  *
- * Only the user's tone, unless the deed has too few of that tone to last FRESH_DAYS:
- * then, rather than repeat sooner, the deed's other passages fill the gap (catalog
- * order, as few as needed). Narrations about one prayer are kept only if the user
- * is reminded at that prayer.
+ * Only the tone the user picked (a deed with none of that tone — e.g. a voluntary
+ * deed with no warnings — uses all its passages). Narrations about one prayer are
+ * kept only if the user is reminded at that prayer.
  *
  * The order is by a hash of each ref, so it is stable when passages are added, with
- * the smaller of warnings/virtues and the prayer-specific narrations spread evenly —
- * at most one of those per block of `perDay` entries, so each can go to its own
- * prayer (a short list keeps only as many as fit).
+ * the tones (for "all kinds") and the prayer-specific narrations spread evenly — at
+ * most one of those per block of `perDay` entries, so each can go to its own prayer
+ * (a short list keeps only as many as fit).
  */
 export function rotationOrder(
   deedId: string,
   all: LibraryPassage[],
   tone: Tone,
   prayers: PrayerName[] | null,
-  target: number,
   perDay = 1,
 ): LibraryPassage[] {
   const specific = (p: LibraryPassage) => prayers !== null && Boolean(p.prayers?.length);
   const eligible = all.filter((p) => !specific(p) || p.prayers!.some((x) => prayers!.includes(x)));
-  let pool = eligible;
-  if (tone !== "both") {
-    const preferred = eligible.filter((p) => p.tone === tone);
-    const other = eligible.filter((p) => p.tone !== tone);
-    pool = preferred.length >= target ? preferred : [...preferred, ...other.slice(0, target - preferred.length)];
-  }
+  const toned = tone === "both" ? eligible : eligible.filter((p) => p.tone === tone);
+  const pool = toned.length ? toned : eligible;
   const sorted = (xs: LibraryPassage[]) =>
     xs.map((p) => [fnv(`${deedId}|${p.ref}`), p] as const).sort((x, y) => x[0] - y[0]).map(([, p]) => p);
   const general = pool.filter((p) => !specific(p));
   let special = pool.filter(specific);
   if (perDay > 1) special = special.slice(0, Math.floor(general.length / (perDay - 1)));
-  const w = sorted(general.filter((p) => p.tone === "warning"));
-  const v = sorted(general.filter((p) => p.tone === "virtue"));
-  return interleave(w.length >= v.length ? interleave(w, v) : interleave(v, w), sorted(special));
+  const groups = (["warning", "virtue", "guidance"] as const)
+    .map((t) => sorted(general.filter((p) => p.tone === t)))
+    .sort((x, y) => y.length - x.length);
+  const mixed = groups.reduce((acc, g) => interleave(acc, g), [] as LibraryPassage[]);
+  return interleave(mixed, sorted(special));
 }
 
 /**
@@ -203,7 +199,7 @@ export function passagesForDay(
     const prayers = sc.type === "prayer" ? [...new Set(idxs.map((i) => occurrences[i].prayer).filter((p): p is PrayerName => !!p))] : null;
     const mains = idxs.filter((i) => occurrences[i].kind === "main");
     const follows = idxs.filter((i) => occurrences[i].kind === "followup");
-    const order = rotationOrder(deedId, all, tone, prayers, daysPerWindow(sc) * idxs.length, Math.max(mains.length, follows.length));
+    const order = rotationOrder(deedId, all, tone, prayers, Math.max(mains.length, follows.length));
     const n = order.length;
     if (!n) continue;
     const step = occurrenceIndex(sc, ymd);

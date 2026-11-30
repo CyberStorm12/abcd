@@ -98,7 +98,7 @@ export function TonePicker({ tone, examples }: { tone: Tone; examples: Record<"w
   const options: { id: Tone; title: string; desc: string; ex?: ToneExample | null }[] = [
     { id: "warning", title: "সতর্কবাণী", desc: "আমলটি না করলে কী পরিণাম — কুরআন ও হাদিসে যা এসেছে", ex: examples.warning },
     { id: "virtue", title: "ফজিলত", desc: "আমলটি করলে কী পুরস্কার — কুরআন ও হাদিসে যা এসেছে", ex: examples.virtue },
-    { id: "both", title: "দুটোই, পালাক্রমে", desc: "কখনো সতর্কবাণী, কখনো ফজিলত" },
+    { id: "both", title: "সব ধরনের, পালাক্রমে", desc: "সতর্কবাণী, ফজিলত ও কুরআন-হাদিসের সরাসরি নির্দেশনা" },
   ];
   return (
     <div>
@@ -132,8 +132,8 @@ export function TonePicker({ tone, examples }: { tone: Tone; examples: Record<"w
         })}
       </div>
       <p className="mt-3 text-[0.82rem] leading-6 text-ink-3">
-        একই আয়াত বা হাদিস যেন এক মাসের মধ্যে আবার না আসে — তাই কোনো আমলে বেছে নেওয়া ধরনের উদ্ধৃতি এক মাসের জন্য যথেষ্ট না থাকলে,
-        মাঝে মাঝে সেই আমলেরই অন্য ধরনের উদ্ধৃতি আসবে।
+        সতর্কবাণী বেছে নিলে শুধু সতর্কবাণীই আসবে। কোনো আমলে সহীহ সতর্কবাণী কম থাকলে সেগুলো কম দিন পরপর ঘুরে আসবে; যে নফল আমলে
+        কোনো সতর্কবাণী নেই, সেখানে তার ফজিলত আসবে।
       </p>
     </div>
   );

@@ -1,10 +1,10 @@
 import type { Grade, GradeClass } from "@/lib/grades";
-import type { PrayerName } from "./deeds";
+import type { PassageTone, PrayerName } from "./deeds";
 
 export type LibraryPassage = {
   ref: string;
   kind: "quran" | "hadith";
-  tone: "warning" | "virtue";
+  tone: PassageTone;
   prayers?: PrayerName[];
   /** Bengali citation label, e.g. "সহীহ মুসলিম ৮২ক". */
   citation: string;

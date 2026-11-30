@@ -39,7 +39,7 @@ function rotation(settings: Settings, deedId: string, perDay: number) {
   const sc = DEED_BY_ID[deedId].schedule;
   const prayers = sc.type === "prayer" ? chosenPrayers(settings, deedId) : null;
   const followUps = deedId === "salah" && settings.followUp;
-  return rotationOrder(deedId, lib.deeds[deedId], settings.tone, prayers, daysPerWindow(sc) * perDay, followUps ? perDay / 2 : perDay);
+  return rotationOrder(deedId, lib.deeds[deedId], settings.tone, prayers, followUps ? perDay / 2 : perDay);
 }
 
 /** For each deed: its reminders grouped by reminder day (days without any are skipped). */
@@ -114,24 +114,24 @@ test("with a long enough list, nothing repeats for a month (a year for monthly r
   assert.ok(checked > 0);
 });
 
-test("the chosen tone is used first; the other only fills a list too short for a month", () => {
+test("a user who picks warnings (or virtues) gets only that kind, unless the deed has none", () => {
   for (const tone of ["warning", "virtue"] as const) {
     const settings = everything(tone);
     for (const [deedId, days] of byDeed(run(settings))) {
       const sc = DEED_BY_ID[deedId].schedule;
-      const perDay = days[0].length;
-      const target = daysPerWindow(sc) * perDay;
       const prayers = sc.type === "prayer" ? chosenPrayers(settings, deedId) : null;
-      const preferred = lib.deeds[deedId].filter((p) => p.tone === tone && (!prayers || !p.prayers?.length || p.prayers.some((x) => prayers.includes(x))));
+      const has = lib.deeds[deedId].some((p) => p.tone === tone && (!prayers || !p.prayers?.length || p.prayers.some((x) => prayers.includes(x))));
       const shown = days.flat();
-      if (preferred.length >= target) {
-        assert.ok(shown.every((s) => s.tone === tone), `${tone} ${deedId}: other tone shown although ${preferred.length} ≥ ${target}`);
-      } else if (days.length * perDay >= rotation(settings, deedId, perDay).length) {
-        // every passage of the chosen tone is in the cycle (prayer-specific ones only as many as a short list can spread)
-        const seen = new Set(shown.map((s) => s.ref));
-        for (const p of preferred) if (!p.prayers?.length) assert.ok(seen.has(p.ref), `${tone} ${deedId}: ${p.ref} never shown`);
-      }
+      if (has) assert.ok(shown.every((s) => s.tone === tone), `${tone} ${deedId}: ${shown.find((s) => s.tone !== tone)?.ref} is not a ${tone}`);
     }
+  }
+});
+
+test("all kinds: warnings, virtues and guidance all come round", () => {
+  for (const [deedId, days] of byDeed(run(everything("both")))) {
+    const kinds = new Set(lib.deeds[deedId].map((p) => p.tone));
+    const shown = new Set(days.flat().map((s) => s.tone));
+    for (const k of kinds) assert.ok(shown.has(k), `${deedId}: no ${k} shown in ${DAYS} days`);
   }
 });
 

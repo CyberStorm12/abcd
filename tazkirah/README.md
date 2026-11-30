@@ -22,7 +22,7 @@
 3. **যন্ত্রে যাচাই।** `npm run data:reminders` প্রতিটি রেফারেন্স কর্পাসে আছে কি না, হাদিসের মান সহীহ/হাসান কি না, আর নোটিফিকেশনের
    ছোট উদ্ধৃতিটি মূল বাংলা পাঠের হুবহু অংশ কি না — মিলিয়ে দেখে; কোথাও না মিললে বিল্ড ব্যর্থ হয়।
 
-> ⚠️ রিমাইন্ডারের উদ্ধৃতিগুলো (`src/content/deeds.ts`, `src/content/extra/`) বাছাই ও মূল পাঠের সাথে মেলানো হয়েছে, তবু জনসাধারণের জন্য চালুর আগে একজন
+> ⚠️ রিমাইন্ডারের উদ্ধৃতিগুলো (`src/content/passages/`) বাছাই ও মূল পাঠের সাথে মেলানো হয়েছে, তবু জনসাধারণের জন্য চালুর আগে একজন
 > বিজ্ঞ আলেম দিয়ে পুরো তালিকাটি একবার রিভিউ করিয়ে নেওয়া উচিত। পুরো তালিকা অ্যাপের `/about` পাতাতেও দেখা যায়।
 
 ## যা যা আছে
@@ -32,9 +32,11 @@
 - **ঠিক সময়ে রিমাইন্ডার** — ওয়াক্তের শুরুতে (adhan-js দিয়ে এলাকাভিত্তিক হিসাব, ডিফল্ট করাচি/হানাফি), জুমার দিনে, রমজানে সাহরির আগে,
   রাতের শেষ তৃতীয়াংশে (তাহাজ্জুদ), বা নিজের বেছে নেওয়া সময়ে।
 - **“ওয়াক্ত শেষ হয়ে যাচ্ছে” রিমাইন্ডার** — নামাজ আদায় করে টিক না দিলে ওয়াক্ত শেষ হওয়ার ২০ মিনিট আগে আরেকবার।
-- **সতর্কবাণী / ফজিলত / দুটোই** — ব্যবহারকারী বেছে নেন; ওয়াক্ত-নির্দিষ্ট হাদিস (যেমন আসর-সংক্রান্ত) শুধু সেই ওয়াক্তে আসে।
-- **এক মাসে পুনরাবৃত্তি নয়** — প্রতিটি আমলের উদ্ধৃতি একটি স্থির ক্রমে ঘোরে; পুরো তালিকা শেষ না হলে কোনোটি আবার আসে না।
-  বেছে নেওয়া ধরনের উদ্ধৃতি এক মাসের জন্য যথেষ্ট না থাকলে একই আমলের অন্য ধরনেরটি দিয়ে পূরণ হয় (`src/lib/schedule.ts`)।
+- **সতর্কবাণী / ফজিলত / সব ধরনের** — ব্যবহারকারী বেছে নেন। “সতর্কবাণী” মানে শুধু সেই আয়াত/হাদিস যার লেখাতেই পরিণাম
+  (শাস্তি, জাহান্নাম, লা'নত, আমল নষ্ট, জান্নাত থেকে বঞ্চিত…) বলা আছে; শুধু আদেশ বা ঘটনা “নির্দেশনা” হিসেবে আলাদা থাকে।
+  ওয়াক্ত-নির্দিষ্ট হাদিস (যেমন আসর-সংক্রান্ত) শুধু সেই ওয়াক্তে আসে।
+- **পুনরাবৃত্তি যত দেরিতে সম্ভব** — প্রতিটি আমলের উদ্ধৃতি একটি স্থির ক্রমে ঘোরে; পুরো তালিকা শেষ না হলে কোনোটি আবার আসে না
+  (`src/lib/schedule.ts`)।
 - **ওয়েব পুশ নোটিফিকেশন** (Android, ডেস্কটপ; iOS ১৬.৪+ হোম স্ক্রিনে যোগ করলে) ও **ইমেইল** (ডাবল অপ্ট-ইন, এক ক্লিকে আনসাবস্ক্রাইব)।
 - **কুরআন পড়া** — উসমানি আরবি, তিনটি বাংলা অনুবাদ (যাকারিয়া, তাইসীরুল কুরআন, মুহিউদ্দীন খান), ইংরেজি, আয়াতভিত্তিক তিলাওয়াত (আল-আফাসি),
   বুকমার্ক, যেখানে থেমেছিলেন সেখান থেকে শুরু, পারা অনুযায়ী তালিকা।
@@ -118,7 +120,7 @@ npm run android       # স্ট্যাটিক বিল্ড → অফ�
 |---|---|
 | `npm run data:fetch` | উৎস থেকে কাঁচা ডেটা ডাউনলোড (`data/raw/`) |
 | `npm run data:build` | `data/corpus.db` তৈরি: কুরআন, হাদিস, সার্চ ইনডেক্স, আয়াত↔হাদিস সংযোগ |
-| `npm run data:reminders` | `deeds.ts` ও `content/extra/`-এর প্রতিটি রেফারেন্স যাচাই করে `src/content/generated/library.json` লেখে |
+| `npm run data:reminders` | `src/content/passages/`-এর প্রতিটি রেফারেন্স যাচাই করে `src/content/generated/library.json` লেখে |
 | `REPORT=full npm run data:reminders` | রিভিউয়ের জন্য প্রতিটি উদ্ধৃতির পূর্ণ পাঠ প্রিন্ট করে |
 | `DEEDS=salah,quran npx tsx scripts/data/reminders.ts` | শুধু এই আমলগুলো যাচাই (কিছু লেখে না) |
 | `npm run ref -- bukhari:527 muslim:82a q:19:59` | যেকোনো রেফারেন্সের পাঠ ও মান দেখা |
@@ -130,14 +132,15 @@ npm run android       # স্ট্যাটিক বিল্ড → অফ�
 
 ## রিমাইন্ডারে নতুন উদ্ধৃতি যোগ করা
 
-`src/content/extra/<আমল>.json`-এ (বা `src/content/deeds.ts`-এ আমলের `passages`-এ) শুধু রেফারেন্স যোগ করুন — টেক্সট নয়:
+`src/content/passages/<আমল>.json`-এ শুধু রেফারেন্স যোগ করুন — টেক্সট নয়:
 
 ```json
 { "ref": "muslim:82a", "tone": "warning", "excerpt": "বান্দা এবং শিরক ও কুফরের মধ্যে পার্থক্য হচ্ছে সালাত ছেড়ে দেয়া।" }
 ```
 
 হাদিসের `excerpt` (নোটিফিকেশনে যা দেখায়) বাধ্যতামূলক এবং মূল বাংলা পাঠের হুবহু অংশ হতে হবে; শুধু এক ওয়াক্তের হাদিসে
-`"prayers": ["asr"]` দিন। তারপর `npm run data:reminders` চালান — একই হাদিসের অন্য সনদ (`82a`/`82b`), একই আয়াত দুবার,
+`"prayers": ["asr"]` দিন। `tone` ঠিক হয় যা দেখানো হয় তা দিয়ে: পরিণাম বলা থাকলে `warning`, পুরস্কার বলা থাকলে `virtue`,
+শুধু আদেশ/নিয়ম/ঘটনা হলে `guidance`। তারপর `npm run data:reminders` চালান — একই হাদিসের অন্য সনদ (`82a`/`82b`), একই আয়াত দুবার,
 বা দুই আমলে একই লেখা থাকলেও বিল্ড থামবে।
 রেফারেন্সের নম্বর sunnah.com-এর মতো; সহীহ মুসলিমে ফুয়াদ আবদুল বাকী নম্বর, একাধিক সনদ হলে ক, খ… (`82a`, `82b`)।
 
@@ -159,11 +162,12 @@ npm run android       # স্ট্যাটিক বিল্ড → অফ�
 **Tazkirah** is a Bengali-first PWA that reminds users of the Islamic deeds they want to keep up (the five daily prayers,
 Jumu'ah, Quran recitation, kindness to parents, avoiding backbiting, …) at the right moment — prayer times computed for their
 location, or a time they choose — via web push and/or email. Every reminder is a **verbatim** Quran ayah or **sahih/hasan**
-hadith with its reference; the app writes no religious content of its own. The catalog (`src/content/deeds.ts` and
-`src/content/extra/*.json`) holds only references; `npm run data:reminders` fails the build if a reference is missing, a hadith
+hadith with its reference; the app writes no religious content of its own. The catalog (`src/content/passages/*.json`)
+holds only references; `npm run data:reminders` fails the build if a reference is missing, a hadith
 is graded weak, a notification excerpt is not an exact substring of the source translation, or the same text appears twice.
-Each deed's passages rotate in a fixed order, so none comes back before the whole list has been shown — a month or more
-for most deeds.
+Each passage is tagged by what its shown text states: a consequence of neglect (`warning`), a reward (`virtue`), or
+neither (`guidance`); a user who picks warnings gets only warnings. Each deed's passages rotate in a fixed order, so
+none comes back before the whole list has been shown.
 
 Also included: a full Quran reader (Uthmani script, three Bengali translations, English, per-ayah audio, bookmarks), 17 hadith
 collections (50,603 narrations with grades), full-text search in Bengali/English/Arabic, and automatic detection of hadiths

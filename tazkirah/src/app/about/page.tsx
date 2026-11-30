@@ -80,15 +80,16 @@ export default function AboutPage() {
               <div className="divide-y divide-rule border-y border-rule">
                 {DEEDS.filter((d) => d.category === c).map((d) => {
                   const list = lib.deeds[d.id] ?? [];
-                  const warnings = list.filter((p) => p.tone === "warning").length;
+                  const count = (t: string) => list.filter((p) => p.tone === t).length;
                   return (
                     <details key={d.id} className="group">
                       <summary className="flex cursor-pointer list-none items-baseline gap-3 py-3 [&::-webkit-details-marker]:hidden">
                         <IconChevron size={15} className="shrink-0 self-center text-ink-3 transition-transform group-open:rotate-90" />
                         <span className="font-semibold text-ink">{d.title}</span>
                         <span className="ml-auto shrink-0 text-[0.8rem] text-ink-3">
-                          {bn(list.length)}টি · <span className="text-madder">{bn(warnings)} সতর্কবাণী</span> ·{" "}
-                          <span className="text-green">{bn(list.length - warnings)} ফজিলত</span>
+                          {bn(list.length)}টি · <span className="text-madder">{bn(count("warning"))} সতর্কবাণী</span> ·{" "}
+                          <span className="text-green">{bn(count("virtue"))} ফজিলত</span>
+                          {count("guidance") > 0 && <> · {bn(count("guidance"))} নির্দেশনা</>}
                         </span>
                       </summary>
                       <div className="flex flex-wrap gap-1.5 pb-4 pl-7">
@@ -97,7 +98,11 @@ export default function AboutPage() {
                             key={p.ref}
                             href={refHref(p.ref)}
                             className={`rounded-full border px-2.5 py-0.5 text-[0.78rem] transition hover:border-ink-3 ${
-                              p.tone === "warning" ? "border-madder/30 text-madder" : "border-green/30 text-green"
+                              p.tone === "warning"
+                                ? "border-madder/30 text-madder"
+                                : p.tone === "virtue"
+                                  ? "border-green/30 text-green"
+                                  : "border-rule-strong text-ink-2"
                             }`}
                           >
                             {p.citation}

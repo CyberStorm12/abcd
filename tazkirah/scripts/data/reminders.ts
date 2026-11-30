@@ -18,7 +18,7 @@
  *   REPORT=full npm run data:reminders         print every text for human review
  *   DEEDS=salah,jamaah npx tsx scripts/data/reminders.ts   check only these deeds, write nothing
  *
- * Passages come from src/content/deeds.ts and src/content/extra/<deed>[.<part>].json.
+ * Passages come from src/content/passages/<deed>.json (references only).
  *   npx tsx scripts/data/reminders.ts --check  check everything, write nothing
  */
 import { writeFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
@@ -45,30 +45,30 @@ const only = process.env.DEEDS ? new Set(process.env.DEEDS.split(",")) : null;
 const checkOnly = process.argv.includes("--check");
 if (only) for (const id of only) if (!DEEDS.some((d) => d.id === id)) errors.push(`unknown deed "${id}"`);
 
-/** Passages of a deed: the ones in deeds.ts, then content/extra/<deed>.json and <deed>.<part>.json. */
-const EXTRA_DIR = path.resolve(process.env.EXTRA_DIR ?? "src/content/extra");
-const extraFiles = readdirSync(EXTRA_DIR).filter((f) => f.endsWith(".json")).sort();
-for (const f of extraFiles) {
+/** Passages of a deed: content/passages/<deed>.json (and <deed>.<part>.json, if split). */
+const PASSAGES_DIR = path.resolve(process.env.PASSAGES_DIR ?? "src/content/passages");
+const passageFiles = readdirSync(PASSAGES_DIR).filter((f) => f.endsWith(".json")).sort();
+for (const f of passageFiles) {
   const id = f.replace(/\.json$/, "").split(".")[0];
-  if (!DEEDS.some((d) => d.id === id)) errors.push(`content/extra/${f}: no deed "${id}"`);
+  if (!DEEDS.some((d) => d.id === id)) errors.push(`content/passages/${f}: no deed "${id}"`);
 }
-function passagesOf(deedId: string, base: Passage[]): Passage[] {
-  const out = [...base];
-  for (const f of extraFiles.filter((f) => f.replace(/\.json$/, "").split(".")[0] === deedId)) {
+function passagesOf(deedId: string): Passage[] {
+  const out: Passage[] = [];
+  for (const f of passageFiles.filter((f) => f.replace(/\.json$/, "").split(".")[0] === deedId)) {
     try {
-      const list = JSON.parse(readFileSync(path.join(EXTRA_DIR, f), "utf8"));
+      const list = JSON.parse(readFileSync(path.join(PASSAGES_DIR, f), "utf8"));
       if (!Array.isArray(list)) throw new Error("not an array");
       for (const p of list) {
         const ok =
-          p && typeof p.ref === "string" && (p.tone === "warning" || p.tone === "virtue") &&
+          p && typeof p.ref === "string" && ["warning", "virtue", "guidance"].includes(p.tone) &&
           (p.excerpt === undefined || typeof p.excerpt === "string") &&
           (p.prayers === undefined || (Array.isArray(p.prayers) && p.prayers.length > 0)) &&
           Object.keys(p).every((k) => ["ref", "tone", "excerpt", "prayers"].includes(k));
         if (ok) out.push(p);
-        else errors.push(`content/extra/${f}: malformed entry ${JSON.stringify(p).slice(0, 120)}`);
+        else errors.push(`content/passages/${f}: malformed entry ${JSON.stringify(p).slice(0, 120)}`);
       }
     } catch (err) {
-      errors.push(`content/extra/${f}: ${(err as Error).message}`);
+      errors.push(`content/passages/${f}: ${(err as Error).message}`);
     }
   }
   return out;
@@ -106,7 +106,7 @@ for (const deed of DEEDS) {
   if (full) console.log(`\n══════ ${deed.id} — ${deed.title}`);
   const mine: Shown[] = [];
   const sc = deed.schedule;
-  for (const p of passagesOf(deed.id, deed.passages)) {
+  for (const p of passagesOf(deed.id)) {
     const where = `${deed.id}: ${p.ref}`;
     const r = resolveRef(p.ref);
     if (!r) {
@@ -182,8 +182,8 @@ for (const deed of DEEDS) {
   }
   shown.push(...mine);
   library.deeds[deed.id] = out;
-  const w = out.filter((x) => x.tone === "warning").length;
-  if (!full) console.log(`${deed.id.padEnd(16)} ${String(out.length).padStart(3)} passages (${w} warning, ${out.length - w} virtue)`);
+  const count = (t: string) => out.filter((x) => x.tone === t).length;
+  if (!full) console.log(`${deed.id.padEnd(16)} ${String(out.length).padStart(3)} passages (${count("warning")} warning, ${count("virtue")} virtue, ${count("guidance")} guidance)`);
 }
 
 // the same text in two deeds (only meaningful when every deed is checked)
