@@ -1,0 +1,150 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { DEFAULT_SETTINGS, type Settings } from "./settings";
+import type { PrayerName } from "@/content/deeds";
+
+/**
+ * Device-local state. The profile id is a random UUID that acts as the key for
+ * this device's reminders on the server; nothing else identifies the user.
+ */
+export type AppState = {
+  id: string;
+  onboarded: boolean;
+  settings: Settings;
+  email: string | null;
+  emailStatus: "none" | "pending" | "verified";
+  push: boolean;
+  /** "2026-11-30" → prayers marked as prayed */
+  tracks: Record<string, PrayerName[]>;
+  bookmarks: string[];
+  lastRead: { surah: number; ayah: number } | null;
+  theme: "system" | "light" | "dark";
+};
+
+const KEY = "tazkirah:v1";
+const listeners = new Set<() => void>();
+let state: AppState | null = null;
+
+function fresh(): AppState {
+  return {
+    id: crypto.randomUUID(),
+    onboarded: false,
+    settings: { ...DEFAULT_SETTINGS },
+    email: null,
+    emailStatus: "none",
+    push: false,
+    tracks: {},
+    bookmarks: [],
+    lastRead: null,
+    theme: "system",
+  };
+}
+
+function load(): AppState {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as AppState;
+      return { ...fresh(), ...parsed, settings: { ...DEFAULT_SETTINGS, ...parsed.settings } };
+    }
+  } catch {
+    /* storage unavailable or corrupt — start fresh */
+  }
+  const s = fresh();
+  persist(s);
+  return s;
+}
+
+function persist(s: AppState) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    /* private mode */
+  }
+}
+
+export function getAppState(): AppState {
+  if (!state) state = load();
+  return state;
+}
+
+let syncTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleSync() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => void syncProfile(), 700);
+}
+
+export async function syncProfile(force = false) {
+  const s = getAppState();
+  if (!s.onboarded && !force) return;
+  try {
+    await fetch("/api/profile", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: s.id, settings: s.settings }),
+    });
+  } catch {
+    /* offline — will sync on next change */
+  }
+}
+
+export function update(fn: (s: AppState) => AppState, opts: { sync?: boolean } = {}) {
+  const next = fn(getAppState());
+  state = next;
+  persist(next);
+  listeners.forEach((l) => l());
+  if (opts.sync) scheduleSync();
+}
+
+export function updateSettings(patch: Partial<Settings>) {
+  update((s) => ({ ...s, settings: { ...s.settings, ...patch } }), { sync: true });
+}
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY) {
+      state = load();
+      cb();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(cb);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** null during SSR / before hydration. */
+export function useAppState(): AppState | null {
+  return useSyncExternalStore(subscribe, getAppState, () => null);
+}
+
+export async function toggleTrack(day: string, prayer: PrayerName) {
+  const s = getAppState();
+  const current = s.tracks[day] ?? [];
+  const done = !current.includes(prayer);
+  const nextList = done ? [...current, prayer] : current.filter((p) => p !== prayer);
+  // keep ~60 days locally
+  const keys = Object.keys(s.tracks).sort().slice(-60);
+  const tracks: AppState["tracks"] = {};
+  for (const k of keys) tracks[k] = s.tracks[k];
+  tracks[day] = nextList;
+  update((st) => ({ ...st, tracks }));
+  try {
+    await fetch("/api/track", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: s.id, day, item: `salah:${prayer}`, done }),
+    });
+  } catch {
+    /* offline */
+  }
+}
+
+export function applyTheme(theme: AppState["theme"]) {
+  const root = document.documentElement;
+  if (theme === "system") root.removeAttribute("data-theme");
+  else root.setAttribute("data-theme", theme);
+}

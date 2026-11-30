@@ -1,0 +1,10 @@
+node_modules
+.next
+data/raw
+data/*.db
+data/*.db-*
+.env
+.env.local
+.mail-outbox
+*.tsbuildinfo
+next-env.d.ts

@@ -1,0 +1,112 @@
+import type { PrayerName } from "@/content/deeds";
+
+export type Tone = "warning" | "virtue" | "both";
+export type Translation = "zakaria" | "taisirul" | "muhiuddin";
+
+export type Place = { lat: number; lng: number; label: string; tz: string };
+
+/** Everything the reminder engine needs — mirrored to the server. */
+export type Settings = {
+  deeds: string[];
+  /** For deeds where the user picks prayers (salah, jamaah). */
+  prayers: Record<string, PrayerName[]>;
+  /** HH:MM overrides for clock-time deeds. */
+  times: Record<string, string>;
+  tone: Tone;
+  /** Second reminder before a prayer's time runs out if it isn't marked done. */
+  followUp: boolean;
+  place: Place | null;
+  method: string;
+  madhab: "hanafi" | "shafi";
+  hijriAdjust: number;
+  translation: Translation;
+  showEnglish: boolean;
+  arScale: number;
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  deeds: [],
+  prayers: {},
+  times: {},
+  tone: "warning",
+  followUp: true,
+  place: null,
+  method: "karachi",
+  madhab: "hanafi",
+  hijriAdjust: 0,
+  translation: "zakaria",
+  showEnglish: false,
+  arScale: 1,
+};
+
+export const TRANSLATIONS: Record<Translation, { label: string; by: string }> = {
+  zakaria: { label: "ড. আবু বকর মুহাম্মাদ যাকারিয়া", by: "বাদশাহ ফাহাদ কুরআন মুদ্রণ কমপ্লেক্স" },
+  taisirul: { label: "তাইসীরুল কুরআন", by: "তাওহীদ পাবলিকেশন্স" },
+  muhiuddin: { label: "মাওলানা মুহিউদ্দীন খান", by: "মা‘আরেফুল কুরআন" },
+};
+
+export const PRAYER_BN: Record<PrayerName, string> = {
+  fajr: "ফজর",
+  dhuhr: "যোহর",
+  asr: "আসর",
+  maghrib: "মাগরিব",
+  isha: "এশা",
+};
+export const PRAYER_BN_OF: Record<PrayerName, string> = {
+  fajr: "ফজরের",
+  dhuhr: "যোহরের",
+  asr: "আসরের",
+  maghrib: "মাগরিবের",
+  isha: "এশার",
+};
+export const PRAYERS: PrayerName[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+
+/** Basic shape validation for settings arriving from the client. */
+export function sanitizeSettings(input: unknown): Settings {
+  const s = (input && typeof input === "object" ? input : {}) as Partial<Settings>;
+  const str = (v: unknown, max = 64) => (typeof v === "string" ? v.slice(0, max) : "");
+  const time = (v: unknown) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+  const prayers: Record<string, PrayerName[]> = {};
+  for (const [k, v] of Object.entries(s.prayers ?? {})) {
+    if (Array.isArray(v)) prayers[str(k, 32)] = v.filter((p): p is PrayerName => PRAYERS.includes(p as PrayerName));
+  }
+  const times: Record<string, string> = {};
+  for (const [k, v] of Object.entries(s.times ?? {})) {
+    const t = time(v);
+    if (t) times[str(k, 32)] = t;
+  }
+  const place = s.place;
+  const validPlace =
+    place &&
+    typeof place.lat === "number" &&
+    typeof place.lng === "number" &&
+    Math.abs(place.lat) <= 90 &&
+    Math.abs(place.lng) <= 180 &&
+    typeof place.tz === "string" &&
+    isValidTimeZone(place.tz)
+      ? { lat: place.lat, lng: place.lng, label: str(place.label, 80), tz: place.tz }
+      : null;
+  return {
+    deeds: Array.isArray(s.deeds) ? s.deeds.map((d) => str(d, 32)).filter(Boolean).slice(0, 50) : [],
+    prayers,
+    times,
+    tone: s.tone === "virtue" || s.tone === "both" ? s.tone : "warning",
+    followUp: s.followUp !== false,
+    place: validPlace,
+    method: str(s.method, 24) || "karachi",
+    madhab: s.madhab === "shafi" ? "shafi" : "hanafi",
+    hijriAdjust: Number.isInteger(s.hijriAdjust) ? Math.max(-2, Math.min(2, s.hijriAdjust as number)) : 0,
+    translation: s.translation === "taisirul" || s.translation === "muhiuddin" ? s.translation : "zakaria",
+    showEnglish: Boolean(s.showEnglish),
+    arScale: typeof s.arScale === "number" ? Math.max(0.8, Math.min(1.6, s.arScale)) : 1,
+  };
+}
+
+export function isValidTimeZone(tz: string) {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}

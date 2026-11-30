@@ -1,0 +1,24 @@
+import type { Grade, GradeClass } from "@/lib/grades";
+import type { PrayerName } from "./deeds";
+
+export type LibraryPassage = {
+  ref: string;
+  kind: "quran" | "hadith";
+  tone: "warning" | "virtue";
+  prayers?: PrayerName[];
+  /** Bengali citation label, e.g. "সহীহ মুসলিম ৮২ক". */
+  citation: string;
+  ar: string;
+  /** Full Bengali text (Quran: Abu Bakr Zakaria translation). */
+  bn: string;
+  bnAyahs?: { n: number; bn: string; bnTaisirul: string; bnMuhiuddin: string }[];
+  en: string;
+  /** Verified verbatim substring of `bn`, used where space is short. */
+  excerpt: string | null;
+  grade: { class: GradeClass; by: Grade[] } | null;
+};
+
+export type Library = {
+  generatedAt: string;
+  deeds: Record<string, LibraryPassage[]>;
+};

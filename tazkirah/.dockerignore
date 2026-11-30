@@ -1,0 +1,8 @@
+node_modules
+.next
+data/raw
+data/*.db
+data/*.db-*
+.mail-outbox
+.env
+.env.local

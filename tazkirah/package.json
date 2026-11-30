@@ -1,0 +1,42 @@
+{
+  "name": "tazkirah",
+  "version": "0.1.0",
+  "private": true,
+  "description": "তাযকিরাহ — কুরআন ও হাদিসের সরাসরি উদ্ধৃতি দিয়ে আমলের রিমাইন্ডার",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "data:fetch": "NODE_USE_ENV_PROXY=1 tsx scripts/data/fetch.ts",
+    "data:build": "tsx scripts/data/build.ts",
+    "data:reminders": "tsx scripts/data/reminders.ts",
+    "data": "npm run data:fetch && npm run data:build && npm run data:reminders",
+    "vapid": "tsx scripts/vapid.ts",
+    "worker": "tsx scripts/worker.ts",
+    "ref": "tsx scripts/ref.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "icons": "node scripts/icons.cjs"
+  },
+  "dependencies": {
+    "adhan": "4.4.6",
+    "better-sqlite3": "13.2.0",
+    "next": "16.4.6",
+    "nodemailer": "10.6.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "web-push": "4.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.15.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/web-push": "^3.6.4",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}
