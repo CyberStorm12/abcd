@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { clearEmail, getProfile, isProfileId, setPendingEmail } from "@/server/appdb";
 import { config } from "@/server/config";
 import { sendMail, verificationEmail } from "@/server/mailer";
+import { allow, clientIp } from "@/server/ratelimit";
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
 
@@ -15,6 +16,10 @@ export async function POST(req: Request) {
   if (profile.email === email && profile.email_status === "verified") return NextResponse.json({ status: "verified" });
   if (profile.email_sent_at && Date.now() - profile.email_sent_at < 60_000) {
     return NextResponse.json({ error: "এক মিনিট পর আবার চেষ্টা করুন" }, { status: 429 });
+  }
+  // stop the verification form being used to flood someone else's inbox
+  if (!allow(`ip:${clientIp(req)}`, 6, 3600_000) || !allow(`addr:${email}`, 3, 24 * 3600_000)) {
+    return NextResponse.json({ error: "অনেকবার চেষ্টা করা হয়েছে — কিছুক্ষণ পর আবার চেষ্টা করুন" }, { status: 429 });
   }
   const token = setPendingEmail(body.id, email);
   const { html, text } = verificationEmail({ verifyUrl: `${config.appUrl}/api/email/verify?token=${encodeURIComponent(token)}` });
