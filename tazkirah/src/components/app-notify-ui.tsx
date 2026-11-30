@@ -14,12 +14,15 @@ export default function AppNotifications() {
   const app = useAppState();
   const [perm, setPerm] = useState<Perm>(null);
   const [count, setCount] = useState<number | null>(null);
+  const [until, setUntil] = useState<Date | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setPerm(await permissionState());
-    setCount((await upcoming(500)).length);
+    const list = await upcoming(500);
+    setCount(list.length);
+    setUntil(list.length ? list[list.length - 1].at : null);
   }, []);
 
   useEffect(() => {
@@ -58,7 +61,7 @@ export default function AppNotifications() {
             <p className="text-[0.86rem] leading-6 text-ink-3">
               {granted
                 ? count
-                  ? `চালু আছে — আগামী ১৪ দিনের ${bn(count)}টি রিমাইন্ডার ফোনে নির্ধারিত। ইন্টারনেট ছাড়াও আসবে।`
+                  ? `চালু আছে — ${bn(count)}টি রিমাইন্ডার ফোনে নির্ধারিত${until ? `, ${new Intl.DateTimeFormat("bn-BD", { day: "numeric", month: "long" }).format(until)} পর্যন্ত` : ""}। ইন্টারনেট ছাড়াও আসবে; অ্যাপ খুললেই আরও সামনের রিমাইন্ডার যোগ হয়।`
                   : "চালু আছে। আমল ও এলাকা বেছে নিলে রিমাইন্ডার নির্ধারিত হবে।"
                 : "নামাজের ওয়াক্তে ও বেছে নেওয়া সময়ে লক স্ক্রিনে আসবে। ইন্টারনেট লাগে না।"}
             </p>

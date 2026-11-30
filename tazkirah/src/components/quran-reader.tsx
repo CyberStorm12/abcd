@@ -123,9 +123,8 @@ export function AyahActions({ n, id, arabic, linkCount, lead }: { n: number; id:
   const toggleHadith = () => {
     setOpen((v) => !v);
     if (!items) {
-      fetch(ayahHadithUrl(id))
-        .then((r) => r.json())
-        .then((d: { items: Linked[] }) => setItems(d.items))
+      getJson<{ items: Linked[] }>(ayahHadithUrl(id))
+        .then((d) => setItems(d.items))
         .catch(() => setItems([]));
     }
   };

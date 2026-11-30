@@ -12,13 +12,14 @@ import { getAppState, setAppHook, update } from "./store";
 import { occurrencesOn, pickPassage } from "./schedule";
 import { reminderTitle, reminderUrl, shortQuote } from "./message";
 import { addDays, ymdIn } from "./time";
+import { getJson } from "./app-data";
 
 const CHANNEL = "reminders";
-const DAYS_AHEAD = 14;
-const MAX_SCHEDULED = 400; // Android allows 500 alarms per app
+const DAYS_AHEAD = 30;
+const MAX_SCHEDULED = 450; // Android allows at most 500 alarms per app
 
 let library: Promise<Library> | null = null;
-export const loadLibrary = () => (library ??= fetch("/data/library.json").then((r) => r.json() as Promise<Library>));
+export const loadLibrary = () => (library ??= getJson<Library>("/data/library.json"));
 
 /** Stable positive 31-bit id per reminder slot, so rescheduling replaces rather than duplicates. */
 export function notificationId(slot: string): number {
@@ -73,7 +74,7 @@ export async function openExactAlarmSettings() {
   }
 }
 
-/** The notifications that the current settings produce for the next two weeks. */
+/** The notifications that the current settings produce for the next 30 days (or until the alarm cap). */
 export async function buildSchedule(now = new Date()): Promise<LocalNotificationSchema[]> {
   const s = getAppState();
   if (!s.settings.place || !s.settings.deeds.length) return []; // deeds + place are chosen before the notification step
@@ -109,7 +110,7 @@ export async function buildSchedule(now = new Date()): Promise<LocalNotification
 let running: Promise<number> | null = null;
 let again = false;
 
-/** Cancels everything pending and schedules the next two weeks afresh. */
+/** Cancels everything pending and schedules the coming weeks afresh (on every app start and change). */
 export async function reschedule(): Promise<number> {
   if (running) {
     again = true;

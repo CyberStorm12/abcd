@@ -30,6 +30,7 @@
     "@capacitor/share": "^8.0.3",
     "adhan": "4.4.6",
     "better-sqlite3": "13.2.0",
+    "fflate": "^0.8.2",
     "next": "16.4.6",
     "nodemailer": "10.6.2",
     "react": "19.3.1",

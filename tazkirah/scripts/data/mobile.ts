@@ -10,7 +10,8 @@
  *   search/hadith/{c}.json        one searchable text per narration (Bengali, else English)
  *   library.json                  the verified reminder library
  */
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import path from "node:path";
 import { corpus } from "@/server/corpus";
 import { citeBn } from "@/lib/citation";
@@ -19,13 +20,20 @@ const OUT = path.resolve(process.argv[2] ?? "out/data");
 const db = corpus();
 let files = 0;
 let bytes = 0;
+let packed = 0;
+/**
+ * Every file is stored gzipped as `.jsonz` (not `.gz`: Android's asset packager silently
+ * un-gzips `.gz` assets). The app inflates it on the phone (see lib/app-data.ts).
+ */
 const write = (rel: string, data: unknown) => {
-  const file = path.join(OUT, rel);
+  const file = path.join(OUT, rel + "z");
   mkdirSync(path.dirname(file), { recursive: true });
-  const json = JSON.stringify(data);
-  writeFileSync(file, json);
+  const json = Buffer.from(typeof data === "string" ? data : JSON.stringify(data));
+  const gz = gzipSync(json, { level: 9 });
+  writeFileSync(file, gz);
   files++;
-  bytes += Buffer.byteLength(json);
+  bytes += json.length;
+  packed += gz.length;
 };
 
 // ── Quran ──
@@ -112,7 +120,6 @@ for (const { slug } of collections) {
 }
 
 // ── reminder library ──
-mkdirSync(OUT, { recursive: true });
-copyFileSync(path.resolve("src/content/generated/library.json"), path.join(OUT, "library.json"));
+write("library.json", readFileSync(path.resolve("src/content/generated/library.json"), "utf8"));
 
-console.log(`Wrote ${files} files, ${(bytes / 1e6).toFixed(1)} MB → ${path.relative(process.cwd(), OUT)}`);
+console.log(`Wrote ${files} files: ${(bytes / 1e6).toFixed(1)} MB of JSON, ${(packed / 1e6).toFixed(1)} MB gzipped → ${path.relative(process.cwd(), OUT)}`);
