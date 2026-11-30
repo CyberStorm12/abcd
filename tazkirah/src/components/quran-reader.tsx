@@ -4,6 +4,8 @@ import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { update, useAppState } from "@/lib/store";
 import { bn } from "@/lib/bn";
+import { ayahHadithUrl, hadithHref, surahDataUrl } from "@/lib/hrefs";
+import { getJson } from "@/lib/app-data";
 import { GRADE_CLASS_BN, type GradeClass } from "@/lib/grades";
 import { IconBookmark, IconCopy, IconPause, IconPlay, IconScroll, IconCheck } from "./icons";
 
@@ -21,7 +23,7 @@ const useReader = () => useContext(ReaderCtx)!;
 const pad = (n: number) => String(n).padStart(3, "0");
 const audioUrl = (s: number, a: number) => `https://everyayah.com/data/Alafasy_128kbps/${pad(s)}${pad(a)}.mp3`;
 
-export function ReaderProvider({ surah, total, children }: { surah: number; total: number; children: React.ReactNode }) {
+export function ReaderProvider({ surah, total, children, observeKey = 0 }: { surah: number; total: number; children: React.ReactNode; observeKey?: number }) {
   const app = useAppState();
   const t = app?.settings.translation ?? "zakaria";
   const en = app?.settings.showEnglish ?? false;
@@ -33,9 +35,8 @@ export function ReaderProvider({ surah, total, children }: { surah: number; tota
   useEffect(() => {
     const need = [t !== "zakaria" ? t : null, en ? "en" : null].filter((f): f is string => Boolean(f) && !alt[f!]);
     if (!need.length) return;
-    fetch(`/api/quran/${surah}?fields=${need.join(",")}`)
-      .then((r) => r.json())
-      .then((d: Alt) => setAlt((prev) => ({ ...prev, ...d })))
+    getJson<Alt>(surahDataUrl(surah, need))
+      .then((d) => setAlt((prev) => ({ ...prev, ...d })))
       .catch(() => {});
   }, [t, en, surah]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -58,7 +59,7 @@ export function ReaderProvider({ surah, total, children }: { surah: number; tota
       io.disconnect();
       clearTimeout(timer);
     };
-  }, [surah]);
+  }, [surah, observeKey]);
 
   const stop = useCallback(() => {
     audio.current?.pause();
@@ -122,7 +123,7 @@ export function AyahActions({ n, id, arabic, linkCount, lead }: { n: number; id:
   const toggleHadith = () => {
     setOpen((v) => !v);
     if (!items) {
-      fetch(`/api/ayah/${id}/hadith`)
+      fetch(ayahHadithUrl(id))
         .then((r) => r.json())
         .then((d: { items: Linked[] }) => setItems(d.items))
         .catch(() => setItems([]));
@@ -182,7 +183,7 @@ export function AyahActions({ n, id, arabic, linkCount, lead }: { n: number; id:
               {items.map((h) => (
                 <li key={`${h.collection}:${h.ref}`} className="border-t border-rule pt-3 first:border-0 first:pt-0">
                   <div className="mb-1 flex flex-wrap items-center gap-2">
-                    <Link href={`/hadith/${h.collection}/${h.ref}`} className="font-semibold text-green-2 hover:underline">
+                    <Link href={hadithHref(h.collection, h.ref)} className="font-semibold text-green-2 hover:underline">
                       {h.citation}
                     </Link>
                     <span className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${h.grade === "sahih" || h.grade === "hasan" ? "bg-green-wash text-green" : h.grade === "daif" ? "bg-madder-wash text-madder" : "bg-leaf text-ink-3"}`}>

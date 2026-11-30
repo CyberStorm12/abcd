@@ -2,6 +2,7 @@ import { bn } from "./bn";
 import { COLLECTION_BY_SLUG } from "@/content/collections";
 import { SURAH_NAMES_BN } from "@/content/surah-names";
 import { parseRef } from "./refs";
+import { hadithHref, quranHref } from "./hrefs";
 
 const BN_LETTERS = ["ক", "খ", "গ", "ঘ", "ঙ", "চ", "ছ", "জ", "ঝ", "ঞ", "ট", "ঠ", "ড", "ঢ", "ণ", "ত", "থ", "দ", "ধ", "ন"];
 
@@ -24,8 +25,8 @@ export function citeBn(key: string): string {
 
 export function refHref(key: string): string {
   const r = parseRef(key);
-  if (r.kind === "quran") return `/quran/${r.surah}#${r.from}`;
-  return `/hadith/${r.collection}/${r.number}`;
+  if (r.kind === "quran") return quranHref(r.surah, r.from);
+  return hadithHref(r.collection, r.number);
 }
 
 /** sunnah.com permalink (their numbering is what we cite). */

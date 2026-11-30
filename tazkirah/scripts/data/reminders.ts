@@ -47,7 +47,7 @@ for (const deed of DEEDS) {
         citation: citeBn(p.ref),
         ar: r.ayahs.map((a) => `${a.ar} \u06DD${toArabicDigits(a.ayah)}`).join(" "),
         bn: bnText,
-        bnAyahs: r.ayahs.map((a) => ({ n: a.ayah, bn: a.bn_zakaria, bnTaisirul: a.bn_taisirul, bnMuhiuddin: a.bn_muhiuddin })),
+        bnAyahs: r.ayahs.map((a) => ({ n: a.ayah, ar: a.ar, bn: a.bn_zakaria, bnTaisirul: a.bn_taisirul, bnMuhiuddin: a.bn_muhiuddin, en: a.en_sahih })),
         en: r.ayahs.map((a) => a.en_sahih).join(" "),
         excerpt: p.excerpt ?? null,
         grade: null,

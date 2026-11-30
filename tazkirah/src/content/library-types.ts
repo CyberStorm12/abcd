@@ -11,7 +11,7 @@ export type LibraryPassage = {
   ar: string;
   /** Full Bengali text (Quran: Abu Bakr Zakaria translation). */
   bn: string;
-  bnAyahs?: { n: number; bn: string; bnTaisirul: string; bnMuhiuddin: string }[];
+  bnAyahs?: { n: number; ar: string; bn: string; bnTaisirul: string; bnMuhiuddin: string; en: string }[];
   en: string;
   /** Verified verbatim substring of `bn`, used where space is short. */
   excerpt: string | null;

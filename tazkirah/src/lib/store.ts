@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_SETTINGS, type Settings } from "./settings";
 import type { PrayerName } from "@/content/deeds";
+import { IS_APP } from "./target";
 
 /**
  * Device-local state. The profile id is a random UUID that acts as the key for
@@ -75,8 +76,18 @@ function scheduleSync() {
   syncTimer = setTimeout(() => void syncProfile(), 700);
 }
 
+/** In the Android app, reminder scheduling hooks in here (see local-notify.ts). */
+let appHook: (() => void) | null = null;
+export function setAppHook(fn: () => void) {
+  appHook = fn;
+}
+
 export async function syncProfile(force = false) {
   const s = getAppState();
+  if (IS_APP) {
+    appHook?.();
+    return;
+  }
   if (!s.onboarded && !force) return;
   try {
     await fetch("/api/profile", {
@@ -132,6 +143,10 @@ export async function toggleTrack(day: string, prayer: PrayerName) {
   for (const k of keys) tracks[k] = s.tracks[k];
   tracks[day] = nextList;
   update((st) => ({ ...st, tracks }));
+  if (IS_APP) {
+    appHook?.(); // drops the "time is running out" reminder for a ticked prayer
+    return;
+  }
   try {
     await fetch("/api/track", {
       method: "POST",

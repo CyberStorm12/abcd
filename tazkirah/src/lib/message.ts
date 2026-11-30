@@ -3,6 +3,7 @@ import type { LibraryPassage } from "@/content/library-types";
 import { PRAYER_BN_OF, type Settings } from "./settings";
 import { bn } from "./bn";
 import { FOLLOW_UP_MIN, type Occurrence } from "./schedule";
+import { IS_APP } from "./target";
 
 /** Bengali text of a passage in the user's chosen Quran translation. */
 export function passageBn(p: LibraryPassage, translation: Settings["translation"]): string {
@@ -47,5 +48,5 @@ export function reminderUrl(o: Pick<Occurrence, "deedId" | "prayer" | "kind">, r
   const q = new URLSearchParams({ d: o.deedId, ref });
   if (o.prayer) q.set("p", o.prayer);
   if (o.kind === "followup") q.set("k", "followup");
-  return `/r?${q.toString()}`;
+  return `/r${IS_APP ? "/" : ""}?${q.toString()}`;
 }

@@ -13,6 +13,7 @@ import { PRAYERS, PRAYER_BN } from "@/lib/settings";
 import { occurrencesOn } from "@/lib/schedule";
 import { passageBn, reminderTitle } from "@/lib/message";
 import { Quote } from "./passage";
+import { IS_APP } from "@/lib/target";
 import { Divider, Star } from "./ornament";
 import { IconBell, IconCheck, IconChevron, IconPin } from "./icons";
 
@@ -245,7 +246,7 @@ function Dashboard({ app, daily }: { app: AppState; daily: Daily }) {
         {!app.push && app.emailStatus !== "verified" && (
           <Link href="/amal#channels" className="mt-4 flex items-center gap-3 rounded-xl bg-madder-wash px-4 py-3 text-[0.9rem] text-madder">
             <IconBell size={20} />
-            <span className="flex-1">নোটিফিকেশন বা ইমেইল চালু নেই — রিমাইন্ডার পৌঁছাবে না।</span>
+            <span className="flex-1">{IS_APP ? "নোটিফিকেশন চালু নেই — রিমাইন্ডার আসবে না।" : "নোটিফিকেশন বা ইমেইল চালু নেই — রিমাইন্ডার পৌঁছাবে না।"}</span>
             <IconChevron size={18} />
           </Link>
         )}

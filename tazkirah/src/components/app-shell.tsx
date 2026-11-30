@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { IS_APP } from "@/lib/target";
 import { useEffect } from "react";
 import { IconAmal, IconMoon, IconMushaf, IconScroll, IconSearch, IconSun, IconToday } from "./icons";
 import { Mark } from "./ornament";
@@ -23,12 +24,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const app = useAppState();
   const bare = pathname.startsWith("/start");
+  const router = useRouter();
 
   useEffect(() => {
+    if (IS_APP) {
+      // offline app: reminders are local notifications scheduled on the phone
+      void import("@/lib/local-notify").then((m) => m.startLocalReminders((url) => router.push(url)));
+      try {
+        const resume = sessionStorage.getItem("tz:resume");
+        if (resume) {
+          sessionStorage.removeItem("tz:resume");
+          router.replace(resume);
+        }
+      } catch {
+        /* storage unavailable */
+      }
+      return;
+    }
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     if (app) applyTheme(app.theme);
@@ -42,7 +58,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-rule/70 bg-paper/85 backdrop-blur-md supports-[backdrop-filter]:bg-paper/70">
+      <header className="sticky top-0 z-40 border-b border-rule/70 bg-paper/85 pt-[env(safe-area-inset-top)] backdrop-blur-md supports-[backdrop-filter]:bg-paper/70">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5 text-green" aria-label="তাযকিরাহ — প্রথম পাতা">
             <Mark size={26} />

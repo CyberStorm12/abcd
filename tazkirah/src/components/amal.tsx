@@ -8,6 +8,10 @@ import { update, updateSettings, useAppState, type AppState } from "@/lib/store"
 import { TRANSLATIONS, type Translation } from "@/lib/settings";
 import { bn } from "@/lib/bn";
 import { Channels, DeedPicker, PlacePicker, TonePicker, type ToneExample } from "./settings-parts";
+import dynamic from "next/dynamic";
+import { IS_APP } from "@/lib/target";
+
+const UpcomingReminders = dynamic(() => import("./app-notify-ui").then((m) => m.UpcomingReminders), { ssr: false });
 
 type InboxItem = { at: number; deed: string; ref: string; title: string; url: string };
 
@@ -31,7 +35,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
 
   // pick up email verification state from the server (link opened in the mail app)
   useEffect(() => {
-    if (!app) return;
+    if (!app || IS_APP) return;
     const flag = params.get("email");
     if (flag === "verified") setNotice("ইমেইল যাচাই সম্পন্ন — এখন থেকে রিমাইন্ডার ইমেইলেও আসবে।");
     if (flag === "invalid") setNotice("যাচাই লিংকটি আর কার্যকর নয়। নতুন লিংক পাঠান।");
@@ -61,7 +65,11 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
 
   const wipe = async () => {
     if (!confirm("এই ডিভাইসের সব তথ্য ও সার্ভারে থাকা রিমাইন্ডার সেটিংস মুছে ফেলা হবে। নিশ্চিত?")) return;
-    await fetch("/api/profile", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: app.id }) }).catch(() => {});
+    if (IS_APP) await import("@capacitor/local-notifications").then(async ({ LocalNotifications }) => {
+      const { notifications } = await LocalNotifications.getPending();
+      if (notifications.length) await LocalNotifications.cancel({ notifications: notifications.map((n) => ({ id: n.id })) });
+    }).catch(() => {});
+    else await fetch("/api/profile", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: app.id }) }).catch(() => {});
     localStorage.removeItem("tazkirah:v1");
     router.push("/");
     location.reload();
@@ -79,7 +87,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
             ["#location", "এলাকা"],
             ["#channels", "নোটিফিকেশন"],
             ["#reading", "পড়ার সেটিংস"],
-            ["#history", "পাঠানো রিমাইন্ডার"],
+            ["#history", IS_APP ? "আগামী রিমাইন্ডার" : "পাঠানো রিমাইন্ডার"],
           ].map(([h, l]) => (
             <a key={h} href={h} className="chip !min-h-8">
               {l}
@@ -124,7 +132,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
         </label>
       </Section>
 
-      <Section id="channels" title="নোটিফিকেশন ও ইমেইল">
+      <Section id="channels" title={IS_APP ? "নোটিফিকেশন" : "নোটিফিকেশন ও ইমেইল"}>
         <Channels app={app} />
       </Section>
 
@@ -174,13 +182,15 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
         </div>
       </Section>
 
-      <Section id="history" title="পাঠানো রিমাইন্ডার">
-        <Inbox id={app.id} />
+      <Section id="history" title={IS_APP ? "আগামী রিমাইন্ডার" : "পাঠানো রিমাইন্ডার"}>
+        {IS_APP ? <UpcomingReminders /> : <Inbox id={app.id} />}
       </Section>
 
       <section className="border-t border-rule pt-8 pb-6 text-[0.9rem] text-ink-3">
         <p>
-          এই ডিভাইসের পরিচয়: একটি এলোমেলো কোড। নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না।{" "}
+          {IS_APP
+            ? "সব তথ্য শুধু এই ফোনেই থাকে — কোনো সার্ভারে যায় না। নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না।"
+            : "এই ডিভাইসের পরিচয়: একটি এলোমেলো কোড। নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না।"}{" "}
           <Link href="/about" className="link">
             নীতিমালা ও উৎস
           </Link>

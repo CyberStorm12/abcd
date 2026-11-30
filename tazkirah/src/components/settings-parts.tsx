@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { IS_APP } from "@/lib/target";
 import { CATEGORY_LABELS, DEEDS, type DeedCategory, type PrayerName } from "@/content/deeds";
 import { PLACES, type PlaceOption } from "@/content/places";
 import { METHODS, dayTimes } from "@/lib/prayer";
@@ -271,7 +273,14 @@ export function PlacePicker({ settings }: { settings: Settings }) {
 }
 
 /* ───────────────────────────── delivery ───────────────────────────── */
+const AppNotifications = dynamic(() => import("./app-notify-ui"), { ssr: false });
+
 export function Channels({ app }: { app: AppState }) {
+  if (IS_APP) return <AppNotifications />;
+  return <WebChannels app={app} />;
+}
+
+function WebChannels({ app }: { app: AppState }) {
   const [pushMsg, setPushMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<"push" | "email" | "test" | null>(null);
   const [email, setEmail] = useState(app.email ?? "");

@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { Library, LibraryPassage } from "@/content/library-types";
+import { passageForDay } from "@/lib/daily";
 
 const FILE = path.join(process.cwd(), "src", "content", "generated", "library.json");
 let cache: { mtime: number; lib: Library } | null = null;
@@ -22,17 +23,5 @@ export function findPassage(deedId: string, ref: string): LibraryPassage | undef
 
 /** A different verified passage each day, cycling through the whole library. */
 export function passageOfTheDay(dayIndex: number): { deedId: string; passage: LibraryPassage } | null {
-  const all: { deedId: string; passage: LibraryPassage }[] = [];
-  const seen = new Set<string>();
-  for (const [deedId, list] of Object.entries(getLibrary().deeds)) {
-    for (const passage of list) {
-      if (seen.has(passage.ref)) continue;
-      seen.add(passage.ref);
-      if (passage.bn.length < 700) all.push({ deedId, passage });
-    }
-  }
-  if (!all.length) return null;
-  // stable shuffle so consecutive days don't come from the same deed
-  const order = all.map((_, i) => i).sort((a, b) => ((a * 7919) % all.length) - ((b * 7919) % all.length));
-  return all[order[dayIndex % all.length]];
+  return passageForDay(getLibrary(), dayIndex);
 }

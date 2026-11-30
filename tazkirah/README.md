@@ -89,6 +89,27 @@ docker run -d -p 3000:3000 --env-file .env -v tazkirah-state:/app/state tazkirah
 **সার্ভারলেস (যেমন Vercel)**: SQLite ফাইলের জন্য স্থায়ী ডিস্ক লাগে, তাই VPS/Docker (Railway, Fly.io, Render, DigitalOcean) উপযুক্ত।
 শিডিউলার আলাদা চালাতে চাইলে `SCHEDULER=off` দিয়ে অ্যাপ চালান এবং অন্য কোথাও `npm run worker` চালান বা `/api/cron` কল করুন।
 
+## Android অ্যাপ (APK)
+
+একই কোড থেকে একটি **অফলাইন Android অ্যাপ** তৈরি হয়:
+
+- পুরো কুরআন ও ১৭টি হাদিস গ্রন্থ অ্যাপের ভেতরেই থাকে — ইন্টারনেট ছাড়াই পড়া ও খোঁজা যায় (শুধু তিলাওয়াত শুনতে ইন্টারনেট লাগে)।
+- রিমাইন্ডার ফোনেই নির্ধারিত হয় (লোকাল নোটিফিকেশন) — কোনো সার্ভার লাগে না, ফোন রিস্টার্ট হলেও থাকে।
+  অ্যাপ খুললেই আগামী ১৪ দিনের রিমাইন্ডার নতুন করে সাজানো হয়; নামাজে টিক দিলে সেই ওয়াক্তের "শেষ হয়ে যাচ্ছে" রিমাইন্ডার বাদ পড়ে।
+- ইমেইল রিমাইন্ডার শুধু ওয়েব সংস্করণে (তার জন্য সার্ভার লাগে)।
+
+বানাতে লাগবে JDK 21 ও Android SDK (platform 36, build-tools 36; `ANDROID_HOME` সেট করা):
+
+```bash
+npm run data          # একবার: কর্পাস ডেটাবেস ও রিমাইন্ডার লাইব্রেরি
+npm run android       # স্ট্যাটিক বিল্ড → অফলাইন ডেটা → Capacitor sync → Gradle
+# APK: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+কীভাবে কাজ করে: `BUILD_TARGET=android` দিলে Next.js স্ট্যাটিক এক্সপোর্ট করে এবং শুধু `*.mobile.tsx` রুটগুলো নেয়;
+হাদিস, সার্চ ও রিমাইন্ডার পাতা ফোনে বান্ডেল করা JSON থেকে চলে (`scripts/data/mobile.ts`)। নেটিভ অংশ Capacitor 8 (`android/`)।
+আইকন ও স্প্ল্যাশ: `node scripts/android-res.cjs`। Play Store-এ দিতে হলে নিজের keystore দিয়ে `bundleRelease` সাইন করতে হবে।
+
 ## কাজের স্ক্রিপ্ট
 
 | কমান্ড | কাজ |
@@ -102,6 +123,7 @@ docker run -d -p 3000:3000 --env-file .env -v tazkirah-state:/app/state tazkirah
 | `npm test` | ইউনিট ও ইন্টিগ্রেশন টেস্ট |
 | `npm run vapid` | পুশের VAPID কী তৈরি |
 | `npm run worker` | আলাদা প্রসেসে শিডিউলার |
+| `npm run android` | অফলাইন Android APK তৈরি |
 
 ## রিমাইন্ডারে নতুন উদ্ধৃতি যোগ করা
 

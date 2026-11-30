@@ -12,12 +12,13 @@ import { bn, bnClock } from "@/lib/bn";
 import { Channels, DeedPicker, PlacePicker, TonePicker, type ToneExample } from "./settings-parts";
 import { IconBack } from "./icons";
 import { Mark } from "./ornament";
+import { IS_APP } from "@/lib/target";
 
 const STEPS = [
   { key: "deeds", title: "কোন আমলগুলো নিয়মিত করতে চান?", sub: "যেগুলো বাদ পড়ছে বা নতুন শুরু করতে চান — বেছে নিন। পরে যেকোনো সময় বদলানো যাবে।" },
   { key: "tone", title: "কী দিয়ে মনে করাবো?", sub: "প্রতিটি রিমাইন্ডারে থাকবে কুরআনের আয়াত বা সহীহ/হাসান হাদিস — হুবহু, রেফারেন্সসহ।" },
   { key: "place", title: "আপনার এলাকা", sub: "নামাজের সময় এলাকা অনুযায়ী হিসাব হয়। লোকেশন শুধু এই হিসাবের কাজে লাগে।" },
-  { key: "channels", title: "কোথায় পৌঁছাবে?", sub: "এই ফোনে নোটিফিকেশন, ইমেইল — বা দুটোই।" },
+  { key: "channels", title: "কোথায় পৌঁছাবে?", sub: IS_APP ? "এই ফোনে নোটিফিকেশন — ইন্টারনেট ছাড়াও নির্দিষ্ট সময়ে আসবে।" : "এই ফোনে নোটিফিকেশন, ইমেইল — বা দুটোই।" },
   { key: "done", title: "প্রস্তুত", sub: "আজ থেকে যে রিমাইন্ডারগুলো আসবে:" },
 ] as const;
 
@@ -53,7 +54,7 @@ export function Onboarding({ examples }: { examples: Record<"warning" | "virtue"
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-xl flex-col px-4 sm:px-6">
-      <div className="sticky top-14 z-10 -mx-4 bg-paper/90 px-4 pt-4 pb-3 backdrop-blur sm:-mx-6 sm:px-6">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 -mx-4 bg-paper/90 px-4 pt-4 pb-3 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="flex items-center gap-3">
           {step > 0 ? (
             <button type="button" onClick={() => setStep(step - 1)} className="grid size-9 place-items-center rounded-full hover:bg-paper-sunk" aria-label="আগের ধাপ">
@@ -117,7 +118,7 @@ export function Onboarding({ examples }: { examples: Record<"warning" | "virtue"
             )}
             {!app.push && app.emailStatus === "none" && (
               <p className="rounded-xl bg-madder-wash px-4 py-3 text-[0.9rem] text-madder">
-                নোটিফিকেশন বা ইমেইল চালু না করলে রিমাইন্ডার পৌঁছাবে না। পরে “আমল” পাতা থেকে চালু করা যাবে।
+                {IS_APP ? "নোটিফিকেশন চালু না করলে রিমাইন্ডার আসবে না।" : "নোটিফিকেশন বা ইমেইল চালু না করলে রিমাইন্ডার পৌঁছাবে না।"} পরে “আমল” পাতা থেকে চালু করা যাবে।
               </p>
             )}
             <div className="flex items-center gap-3 text-ink-3">
