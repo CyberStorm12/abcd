@@ -93,3 +93,74 @@ export function pickPassage(lib: LibraryPassage[], tone: Tone, prayer: PrayerNam
   const list = pool.length ? pool : lib;
   return list[rotation % list.length];
 }
+
+/** Days since 1970-01-01 for a local calendar date. */
+export const dayIndex = ({ y, m, d }: YMD) => Math.round(Date.UTC(y, m - 1, d) / 86_400_000);
+
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+
+/**
+ * Chooses the passage for each of one day's reminders.
+ *
+ * For each deed, its general passages (not tied to a prayer) are read in a fixed cycle:
+ * the day's reminders take consecutive entries, and each day starts S entries further on,
+ * where S ≥ the number of reminders that day and shares no factor with the list length. So:
+ *  - reminders of the same day never share a passage (when there are enough passages);
+ *  - a given reminder (e.g. Dhuhr) never shows yesterday's passage, and over the days it
+ *    goes through the whole list.
+ * Prayer-specific narrations (e.g. about Asr) take that prayer's place every other day,
+ * and are offered first to its "time is running out" follow-up.
+ */
+export function passagesForDay(
+  occurrences: Pick<Occurrence, "deedId" | "prayer" | "kind">[],
+  lib: Record<string, LibraryPassage[]>,
+  tone: Tone,
+  day: number,
+): (LibraryPassage | null)[] {
+  const result: (LibraryPassage | null)[] = occurrences.map(() => null);
+  const byDeed = new Map<string, number[]>();
+  occurrences.forEach((o, i) => byDeed.set(o.deedId, [...(byDeed.get(o.deedId) ?? []), i]));
+
+  for (const [deedId, idxs] of byDeed) {
+    const all = lib[deedId];
+    if (!all?.length) continue;
+    const toned = tone === "both" ? all : all.filter((p) => p.tone === tone);
+    const pool = toned.length ? toned : all; // voluntary deeds may have no warnings
+    const general = pool.filter((p) => !p.prayers?.length);
+    const base = general.length ? general : pool;
+    const u = base.length;
+    const used = new Set<string>();
+    const specificFor = (o: Pick<Occurrence, "prayer">) => (o.prayer ? pool.filter((p) => p.prayers?.includes(o.prayer!)) : []);
+    const take = (p: LibraryPassage, i: number) => {
+      used.add(p.ref);
+      result[i] = p;
+    };
+
+    const mains = idxs.filter((i) => occurrences[i].kind === "main");
+    const follows = idxs.filter((i) => occurrences[i].kind === "followup");
+    let stride = Math.max(1, mains.length);
+    while (u > 1 && gcd(stride, u) !== 1) stride++;
+
+    mains.forEach((i, k) => {
+      const specific = specificFor(occurrences[i]);
+      if (specific.length && day % 2 === 0) {
+        const sp = specific[Math.floor(day / 2) % specific.length];
+        if (!used.has(sp.ref)) return take(sp, i);
+      }
+      const start = (stride * day + k) % u;
+      let pick = base[start];
+      for (let j = 0; j < u && used.has(pick.ref); j++) pick = base[(start + j) % u];
+      take(pick, i);
+    });
+
+    follows.forEach((i, k) => {
+      const specific = specificFor(occurrences[i]);
+      const rotated = specific.map((_, j) => specific[(j + Math.floor(day / 2)) % specific.length]);
+      const start = (stride * day + mains.length + k) % u;
+      const rest = base.map((_, j) => base[(start + j) % u]);
+      const candidates = [...rotated, ...rest];
+      take(candidates.find((p) => !used.has(p.ref)) ?? candidates[0], i);
+    });
+  }
+  return result;
+}

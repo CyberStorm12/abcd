@@ -1,5 +1,6 @@
 import { DEED_BY_ID } from "@/content/deeds";
-import { occurrencesOn, pickPassage, type Occurrence } from "@/lib/schedule";
+import { dayIndex, occurrencesOn, passagesForDay, pickPassage, type Occurrence } from "@/lib/schedule";
+import type { LibraryPassage } from "@/content/library-types";
 import { passageBn, reminderTitle, reminderUrl, shortQuote } from "@/lib/message";
 import { addDays, ymdIn } from "@/lib/time";
 import { config } from "./config";
@@ -14,12 +15,16 @@ const GRACE_MS = 15 * 60_000;
 export type DeliveryResult = { push: number; email: boolean; title: string; ref: string };
 
 /** Builds and sends one reminder for one occurrence through every active channel. */
-export async function deliver(profile: ProfileRow, o: Pick<Occurrence, "deedId" | "prayer" | "kind">): Promise<DeliveryResult | null> {
+export async function deliver(
+  profile: ProfileRow,
+  o: Pick<Occurrence, "deedId" | "prayer" | "kind">,
+  chosen?: LibraryPassage | null,
+): Promise<DeliveryResult | null> {
   const deed = DEED_BY_ID[o.deedId];
   const lib = getLibrary().deeds[o.deedId];
   if (!deed || !lib?.length) return null;
   const s = profile.settings;
-  const passage = pickPassage(lib, s.tone, o.prayer, nextRotation(profile.id, o.deedId));
+  const passage = chosen ?? pickPassage(lib, s.tone, o.prayer, nextRotation(profile.id, o.deedId));
   const title = reminderTitle(o);
   const url = reminderUrl(o, passage.ref);
   const body = `“${shortQuote(passage, s.translation)}” — ${passage.citation}`;
@@ -55,14 +60,18 @@ export async function tick(now = new Date()) {
     const s = profile.settings;
     if (!s.place || !s.deeds.length) continue;
     const today = ymdIn(now, s.place.tz);
-    const due = [...occurrencesOn(s, addDays(today, -1)), ...occurrencesOn(s, today)].filter(
-      (o) => o.at.getTime() <= now.getTime() && now.getTime() - o.at.getTime() < GRACE_MS,
-    );
+    const lib = getLibrary().deeds;
+    // same rule as the phone app: one step per day, no repeat within a day
+    const due = [addDays(today, -1), today].flatMap((day) => {
+      const occ = occurrencesOn(s, day);
+      const chosen = passagesForDay(occ, lib, s.tone, dayIndex(day));
+      return occ.map((o, k) => ({ ...o, passage: chosen[k] }));
+    }).filter((o) => o.at.getTime() <= now.getTime() && now.getTime() - o.at.getTime() < GRACE_MS);
     for (const o of due) {
       if (o.kind === "followup" && o.prayer && isTracked(profile.id, o.day, `salah:${o.prayer}`)) continue;
       if (!claimSlot(profile.id, o.slot)) continue;
       try {
-        if (await deliver(profile, o)) sent++;
+        if (await deliver(profile, o, o.passage)) sent++;
       } catch (err) {
         console.error("[scheduler]", o.slot, (err as Error).message);
       }

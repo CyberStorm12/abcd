@@ -9,7 +9,7 @@ import { LocalNotifications, type LocalNotificationSchema } from "@capacitor/loc
 import type { Library } from "@/content/library-types";
 import { DEED_BY_ID } from "@/content/deeds";
 import { getAppState, setAppHook, update } from "./store";
-import { occurrencesOn, pickPassage } from "./schedule";
+import { dayIndex, occurrencesOn, passagesForDay, pickPassage } from "./schedule";
 import { reminderTitle, reminderUrl, shortQuote } from "./message";
 import { addDays, ymdIn } from "./time";
 import { getJson } from "./app-data";
@@ -82,12 +82,14 @@ export async function buildSchedule(now = new Date()): Promise<LocalNotification
   const today = ymdIn(now, s.settings.place.tz);
   const out: LocalNotificationSchema[] = [];
   for (let i = 0; i < DAYS_AHEAD && out.length < MAX_SCHEDULED; i++) {
-    for (const o of occurrencesOn(s.settings, addDays(today, i))) {
+    const day = addDays(today, i);
+    const occ = occurrencesOn(s.settings, day);
+    const chosen = passagesForDay(occ, lib.deeds, s.settings.tone, dayIndex(day));
+    for (const [k, o] of occ.entries()) {
       if (o.at <= now) continue;
       if (o.kind === "followup" && o.prayer && (s.tracks[o.day] ?? []).includes(o.prayer)) continue;
-      const passages = lib.deeds[o.deedId];
-      if (!passages?.length) continue;
-      const passage = pickPassage(passages, s.settings.tone, o.prayer, dayNumber(o.at) + (o.kind === "followup" ? 3 : 0));
+      const passage = chosen[k];
+      if (!passage) continue;
       const quote = `“${shortQuote(passage, s.settings.translation)}” — ${passage.citation}`;
       out.push({
         id: notificationId(o.slot),
