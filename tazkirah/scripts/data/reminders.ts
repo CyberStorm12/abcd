@@ -4,7 +4,8 @@
  *
  * Fails the build if any passage:
  *   - does not exist in the corpus,
- *   - is a hadith not graded sahih/hasan, or has no Bengali translation,
+ *   - is a hadith not graded sahih/hasan, graded weak by as many scholars as sound (or very
+ *     weak / fabricated by any), or has no Bengali translation,
  *   - has an excerpt that is not an exact substring of the Bengali source text
  *     (hadith always need one: it is what the lock screen shows),
  *   - repeats inside its deed: the same ref, another lettered chain of the same
@@ -34,6 +35,8 @@ const MAX_EXCERPT = 320;
 /** Quran passages longer than this need an excerpt for the lock screen. */
 const LONG_QURAN = 450;
 const SIMILAR = 0.6;
+const WEAK = /da.?if|weak/i;
+const SEVERE = /very\s*da.?if|mawdu|fabricat|munkar|ba+til/i;
 
 const errors: string[] = [];
 const notes: string[] = [];
@@ -144,6 +147,14 @@ for (const deed of DEEDS) {
       const h = r.hadith;
       if (!(h.grade_class === "sahih" || h.grade_class === "hasan")) {
         errors.push(`${where} is graded "${h.grade_class}" (${h.grades.map((g) => `${g.name}: ${g.grade}`).join("; ")})`);
+      } else if (h.grades.length) {
+        // a reminder states it as the Prophet's ﷺ words: the scholars who grade it sound must outnumber
+        // those who grade it weak, and none may call it very weak, fabricated or munkar
+        const severe = h.grades.filter((g) => SEVERE.test(g.grade));
+        const weak = h.grades.filter((g) => WEAK.test(g.grade) || SEVERE.test(g.grade)).length;
+        if (severe.length || weak >= h.grades.length - weak) {
+          errors.push(`${where} is graded weak by as many scholars as sound (${h.grades.map((g) => `${g.name}: ${g.grade}`).join("; ")}) — not used`);
+        }
       }
       if (!h.bn) errors.push(`${where} has no Bengali translation`);
       if (!p.excerpt) errors.push(`${where} needs an excerpt (the sentence the notification shows)`);
