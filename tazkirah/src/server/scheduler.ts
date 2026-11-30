@@ -1,7 +1,7 @@
 import { DEED_BY_ID } from "@/content/deeds";
 import { occurrencesOn, passagesForDay, pickPassage, type Occurrence } from "@/lib/schedule";
 import type { LibraryPassage } from "@/content/library-types";
-import { passageBn, reminderTitle, reminderUrl, shortQuote } from "@/lib/message";
+import { fullQuote, passageBn, reminderTitle, reminderUrl } from "@/lib/message";
 import { addDays, ymdIn } from "@/lib/time";
 import { config } from "./config";
 import { addInbox, claimSlot, deliverableProfiles, isTracked, nextRotation, prune, type ProfileRow } from "./appdb";
@@ -27,7 +27,8 @@ export async function deliver(
   const passage = chosen ?? pickPassage(lib, s.tone, o.prayer, nextRotation(profile.id, o.deedId));
   const title = reminderTitle(o);
   const url = reminderUrl(o, passage.ref);
-  const body = `“${shortQuote(passage, s.translation)}” — ${passage.citation}`;
+  // long enough that a warning's consequence isn't cut off where the system shows expanded text
+  const body = `“${fullQuote(passage, s.translation, 420)}” — ${passage.citation}`;
 
   const push = await pushToProfile(profile.id, { title, body, url, tag: `${o.deedId}-${o.prayer ?? ""}-${o.kind}` });
 

@@ -27,6 +27,15 @@ export function shortQuote(p: LibraryPassage, translation: Settings["translation
   return useExcerpt ? clip(p.excerpt!, max + 70) : clip(passageBn(p, translation), max);
 }
 
+/**
+ * The whole quote for an expanded notification, so a warning's consequence — often
+ * at the end of an ayah or narration — is never cut off.
+ */
+export function fullQuote(p: LibraryPassage, translation: Settings["translation"], max = 900): string {
+  const useExcerpt = p.excerpt && (p.kind === "hadith" || translation === "zakaria");
+  return clip(useExcerpt ? p.excerpt! : passageBn(p, translation), max);
+}
+
 /** Notification title — describes the moment, never a religious claim. */
 export function reminderTitle(o: Pick<Occurrence, "deedId" | "prayer" | "kind">): string {
   const deed = DEED_BY_ID[o.deedId];

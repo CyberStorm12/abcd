@@ -10,7 +10,7 @@ import type { Library } from "@/content/library-types";
 import { DEED_BY_ID } from "@/content/deeds";
 import { getAppState, setAppHook, update } from "./store";
 import { occurrencesOn, passagesForDay, pickPassage } from "./schedule";
-import { reminderTitle, reminderUrl, shortQuote } from "./message";
+import { fullQuote, reminderTitle, reminderUrl, shortQuote } from "./message";
 import { addDays, ymdIn } from "./time";
 import { getJson } from "./app-data";
 
@@ -96,7 +96,7 @@ export async function buildSchedule(now = new Date()): Promise<LocalNotification
         channelId: CHANNEL,
         title: reminderTitle(o),
         body: quote,
-        largeBody: quote,
+        largeBody: `“${fullQuote(passage, s.settings.translation)}” — ${passage.citation}`,
         summaryText: DEED_BY_ID[o.deedId]?.title,
         smallIcon: "ic_stat_tazkirah",
         iconColor: "#1d4f3e",
@@ -159,6 +159,7 @@ export async function sendTest() {
   const o = { deedId, prayer: deedId === "salah" ? ("asr" as const) : undefined, kind: "main" as const };
   const passage = pickPassage(passages, s.settings.tone, o.prayer, dayNumber(new Date()));
   const quote = `“${shortQuote(passage, s.settings.translation)}” — ${passage.citation}`;
+  const full = `“${fullQuote(passage, s.settings.translation)}” — ${passage.citation}`;
   await ensureChannel();
   await LocalNotifications.schedule({
     notifications: [
@@ -167,7 +168,7 @@ export async function sendTest() {
         channelId: CHANNEL,
         title: reminderTitle(o),
         body: quote,
-        largeBody: quote,
+        largeBody: full,
         smallIcon: "ic_stat_tazkirah",
         iconColor: "#1d4f3e",
         schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true },
