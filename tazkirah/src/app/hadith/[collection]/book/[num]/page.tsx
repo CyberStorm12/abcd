@@ -35,7 +35,6 @@ export default async function ChapterPage({ params, searchParams }: { params: Pa
       <header className="mt-5 mb-4 border-b border-rule pb-6">
         <p className="eyebrow">অধ্যায় {bn(ch.num)} · {bn(ch.count)} হাদিস</p>
         <h1 className="display mt-1 text-[1.6rem] leading-snug text-ink">{ch.name_bn || ch.name_en || ch.name_ar}</h1>
-        {ch.name_bn && ch.name_en && <p className="mt-1 text-[0.88rem] text-ink-3">{ch.name_en}</p>}
         {ch.name_ar && (
           <p className="mt-1 font-arabic text-[1.3rem] text-ink-2" lang="ar" dir="rtl">
             {ch.name_ar}

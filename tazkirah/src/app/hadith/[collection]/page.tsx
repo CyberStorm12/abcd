@@ -46,7 +46,6 @@ export default async function CollectionPage({ params, searchParams }: { params:
               <span className="w-9 shrink-0 text-right font-semibold text-ink-3 tabular-nums">{bn(ch.num)}</span>
               <span className="min-w-0 flex-1">
                 <span className="block font-medium text-ink group-hover:text-green">{ch.name_bn || ch.name_en || ch.name_ar}</span>
-                {ch.name_bn && ch.name_en && <span className="block truncate text-[0.8rem] text-ink-3">{ch.name_en}</span>}
                 {!ch.name_bn && ch.name_ar && ch.name_en && (
                   <span className="block truncate font-arabic text-[1.02rem] text-ink-3" lang="ar" dir="rtl">
                     {ch.name_ar}
