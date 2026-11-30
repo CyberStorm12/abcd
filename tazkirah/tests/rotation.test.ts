@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DEEDS, DEED_BY_ID, type PrayerName } from "@/content/deeds";
-import { chosenPrayers, daysPerWindow, occurrencesOn, passagesForDay, rotationOrder } from "@/lib/schedule";
+import { chosenPrayers, daysPerWindow, MIN_TONED, occurrencesOn, passagesForDay, rotationOrder } from "@/lib/schedule";
 import { DEFAULT_SETTINGS, type Settings, type Tone } from "@/lib/settings";
 import { addDays } from "@/lib/time";
 import type { Library } from "@/content/library-types";
@@ -114,15 +114,15 @@ test("with a long enough list, nothing repeats for a month (a year for monthly r
   assert.ok(checked > 0);
 });
 
-test("a user who picks warnings (or virtues) gets only that kind, unless the deed has none", () => {
+test("a user who picks warnings (or virtues) gets only that kind, unless the deed has almost none", () => {
   for (const tone of ["warning", "virtue"] as const) {
     const settings = everything(tone);
     for (const [deedId, days] of byDeed(run(settings))) {
       const sc = DEED_BY_ID[deedId].schedule;
       const prayers = sc.type === "prayer" ? chosenPrayers(settings, deedId) : null;
-      const has = lib.deeds[deedId].some((p) => p.tone === tone && (!prayers || !p.prayers?.length || p.prayers.some((x) => prayers.includes(x))));
+      const toned = lib.deeds[deedId].filter((p) => p.tone === tone && (!prayers || !p.prayers?.length || p.prayers.some((x) => prayers.includes(x))));
       const shown = days.flat();
-      if (has) assert.ok(shown.every((s) => s.tone === tone), `${tone} ${deedId}: ${shown.find((s) => s.tone !== tone)?.ref} is not a ${tone}`);
+      if (toned.length >= MIN_TONED) assert.ok(shown.every((s) => s.tone === tone), `${tone} ${deedId}: ${shown.find((s) => s.tone !== tone)?.ref} is not a ${tone}`);
     }
   }
 });

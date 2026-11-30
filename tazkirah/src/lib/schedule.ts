@@ -138,11 +138,15 @@ function interleave<T>(major: T[], minor: T[]): T[] {
   return out;
 }
 
+/** Fewer passages of the chosen tone than this, and the deed uses all its passages instead. */
+export const MIN_TONED = 3;
+
 /**
  * The passages a user's reminders for one deed go through, in order.
  *
- * Only the tone the user picked (a deed with none of that tone — e.g. a voluntary
- * deed with no warnings — uses all its passages). Narrations about one prayer are
+ * Only the tone the user picked — unless the deed has fewer than MIN_TONED of it
+ * (a voluntary deed like tahajjud has one warning in the sources, at most), where
+ * repeating the same one or two every day would serve no one: then all its passages. Narrations about one prayer are
  * kept only if the user is reminded at that prayer.
  *
  * The order is by a hash of each ref, so it is stable when passages are added, with
@@ -160,7 +164,7 @@ export function rotationOrder(
   const specific = (p: LibraryPassage) => prayers !== null && Boolean(p.prayers?.length);
   const eligible = all.filter((p) => !specific(p) || p.prayers!.some((x) => prayers!.includes(x)));
   const toned = tone === "both" ? eligible : eligible.filter((p) => p.tone === tone);
-  const pool = toned.length ? toned : eligible;
+  const pool = toned.length >= MIN_TONED ? toned : eligible;
   const sorted = (xs: LibraryPassage[]) =>
     xs.map((p) => [fnv(`${deedId}|${p.ref}`), p] as const).sort((x, y) => x[0] - y[0]).map(([, p]) => p);
   const general = pool.filter((p) => !specific(p));
