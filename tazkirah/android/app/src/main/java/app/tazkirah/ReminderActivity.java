@@ -34,6 +34,8 @@ import org.json.JSONObject;
 public class ReminderActivity extends Activity implements ReminderView.Host {
 
     static final String EXTRA = "reminder";
+    /** false: show it over the lock screen the next time the phone wakes, without waking it now. */
+    private static final String EXTRA_WAKE = "wake";
     /** The channel the web app creates for reminders (local-notify.ts). */
     private static final String CHANNEL = "reminders";
     private static final int DEEP_GREEN = 0xFF1D4F3E;
@@ -47,15 +49,22 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     private Consumer<Boolean> blurListener;
     /** Closed by its own button (or on the way into the app): nothing to carry over. */
     private boolean leaving;
+    /** The unlock screen is up because "পুরো পাঠ দেখুন" was tapped on a locked phone. */
+    private boolean opening;
+    /** Went out of sight (screen off) without being closed: it starts its countdown again when back. */
+    private boolean away;
 
     /** Whether this screen is in front right now (a newer reminder then replaces what it shows). */
     static boolean isVisible() {
         return visible;
     }
 
-    /** Starts this screen (allowed from the background because the user granted "display over other apps"). */
-    static void show(Context context, String json) {
-        context.startActivity(intent(context, json));
+    /**
+     * Starts this screen (allowed from the background because the user granted "display over other
+     * apps"). {@code wake}: turn the screen on for it now, rather than waiting for the phone to be woken.
+     */
+    static void show(Context context, String json, boolean wake) {
+        context.startActivity(intent(context, json).putExtra(EXTRA_WAKE, wake));
     }
 
     /**
@@ -112,12 +121,8 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (Build.VERSION.SDK_INT >= 27) {
-            setShowWhenLocked(true);
-            setTurnScreenOn(true);
-        } else {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
-        }
+        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
+        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
@@ -147,13 +152,29 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
             finish();
             return;
         }
-        ReminderWindow.hide(); // one reminder on screen at a time: this one is newer
+        ReminderWindow.hide(); // one reminder on screen at a time: this one is newer (or the same, moved here)
+        boolean wake = intent.getBooleanExtra(EXTRA_WAKE, true);
+        if (Build.VERSION.SDK_INT >= 27) {
+            setTurnScreenOn(wake);
+        } else if (wake) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        }
+        away = !wake;
+        keepAwake();
+    }
+
+    private void keepAwake() {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         handler.removeCallbacksAndMessages(null);
         handler.postDelayed(() -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON), KEEP_AWAKE_MS);
     }
 
-    /** Back never closes it (Android 13+ goes through ReminderView's callback instead). */
+    /**
+     * Back never closes it. Android 12–15 deliver back here (this app doesn't opt in to the new back
+     * handling); Android 16 sends it to ReminderView's callback instead.
+     */
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
@@ -164,19 +185,40 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     protected void onStart() {
         super.onStart();
         visible = true;
+        opening = false; // back from the unlock screen without unlocking
+        if (away) {
+            away = false;
+            view.restart();
+            keepAwake();
+        }
     }
 
+    /**
+     * Out of sight without its button. The screen went off: it stays, and Android shows it again over
+     * the lock screen when the phone wakes. A call took the screen: it comes back after the call. The
+     * user left it — home, recent apps (even swiping it away there), another app, the unlock screen:
+     * it carries on in ReminderWindow over whatever comes next.
+     */
     @Override
     protected void onStop() {
         super.onStop();
         visible = false;
-        if (leaving || isFinishing() || isChangingConfigurations() || view.json() == null) return;
+        String json = view.json();
+        if (leaving || opening || isChangingConfigurations() || json == null) return;
+        if (ReminderAlarmReceiver.inCall(this)) {
+            ReminderStore.armRetry(this, json);
+            leaving = true;
+            finishAndRemoveTask();
+            return;
+        }
         PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
-        // the screen went off: Android brings this back over the lock screen when the phone wakes
-        if (power != null && !power.isInteractive() && !ReminderAlarmReceiver.inCall(this)) return;
-        // left for home, another app, the unlock screen or a call: without the permission nothing can stay on top
+        if (power != null && !power.isInteractive()) {
+            away = true;
+            return;
+        }
+        // without the permission nothing can stay on top
         if (!Settings.canDrawOverlays(this)) return;
-        ReminderWindow.show(this, view.json(), view.secondsLeft());
+        ReminderWindow.show(this, json, view.secondsLeft());
         leaving = true;
         finishAndRemoveTask();
     }
@@ -200,16 +242,23 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     /** Opens the full passage in the app — after unlocking, if the phone is locked. */
     @Override
     public void open(String url) {
+        String tapped = view.json();
         Runnable go = () -> {
+            opening = false;
             leaving = true;
             startActivity(new Intent(this, MainActivity.class)
                 .putExtra(ReminderOverlayPlugin.EXTRA_URL, url)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            // a newer reminder that arrived while unlocking isn't the one opened: it stays, over the app
+            String latest = view.json();
+            if (latest != null && !latest.equals(tapped) && Settings.canDrawOverlays(this)) {
+                ReminderWindow.show(this, latest, view.secondsLeft());
+            }
             finishAndRemoveTask();
         };
         KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && keyguard != null && keyguard.isKeyguardLocked()) {
-            leaving = true; // the unlock screen comes up over this: that isn't leaving the reminder
+            opening = true; // the unlock screen comes up over this: that isn't leaving the reminder
             keyguard.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
                 @Override
                 public void onDismissSucceeded() {
@@ -218,12 +267,12 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
 
                 @Override
                 public void onDismissCancelled() {
-                    leaving = false;
+                    opening = false;
                 }
 
                 @Override
                 public void onDismissError() {
-                    leaving = false;
+                    opening = false;
                 }
             });
         } else {

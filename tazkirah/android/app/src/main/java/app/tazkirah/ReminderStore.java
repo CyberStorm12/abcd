@@ -19,8 +19,13 @@ final class ReminderStore {
 
     static final int RC_NEXT = 4241;
     static final int RC_TEST = 4242;
+    /** A reminder held back by a call, looked at again until the call is over. */
+    static final int RC_RETRY = 4243;
     /** A reminder delivered later than this (phone off, deep sleep) is skipped rather than shown stale. */
     static final long LATE_OK_MS = 15 * 60_000L;
+    /** How often a reminder waiting for a call to end checks again, and for how long (its notification stays). */
+    static final long CALL_RETRY_MS = 20_000L;
+    static final long CALL_WAIT_MS = 30 * 60_000L;
 
     private static final String PREFS = "tazkirah_overlay";
     private static final String KEY = "reminders";
@@ -34,6 +39,7 @@ final class ReminderStore {
     static void clear(Context context) {
         prefs(context).edit().remove(KEY).apply();
         alarms(context).cancel(pending(context, RC_NEXT, null));
+        alarms(context).cancel(pending(context, RC_RETRY, null));
     }
 
     static int size(Context context) {
@@ -63,6 +69,14 @@ final class ReminderStore {
             return;
         }
         set(context, RC_NEXT, next.optLong("at"), next.toString());
+    }
+
+    /**
+     * Shows {@code json} once the call in progress is over: an alarm rather than a timer in the app,
+     * so it still fires if Android freezes or closes the app meanwhile. The newest waiting reminder wins.
+     */
+    static void armRetry(Context context, String json) {
+        set(context, RC_RETRY, System.currentTimeMillis() + CALL_RETRY_MS, json);
     }
 
     /** A one-off preview, a few seconds from now (the "test" button). */

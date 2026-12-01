@@ -159,6 +159,11 @@ final class ReminderView extends FrameLayout {
         return json;
     }
 
+    /** Shows the same reminder again from the start of its countdown (it was out of sight meanwhile). */
+    void restart() {
+        if (json != null) bind(json, READ_SECONDS);
+    }
+
     int secondsLeft() {
         return secondsLeft;
     }
@@ -210,16 +215,16 @@ final class ReminderView extends FrameLayout {
         v.setOnTouchListener((view, e) -> {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    down[0] = e.getRawX();
-                    down[1] = e.getRawY();
+                    down[0] = e.getX();
+                    down[1] = e.getY();
                     armed[0] = isRead();
                     break;
                 case MotionEvent.ACTION_MOVE:
-                    if (Math.hypot(e.getRawX() - down[0], e.getRawY() - down[1]) > slop) armed[0] = false;
+                    if (movedFrom(e, down, slop)) armed[0] = false;
                     break;
                 case MotionEvent.ACTION_UP:
                     boolean inside = e.getX() >= 0 && e.getY() >= 0 && e.getX() < view.getWidth() && e.getY() < view.getHeight();
-                    boolean tapped = armed[0] && inside && isRead();
+                    boolean tapped = armed[0] && !movedFrom(e, down, slop) && inside && isRead();
                     armed[0] = false;
                     view.setPressed(false);
                     paint();
@@ -237,6 +242,14 @@ final class ReminderView extends FrameLayout {
         v.setOnClickListener(view -> {
             if (isRead()) action.run();
         });
+    }
+
+    /** Whether the finger has gone further than a tap from where it came down (every point of the event, batched ones too). */
+    private static boolean movedFrom(MotionEvent e, float[] down, int slop) {
+        for (int i = 0; i < e.getHistorySize(); i++) {
+            if (Math.hypot(e.getHistoricalX(i) - down[0], e.getHistoricalY(i) - down[1]) > slop) return true;
+        }
+        return Math.hypot(e.getX() - down[0], e.getY() - down[1]) > slop;
     }
 
     /** Back (button or edge swipe) never closes a reminder — only "বুঝেছি" does. */

@@ -1,7 +1,9 @@
 package app.tazkirah;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.PixelFormat;
 import android.media.AudioManager;
 import android.os.Build;
@@ -9,23 +11,24 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import androidx.core.content.ContextCompat;
 import java.util.function.Consumer;
 
 /**
- * A reminder in a window of its own over everything on screen ("display over other apps"). Unlike
- * a screen of the app, it can't be swiped away: going home, opening recent apps or switching apps
- * leaves it where it is, until "বুঝেছি" is tapped. Android hides such windows while the phone is
- * locked (it reappears on unlock), so the lock screen gets ReminderActivity instead. During a phone
- * or video call it steps aside, so the call screen stays usable, and comes back when the call ends.
+ * A reminder in a window of its own over everything on screen while the phone is in use ("display
+ * over other apps"). Unlike a screen of the app, it can't be swiped away: going home, opening recent
+ * apps or switching apps leaves it where it is, until "বুঝেছি" is tapped. When the screen goes off
+ * it moves to ReminderActivity, which shows it over the lock screen the next time the phone wakes
+ * (and, being an activity, survives Android closing the app meanwhile). When a phone or video call
+ * starts it steps aside, so the call screen stays usable, and comes back once the call is over.
  * Main thread only.
  */
 final class ReminderWindow {
 
     /** The screen stays awake this long for reading; after that the phone may sleep as usual. */
     private static final long KEEP_AWAKE_MS = 2 * 60_000L;
-    /** A reminder held back by a call is dropped if the call outlasts this (its notification remains). */
-    private static final long CALL_WAIT_MS = 30 * 60_000L;
-    private static final long CALL_POLL_MS = 3_000L;
+    /** Before Android 12 a call starting can't be listened for, so it is looked for this often. */
+    private static final long CALL_POLL_MS = 2_500L;
 
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static Context app;
@@ -34,32 +37,26 @@ final class ReminderWindow {
     private static boolean added;
     /** Consumer<Boolean> (Android 12+): whether Android can blur what's behind. */
     private static Object blurListener;
-    /** AudioManager.OnModeChangedListener (Android 12+): calls starting while the reminder is up. */
+    /** AudioManager.OnModeChangedListener (Android 12+): a call starting while the reminder is up. */
     private static Object callListener;
+    private static BroadcastReceiver screenOff;
 
     private static final Runnable SLEEP = () -> setFlag(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, false);
-    private static final Runnable GIVE_UP = () -> {
-        if (!added) hide();
-    };
-    private static final Runnable POLL = new Runnable() {
+    private static final Runnable CALL_POLL = new Runnable() {
         @Override
         public void run() {
-            if (view == null || added) return;
-            if (ReminderAlarmReceiver.inCall(app)) main.postDelayed(this, CALL_POLL_MS);
-            else callEnded();
+            if (view == null) return;
+            if (ReminderAlarmReceiver.inCall(app)) stepAsideForCall();
+            else main.postDelayed(this, CALL_POLL_MS);
         }
     };
 
     private ReminderWindow() {}
 
-    static boolean isShowing() {
-        return view != null;
-    }
-
     /** Puts a reminder over the screen, or replaces the one already there. */
     static void show(Context context, String json, int seconds) {
         if (view != null) {
-            if (view.bind(json, seconds) && added) keepAwake();
+            if (view.bind(json, seconds)) keepAwake();
             return;
         }
         app = context.getApplicationContext();
@@ -76,35 +73,17 @@ final class ReminderWindow {
             }
         });
         if (!v.bind(json, seconds)) return;
-        view = v;
         params = layout(v);
-        watchCalls();
-        if (ReminderAlarmReceiver.inCall(app)) waitForCallEnd();
-        else attach();
-    }
-
-    static void hide() {
-        main.removeCallbacksAndMessages(null);
-        if (view == null) return;
-        view.release();
-        detach();
-        unwatchCalls();
-        view = null;
-        params = null;
-    }
-
-    private static void attach() {
-        if (added || view == null) return;
         try {
-            windows().addView(view, params);
-            added = true;
+            windows().addView(v, params);
         } catch (RuntimeException e) {
             // the permission was withdrawn meanwhile: a full-screen notification is what's left
-            String json = view.json();
-            hide();
+            params = null;
             ReminderActivity.notifyFullScreen(app, json);
             return;
         }
+        view = v;
+        added = true;
         if (Build.VERSION.SDK_INT >= 31) {
             Consumer<Boolean> listener = enabled -> {
                 if (view != null) view.setBlurred(enabled);
@@ -112,22 +91,31 @@ final class ReminderWindow {
             windows().addCrossWindowBlurEnabledListener(app.getMainExecutor(), listener);
             blurListener = listener;
         }
+        watch();
         keepAwake();
     }
 
-    @SuppressWarnings("unchecked")
-    private static void detach() {
-        if (!added) return;
+    static void hide() {
+        main.removeCallbacksAndMessages(null);
+        if (view == null) return;
+        view.release();
+        unwatch();
         if (Build.VERSION.SDK_INT >= 31 && blurListener != null) {
-            windows().removeCrossWindowBlurEnabledListener((Consumer<Boolean>) blurListener);
+            @SuppressWarnings("unchecked")
+            Consumer<Boolean> listener = (Consumer<Boolean>) blurListener;
+            windows().removeCrossWindowBlurEnabledListener(listener);
             blurListener = null;
         }
-        try {
-            windows().removeViewImmediate(view);
-        } catch (RuntimeException ignored) {
-            // already gone with its window
+        if (added) {
+            try {
+                windows().removeViewImmediate(view);
+            } catch (RuntimeException ignored) {
+                // already gone with its window
+            }
+            added = false;
         }
-        added = false;
+        view = null;
+        params = null;
     }
 
     private static void keepAwake() {
@@ -137,48 +125,64 @@ final class ReminderWindow {
     }
 
     private static void setFlag(int flag, boolean on) {
-        if (view == null || params == null) return;
+        if (view == null || params == null || !added) return;
         params.flags = on ? params.flags | flag : params.flags & ~flag;
-        if (added) windows().updateViewLayout(view, params);
+        windows().updateViewLayout(view, params);
     }
 
-    /* ─────────────── calls: never cover the call screen ─────────────── */
+    /* ─────────────── calls and the screen going off ─────────────── */
 
-    private static void watchCalls() {
-        if (Build.VERSION.SDK_INT < 31) return; // older Android: only checked when the reminder arrives
-        AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
-        if (audio == null) return;
-        AudioManager.OnModeChangedListener listener = mode -> {
-            if (view == null) return;
-            if (mode != AudioManager.MODE_NORMAL) {
-                detach();
-                waitForCallEnd();
-            } else {
-                callEnded();
+    private static void watch() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+            if (audio != null) {
+                AudioManager.OnModeChangedListener listener = mode -> {
+                    if (mode != AudioManager.MODE_NORMAL) stepAsideForCall();
+                };
+                audio.addOnModeChangedListener(app.getMainExecutor(), listener);
+                callListener = listener;
+            }
+        } else {
+            main.postDelayed(CALL_POLL, CALL_POLL_MS);
+        }
+        screenOff = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (view == null) return;
+                if (ReminderAlarmReceiver.inCall(app)) {
+                    stepAsideForCall(); // the screen went off at the user's ear
+                    return;
+                }
+                // over the lock screen from now on: the activity takes it (and removes this window once it has)
+                ReminderActivity.show(app, view.json(), false);
             }
         };
-        audio.addOnModeChangedListener(app.getMainExecutor(), listener);
-        callListener = listener;
+        // only the system can send SCREEN_OFF, so being reachable from outside the app exposes nothing
+        ContextCompat.registerReceiver(app, screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_EXPORTED);
     }
 
-    private static void unwatchCalls() {
-        if (Build.VERSION.SDK_INT < 31 || callListener == null) return;
-        AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
-        if (audio != null) audio.removeOnModeChangedListener((AudioManager.OnModeChangedListener) callListener);
-        callListener = null;
+    private static void unwatch() {
+        if (Build.VERSION.SDK_INT >= 31 && callListener != null) {
+            AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+            if (audio != null) audio.removeOnModeChangedListener((AudioManager.OnModeChangedListener) callListener);
+            callListener = null;
+        }
+        if (screenOff != null) {
+            try {
+                app.unregisterReceiver(screenOff);
+            } catch (IllegalArgumentException ignored) {
+                // not registered
+            }
+            screenOff = null;
+        }
     }
 
-    private static void waitForCallEnd() {
-        main.removeCallbacks(POLL);
-        main.postDelayed(POLL, CALL_POLL_MS);
-        main.removeCallbacks(GIVE_UP);
-        main.postDelayed(GIVE_UP, CALL_WAIT_MS);
-    }
-
-    private static void callEnded() {
-        main.removeCallbacks(POLL);
-        main.removeCallbacks(GIVE_UP);
-        attach();
+    /** A call has started: off the screen now, back (with a fresh countdown) once the call is over. */
+    private static void stepAsideForCall() {
+        if (view == null) return;
+        String json = view.json();
+        hide();
+        ReminderStore.armRetry(app, json);
     }
 
     /* ─────────────── window ─────────────── */
