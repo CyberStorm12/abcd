@@ -66,6 +66,9 @@ final class ReminderView extends FrameLayout {
     private final TextView citation;
     private final TextView ok;
     private final TextView open;
+    /** "তিলাওয়াত থামান": silences the recitation without closing the reminder. */
+    private final TextView silence;
+    private final Runnable recitationChanged = this::showSilence;
     private String json;
     private JSONObject current;
     /** Seconds still to wait, as shown on the button; 0 once it can be closed. */
@@ -80,6 +83,22 @@ final class ReminderView extends FrameLayout {
 
         LinearLayout column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
+
+        silence = text(14, INK_2, true);
+        silence.setText("তিলাওয়াত থামান");
+        silence.setGravity(Gravity.CENTER);
+        silence.setPadding(dp(16), dp(8), dp(16), dp(8));
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor(0x00000000);
+        pill.setStroke(dp(1), RULE);
+        pill.setCornerRadius(dp(20));
+        silence.setBackground(pill);
+        silence.setVisibility(View.GONE);
+        silence.setOnClickListener(v -> RecitationService.stop(getContext()));
+        LinearLayout.LayoutParams silenceAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        silenceAt.gravity = Gravity.END;
+        silenceAt.setMargins(0, dp(12), pad, 0);
+        column.addView(silence, silenceAt);
 
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(true);
@@ -149,6 +168,7 @@ final class ReminderView extends FrameLayout {
         quote.setText("“" + r.optString("text") + "”");
         citation.setText("— " + r.optString("citation"));
         open.setVisibility(r.optString("url").isEmpty() ? View.GONE : View.VISIBLE);
+        showSilence();
         handler.removeCallbacksAndMessages(null);
         secondsLeft = Math.max(0, Math.min(seconds, READ_SECONDS));
         tick();
@@ -176,6 +196,11 @@ final class ReminderView extends FrameLayout {
     /** Stops the countdown; the host is taking the view off screen for good. */
     void release() {
         handler.removeCallbacksAndMessages(null);
+    }
+
+    private void showSilence() {
+        boolean on = current != null && RecitationService.isReciting(current.optInt("id"));
+        silence.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
     private boolean isRead() {
@@ -262,6 +287,8 @@ final class ReminderView extends FrameLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        RecitationService.watch(recitationChanged);
+        showSilence();
         // Android 13+ delivers back as a callback rather than a key (always so from Android 16)
         if (Build.VERSION.SDK_INT >= 33 && backCallback == null) {
             OnBackInvokedDispatcher dispatcher = findOnBackInvokedDispatcher();
@@ -275,6 +302,7 @@ final class ReminderView extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        RecitationService.unwatch(recitationChanged);
         if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
             OnBackInvokedDispatcher dispatcher = findOnBackInvokedDispatcher();
             if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback((OnBackInvokedCallback) backCallback);

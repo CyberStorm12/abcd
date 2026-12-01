@@ -63,11 +63,13 @@ final class ReminderWindow {
         ReminderView v = new ReminderView(app, new ReminderView.Host() {
             @Override
             public void done() {
+                RecitationService.stop(app);
                 hide();
             }
 
             @Override
             public void open(String url) {
+                RecitationService.stop(app);
                 openApp(url); // while the window is still up: Android lets a visible app start an activity
                 hide();
             }

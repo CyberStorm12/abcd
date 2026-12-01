@@ -96,6 +96,12 @@ export const IconPlay = ({ size, ...p }: P) => (
     <path d="M8 5.5v13l10.5-6.5L8 5.5Z" />
   </svg>
 );
+export const IconSound = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3v-5Z" />
+    <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+  </svg>
+);
 export const IconPause = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
     <path d="M8 5.5v13M16 5.5v13" />

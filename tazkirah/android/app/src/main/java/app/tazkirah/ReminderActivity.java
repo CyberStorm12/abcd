@@ -236,12 +236,14 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     @Override
     public void done() {
         leaving = true;
+        RecitationService.stop(this);
         finishAndRemoveTask();
     }
 
     /** Opens the full passage in the app — after unlocking, if the phone is locked. */
     @Override
     public void open(String url) {
+        RecitationService.stop(this);
         String tapped = view.json();
         Runnable go = () -> {
             opening = false;

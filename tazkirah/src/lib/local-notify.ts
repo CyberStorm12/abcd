@@ -15,6 +15,7 @@ import { addDays, ymdIn } from "./time";
 import { getJson } from "./app-data";
 import { ReminderOverlay, overlayStatus, type OverlayReminder } from "./overlay";
 import { TONE_LABEL } from "./tone";
+import { recitationOf } from "./recitation";
 import type { LibraryPassage } from "@/content/library-types";
 import type { Occurrence } from "./schedule";
 
@@ -37,9 +38,14 @@ export function notificationId(slot: string): number {
 /** Day number, so each day of the week gets a different passage. */
 const dayNumber = (d: Date) => Math.floor(d.getTime() / 86_400_000);
 
-/** What the full-screen view shows for a reminder: the same verified passage as its notification. */
+/**
+ * What Android does for a reminder besides its notification: cover the screen with the same verified
+ * passage (full-screen setting), and recite it if it is from the Quran (recitation setting).
+ */
 function overlayOf(id: number, o: Pick<Occurrence, "deedId" | "prayer" | "kind">, at: Date, passage: LibraryPassage): OverlayReminder {
-  const translation = getAppState().settings.translation;
+  const s = getAppState();
+  const translation = s.settings.translation;
+  const audio = s.recite && passage.kind === "quran" ? recitationOf(passage.ref) : [];
   return {
     id,
     at: at.getTime(),
@@ -50,6 +56,8 @@ function overlayOf(id: number, o: Pick<Occurrence, "deedId" | "prayer" | "kind">
     tone: passage.tone,
     toneLabel: TONE_LABEL[passage.tone],
     url: reminderUrl(o, passage.ref),
+    screen: s.overlay,
+    ...(audio.length ? { audio } : {}),
   };
 }
 
@@ -163,15 +171,16 @@ export async function reschedule(): Promise<number> {
   return n;
 }
 
-/** Hands the coming reminders to Android's full-screen view — or clears it when switched off. */
+/** Hands the coming reminders to Android, for the full-screen view and the recitation — or clears them when both are off. */
 async function syncOverlay(list: LocalNotificationSchema[]) {
   try {
     if (!(await overlayStatus()).available) return;
-    if (!getAppState().overlay) return void (await ReminderOverlay.clear());
+    const s = getAppState();
+    if (!s.overlay && !s.recite) return void (await ReminderOverlay.clear());
     const until = Date.now() + OVERLAY_DAYS * 86_400_000;
     const reminders = list
       .map((n) => (n.extra as { overlay?: OverlayReminder } | undefined)?.overlay)
-      .filter((r): r is OverlayReminder => Boolean(r) && r!.at <= until);
+      .filter((r): r is OverlayReminder => Boolean(r) && r!.at <= until && (r!.screen || Boolean(r!.audio?.length)));
     await ReminderOverlay.schedule({ reminders });
   } catch {
     /* only available in the Android app */
@@ -188,22 +197,40 @@ export async function upcoming(limit = 12) {
 
 const TEST_SECONDS = 10;
 
-/** A real reminder for the first chosen deed, ten seconds from now — as a notification and, if on, over the screen. */
-export async function sendTest(): Promise<{ sent: boolean; overlay: boolean }> {
+/** An ayah from the chosen deeds (in the chosen tone if there is one), for trying the recitation. */
+function quranSample(lib: Library, deeds: string[], tone: string) {
+  for (const strict of [true, false]) {
+    for (const deedId of [...deeds, ...Object.keys(lib.deeds)]) {
+      const p = (lib.deeds[deedId] ?? []).find((x) => x.kind === "quran" && (!strict || tone === "both" || x.tone === tone));
+      if (p) return { deedId, passage: p };
+    }
+  }
+  return null;
+}
+
+/**
+ * A real reminder for the first chosen deed, ten seconds from now — as a notification and, if on,
+ * over the screen. `quran`: one with an ayah, so its recitation can be heard.
+ */
+export async function sendTest(opts: { quran?: boolean } = {}): Promise<{ sent: boolean; overlay: boolean; recite: boolean }> {
   const s = getAppState();
-  const deedId = s.settings.deeds[0];
   const lib = await loadLibrary();
+  const sample = opts.quran ? quranSample(lib, s.settings.deeds, s.settings.tone) : null;
+  const deedId = sample?.deedId ?? s.settings.deeds[0];
   const passages = deedId ? lib.deeds[deedId] : undefined;
-  if (!deedId || !passages?.length) return { sent: false, overlay: false };
+  if (!deedId || !passages?.length) return { sent: false, overlay: false, recite: false };
   const o = { deedId, prayer: deedId === "salah" ? ("asr" as const) : undefined, kind: "main" as const };
-  const passage = pickPassage(passages, s.settings.tone, o.prayer, dayNumber(new Date()));
+  const passage = sample?.passage ?? pickPassage(passages, s.settings.tone, o.prayer, dayNumber(new Date()));
   const quote = `“${shortQuote(passage, s.settings.translation)}” — ${passage.citation}`;
   const full = `“${fullQuote(passage, s.settings.translation)}” — ${passage.citation}`;
   const at = new Date(Date.now() + TEST_SECONDS * 1000);
+  const native = overlayOf(7, o, at, passage);
   let overlay = false;
-  if (s.overlay && (await overlayStatus()).available) {
-    await ReminderOverlay.test({ seconds: TEST_SECONDS, reminder: overlayOf(7, o, at, passage) });
-    overlay = true;
+  let recite = false;
+  if ((native.screen || native.audio) && (await overlayStatus()).available) {
+    await ReminderOverlay.test({ seconds: TEST_SECONDS, reminder: native });
+    overlay = native.screen;
+    recite = Boolean(native.audio);
   }
   await ensureChannel();
   await LocalNotifications.schedule({
@@ -221,7 +248,7 @@ export async function sendTest(): Promise<{ sent: boolean; overlay: boolean }> {
       },
     ],
   });
-  return { sent: true, overlay };
+  return { sent: true, overlay, recite };
 }
 
 let started = false;

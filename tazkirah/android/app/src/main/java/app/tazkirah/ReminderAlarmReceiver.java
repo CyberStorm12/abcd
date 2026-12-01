@@ -8,6 +8,7 @@ import android.media.AudioManager;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Log;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /** A reminder is due: put it over the screen (see {@link #present}), then arm the next one. */
@@ -41,19 +42,24 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
      * full-screen notification, which Android shows as that same lock-screen view. A call is never
      * covered: the reminder comes once it is over.
      */
-    static void present(Context context, String json) {
+    static void present(Context context, String json) throws JSONException {
         if (inCall(context)) {
             ReminderStore.armRetry(context, json);
             return;
         }
-        if (!Settings.canDrawOverlays(context)) {
-            ReminderActivity.notifyFullScreen(context, json);
-        } else if (!ReminderActivity.isVisible() && inUse(context)) {
-            ReminderWindow.show(context, json, ReminderView.READ_SECONDS);
-        } else {
-            // its window, if one is up, goes once the screen has actually started (ReminderActivity.bind)
-            ReminderActivity.show(context, json, true);
+        // "screen": false when the user wants only the recitation, with the plain notification
+        if (new JSONObject(json).optBoolean("screen", true)) {
+            if (!Settings.canDrawOverlays(context)) {
+                ReminderActivity.notifyFullScreen(context, json);
+            } else if (!ReminderActivity.isVisible() && inUse(context)) {
+                ReminderWindow.show(context, json, ReminderView.READ_SECONDS);
+            } else {
+                // its window, if one is up, goes once the screen has actually started (ReminderActivity.bind)
+                ReminderActivity.show(context, json, true);
+            }
         }
+        // its ayahs recited, if the user turned that on (and the phone isn't silenced)
+        RecitationService.play(context, json);
     }
 
     /** The screen is on and unlocked. */

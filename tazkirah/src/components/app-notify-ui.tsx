@@ -6,7 +6,7 @@ import { update, useAppState } from "@/lib/store";
 import { bn } from "@/lib/bn";
 import { openExactAlarmSettings, permissionState, requestNotifications, reschedule, sendTest, upcoming } from "@/lib/local-notify";
 import { ReminderOverlay, overlayStatus, type OverlayStatus } from "@/lib/overlay";
-import { IconBell, IconCheck, IconScreen } from "./icons";
+import { IconBell, IconCheck, IconScreen, IconSound } from "./icons";
 
 type Perm = { display: string; exact: string } | null;
 
@@ -84,6 +84,7 @@ export default function AppNotifications({ fullScreen = true }: { fullScreen?: b
       </div>
 
       {fullScreen && <FullScreenReminders notifications={granted} />}
+      {fullScreen && <Recitation />}
 
       {granted && perm?.exact !== "granted" && (
         <div className="rounded-xl bg-madder-wash p-4 text-[0.9rem] leading-6 text-madder">
@@ -120,7 +121,82 @@ export function FullScreenSetup() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
   if (granted === null) return null;
-  return <FullScreenReminders notifications={granted} heading={false} />;
+  return (
+    <div className="space-y-4">
+      <FullScreenReminders notifications={granted} heading={false} />
+      <Recitation />
+    </div>
+  );
+}
+
+/**
+ * Reciting a reminder's Quran ayahs as it comes (android/.../RecitationService.java), on or off.
+ * A hadith has no recitation, so its reminders keep just the notification sound.
+ */
+function Recitation() {
+  const app = useAppState();
+  const [available, setAvailable] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    void overlayStatus().then((st) => setAvailable(st.available));
+  }, []);
+  if (!available || !app) return null;
+  const on = app.recite;
+
+  const tryIt = async () => {
+    const r = await sendTest({ quran: true });
+    setNote(
+      !r.sent
+        ? "আগে অন্তত একটি আমল বেছে নিন।"
+        : r.recite
+          ? "১০ সেকেন্ড পরে একটি আয়াতের রিমাইন্ডার আসবে, সাথে তার তিলাওয়াত। ফোন সাইলেন্ট বা ভাইব্রেটে থাকলে বাজবে না।"
+          : "পাঠানো যায়নি — আবার চেষ্টা করুন।",
+    );
+  };
+
+  return (
+    <div className="leaf p-4 !shadow-none">
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-green-wash text-green">
+          <IconSound size={19} />
+        </span>
+        <div className="flex-1">
+          <p className="font-semibold text-ink">রিমাইন্ডারে তিলাওয়াত</p>
+          <p className="text-[0.86rem] leading-6 text-ink-3">
+            রিমাইন্ডারে কুরআনের আয়াত থাকলে, রিমাইন্ডার আসার সাথে সাথে সেই আয়াতের তিলাওয়াত বেজে উঠবে — মিশারি রাশিদ আল-আফাসির
+            কণ্ঠে। হাদিসের রিমাইন্ডারে তিলাওয়াত থাকে না, শুধু নোটিফিকেশনের শব্দ।
+          </p>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        onClick={() => update((s) => ({ ...s, recite: !on }), { sync: true })}
+        className="mt-4 flex w-full items-center justify-between gap-4 text-left"
+      >
+        <span className="font-medium text-ink">{on ? "চালু আছে" : "বন্ধ আছে"}</span>
+        <span className="switch" aria-checked={on} />
+      </button>
+
+      {on && (
+        <>
+          <ul className="mt-4 space-y-1.5 border-t border-rule pt-4 text-[0.85rem] leading-6 text-ink-3">
+            <li>বাজে মিডিয়া ভলিউমে। ফোন সাইলেন্ট, ভাইব্রেট বা “বিরক্ত করবেন না” মোডে থাকলে, কিংবা কলের সময় বাজে না।</li>
+            <li>তিলাওয়াত আসে ইন্টারনেট থেকে; সংযোগ না থাকলে রিমাইন্ডার নিঃশব্দে আসে।</li>
+            <li>“বুঝেছি” চাপলে, পর্দার “তিলাওয়াত থামান” বা নোটিফিকেশনের “থামান” চাপলে থেমে যায়।</li>
+          </ul>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button type="button" className="btn btn-quiet !min-h-10" onClick={() => void tryIt()}>
+              শুনে দেখুন
+            </button>
+            {note && <span className="text-[0.82rem] leading-5 text-ink-2">{note}</span>}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 /**

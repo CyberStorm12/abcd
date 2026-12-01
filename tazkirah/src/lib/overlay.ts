@@ -22,6 +22,10 @@ export type OverlayReminder = {
   tone: PassageTone;
   toneLabel: string;
   url: string;
+  /** cover the screen with it (the full-screen setting); false: only its recitation, with the notification */
+  screen: boolean;
+  /** its ayahs to recite, if the recitation setting is on and it is from the Quran: each ayah on several servers */
+  audio?: string[][];
 };
 
 interface ReminderOverlayPlugin {

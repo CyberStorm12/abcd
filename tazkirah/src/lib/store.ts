@@ -27,6 +27,8 @@ export type AppState = {
   theme: "system" | "light" | "dark";
   /** Android app: show reminders over the whole screen (needs "display over other apps"). */
   overlay: boolean;
+  /** Android app: recite a reminder's Quran ayahs as it comes (off unless the user turns it on). */
+  recite: boolean;
 };
 
 const KEY = "tazkirah:v1";
@@ -52,6 +54,7 @@ function fresh(): AppState {
     lastRead: null,
     theme: "system",
     overlay: true,
+    recite: false,
   };
 }
 

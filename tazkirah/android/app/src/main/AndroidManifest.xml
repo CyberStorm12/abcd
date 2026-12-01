@@ -38,6 +38,12 @@
 
         <receiver android:name=".ReminderAlarmReceiver" android:exported="false" />
 
+        <!-- Recites a reminder's ayahs as it comes, if the user turned that on (see RecitationService) -->
+        <service
+            android:name=".RecitationService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <receiver android:name=".ReminderBootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -66,6 +72,9 @@
     <!-- without that: a full-screen notification covers the lock screen, as alarm clocks do -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- reciting a reminder's ayahs to the end, also with the screen off -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- optional: "use my location" to compute prayer times -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

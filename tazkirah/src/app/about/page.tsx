@@ -4,7 +4,8 @@ import { CATEGORY_LABELS, DEEDS, type DeedCategory } from "@/content/deeds";
 import { getLibrary } from "@/server/library";
 import { refHref } from "@/lib/citation";
 import { bn } from "@/lib/bn";
-import { Divider, Mark } from "@/components/ornament";
+import { Divider } from "@/components/ornament";
+import { MakerCard } from "@/components/credit";
 import { IconChevron } from "@/components/icons";
 
 export const metadata: Metadata = { title: "নীতিমালা ও উৎস" };
@@ -124,16 +125,8 @@ export default function AboutPage() {
         <h2 id="maker" className="display text-[1.4rem]">
           নির্মাতা
         </h2>
-        <div className="leaf mt-4 flex items-center gap-4 p-5 !shadow-none">
-          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-green-wash text-green">
-            <Mark size={26} />
-          </span>
-          <div>
-            <p className="text-ink-2">
-              তাযকিরাহ তৈরি করেছে <span className="font-semibold tracking-[0.08em] text-ink">QBEXEL</span>
-            </p>
-            <p className="mt-0.5 text-[0.9rem] text-ink-3">প্রতিষ্ঠাতা · Alvy Riad</p>
-          </div>
+        <div className="mt-4">
+          <MakerCard />
         </div>
       </section>
     </div>
