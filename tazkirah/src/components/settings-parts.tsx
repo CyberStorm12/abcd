@@ -35,6 +35,7 @@ export function DeedPicker({ settings }: { settings: Settings }) {
             {DEEDS.filter((d) => d.category === cat).map((d) => {
               const on = selected.has(d.id);
               const picks = d.schedule.type === "prayer" && d.schedule.userPicksPrayers;
+              const clock = d.schedule.type === "time" || d.schedule.type === "monthly" ? d.schedule.time : null;
               return (
                 <li key={d.id}>
                   <button
@@ -60,6 +61,7 @@ export function DeedPicker({ settings }: { settings: Settings }) {
                     </span>
                   </button>
                   {on && picks && <PrayerChips deedId={d.id} settings={settings} />}
+                  {on && clock && <TimePick deedId={d.id} fallback={clock} settings={settings} />}
                 </li>
               );
             })}
@@ -87,6 +89,24 @@ function PrayerChips({ deedId, settings }: { deedId: string; settings: Settings 
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** The clock time of a deed reminded at a set time (its default until changed). */
+function TimePick({ deedId, fallback, settings }: { deedId: string; fallback: string; settings: Settings }) {
+  return (
+    <div className="flex items-center justify-between gap-3 bg-green-wash/55 px-4 pb-3.5">
+      <label htmlFor={`t-${deedId}`} className="text-[0.82rem] text-ink-2">
+        কখন মনে করাবো?
+      </label>
+      <input
+        id={`t-${deedId}`}
+        type="time"
+        className="field !min-h-9 !w-auto !py-1"
+        value={settings.times[deedId] ?? fallback}
+        onChange={(e) => e.target.value && updateSettings({ times: { ...settings.times, [deedId]: e.target.value } })}
+      />
     </div>
   );
 }
@@ -281,8 +301,9 @@ export function PlacePicker({ settings }: { settings: Settings }) {
 /* ───────────────────────────── delivery ───────────────────────────── */
 const AppNotifications = dynamic(() => import("./app-notify-ui"), { ssr: false });
 
-export function Channels({ app }: { app: AppState }) {
-  if (IS_APP) return <AppNotifications />;
+/** Where reminders arrive. In the app, `fullScreen={false}` leaves out the full-screen card (the setup gives it a step of its own). */
+export function Channels({ app, fullScreen = true }: { app: AppState; fullScreen?: boolean }) {
+  if (IS_APP) return <AppNotifications fullScreen={fullScreen} />;
   return <WebChannels app={app} />;
 }
 

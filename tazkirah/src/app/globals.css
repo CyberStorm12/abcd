@@ -387,3 +387,9 @@ button {
     display: none;
   }
 }
+
+/* Android app: no tabs until the setup is done (flag set before first paint, see layout.tsx).
+   Outside the layers, so no utility can show them again. */
+:root[data-setup="pending"] .app-nav {
+  display: none;
+}

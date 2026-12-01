@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { DEFAULT_SETTINGS, type Settings } from "./settings";
 import type { PrayerName } from "@/content/deeds";
 import { IS_APP } from "./target";
+import { SETUP_VERSION } from "./setup";
 
 /**
  * Device-local state. The profile id is a random UUID that acts as the key for
@@ -11,7 +12,10 @@ import { IS_APP } from "./target";
  */
 export type AppState = {
   id: string;
+  /** Has been through the setup at least once. */
   onboarded: boolean;
+  /** Version of the setup last completed (the Android app opens only after the current one, see needsSetup). */
+  setup: number;
   settings: Settings;
   email: string | null;
   emailStatus: "none" | "pending" | "verified";
@@ -26,6 +30,11 @@ export type AppState = {
 };
 
 const KEY = "tazkirah:v1";
+
+/** In the Android app, nothing but the setup is shown until it is complete. */
+export function needsSetup(s: AppState): boolean {
+  return IS_APP && (!s.onboarded || s.setup < SETUP_VERSION);
+}
 const listeners = new Set<() => void>();
 let state: AppState | null = null;
 
@@ -33,6 +42,7 @@ function fresh(): AppState {
   return {
     id: crypto.randomUUID(),
     onboarded: false,
+    setup: 0,
     settings: { ...DEFAULT_SETTINGS },
     email: null,
     emailStatus: "none",

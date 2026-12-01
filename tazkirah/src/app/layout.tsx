@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Amiri, Amiri_Quran, Noto_Sans_Bengali, Noto_Serif_Bengali, Tiro_Bangla } from "next/font/google";
 import { AppShell } from "@/components/app-shell";
+import { IS_APP } from "@/lib/target";
+import { SETUP_VERSION } from "@/lib/setup";
 import "./globals.css";
 
 const tiro = Tiro_Bangla({ weight: "400", subsets: ["bengali", "latin"], variable: "--font-tiro", display: "swap" });
@@ -29,8 +31,14 @@ export const viewport: Viewport = {
   ],
 };
 
-/** Applies the saved theme before first paint (no flash). */
-const themeScript = `try{var t=JSON.parse(localStorage.getItem("tazkirah:v1")||"{}").theme;if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}`;
+/**
+ * Before first paint (no flash): the saved theme, and — in the Android app — whether the setup is
+ * still to be done, which hides the app's tabs until it is (see needsSetup in lib/store.ts).
+ */
+const setupCheck = IS_APP
+  ? `if(!(s.onboarded&&s.setup>=${SETUP_VERSION}))document.documentElement.setAttribute("data-setup","pending");`
+  : "";
+const themeScript = `(function(){try{var s=JSON.parse(localStorage.getItem("tazkirah:v1")||"{}"),t=s.theme;if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);${setupCheck}}catch(e){}})()`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

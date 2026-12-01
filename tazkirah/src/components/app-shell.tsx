@@ -6,7 +6,7 @@ import { IS_APP } from "@/lib/target";
 import { useEffect } from "react";
 import { IconAmal, IconMoon, IconMushaf, IconScroll, IconSearch, IconSun, IconToday } from "./icons";
 import { Mark } from "./ornament";
-import { applyTheme, update, useAppState } from "@/lib/store";
+import { applyTheme, needsSetup, update, useAppState } from "@/lib/store";
 
 const TABS = [
   { href: "/", label: "আজ", Icon: IconToday },
@@ -23,7 +23,10 @@ function isActive(pathname: string, href: string) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const app = useAppState();
-  const bare = pathname.startsWith("/start");
+  const onStart = pathname.startsWith("/start");
+  // Android app: until the setup is done, the setup is all there is (no tabs, no other page)
+  const gated = app !== null && needsSetup(app);
+  const bare = onStart || gated;
   const router = useRouter();
 
   useEffect(() => {
@@ -50,6 +53,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (app) applyTheme(app.theme);
   }, [app?.theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!IS_APP || app === null) return;
+    // set before first paint by the root layout's script; cleared once the setup is complete
+    if (gated) document.documentElement.setAttribute("data-setup", "pending");
+    else document.documentElement.removeAttribute("data-setup");
+    if (gated && !onStart) router.replace("/start");
+  }, [app === null, gated, onStart, router]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const nextTheme = () => {
     const dark =
       app?.theme === "dark" || (app?.theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -60,12 +71,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <>
       <header className="sticky top-0 z-40 border-b border-rule/70 bg-paper/85 pt-[env(safe-area-inset-top)] backdrop-blur-md supports-[backdrop-filter]:bg-paper/70">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5 text-green" aria-label="তাযকিরাহ — প্রথম পাতা">
-            <Mark size={26} />
-            <span className="display text-[1.32rem] leading-none text-ink">তাযকিরাহ</span>
-          </Link>
+          {gated ? (
+            <span className="flex items-center gap-2.5 text-green">
+              <Mark size={26} />
+              <span className="display text-[1.32rem] leading-none text-ink">তাযকিরাহ</span>
+            </span>
+          ) : (
+            <Link href="/" className="flex items-center gap-2.5 text-green" aria-label="তাযকিরাহ — প্রথম পাতা">
+              <Mark size={26} />
+              <span className="display text-[1.32rem] leading-none text-ink">তাযকিরাহ</span>
+            </Link>
+          )}
           {!bare && (
-            <nav className="hidden items-center gap-1 lg:flex" aria-label="প্রধান">
+            <nav className="app-nav hidden items-center gap-1 lg:flex" aria-label="প্রধান">
               {TABS.map(({ href, label }) => (
                 <Link
                   key={href}
@@ -90,12 +108,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className={bare ? "" : "pb-nav"}>{children}</main>
+      <main className={bare ? "" : "pb-nav"}>{gated && !onStart ? null : children}</main>
 
       {!bare && (
         <nav
           aria-label="প্রধান"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-leaf/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+          className="app-nav fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-leaf/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
         >
           <ul className="mx-auto grid h-16 max-w-md grid-cols-5">
             {TABS.map(({ href, label, Icon }) => {

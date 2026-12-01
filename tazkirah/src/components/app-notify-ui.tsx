@@ -11,7 +11,7 @@ import { IconBell, IconCheck, IconScreen } from "./icons";
 type Perm = { display: string; exact: string } | null;
 
 /** Notification setup inside the Android app (replaces web push + email). */
-export default function AppNotifications() {
+export default function AppNotifications({ fullScreen = true }: { fullScreen?: boolean }) {
   const app = useAppState();
   const [perm, setPerm] = useState<Perm>(null);
   const [count, setCount] = useState<number | null>(null);
@@ -83,7 +83,7 @@ export default function AppNotifications() {
         )}
       </div>
 
-      <FullScreenReminders notifications={granted} />
+      {fullScreen && <FullScreenReminders notifications={granted} />}
 
       {granted && perm?.exact !== "granted" && (
         <div className="rounded-xl bg-madder-wash p-4 text-[0.9rem] leading-6 text-madder">
@@ -109,13 +109,28 @@ export default function AppNotifications() {
   );
 }
 
+/** The setup's full-screen step: the same card, under the step's own heading. */
+export function FullScreenSetup() {
+  const [granted, setGranted] = useState<boolean | null>(null);
+  useEffect(() => {
+    const check = () => void permissionState().then((p) => setGranted(p.display === "granted"));
+    check();
+    const onVisible = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+  if (granted === null) return null;
+  return <FullScreenReminders notifications={granted} heading={false} />;
+}
+
 /**
  * Reminders over the whole screen. Without any permission Android covers the screen when the
  * phone is locked (a full-screen notification, as alarm clocks do); covering it while the phone is
  * in use needs "display over other apps", which only the user can switch on — and which Android
  * 13+ greys out for apps installed outside the Play Store until "restricted settings" are allowed.
+ * Once up, only its button removes it (android/.../ReminderView.java).
  */
-function FullScreenReminders({ notifications }: { notifications: boolean }) {
+function FullScreenReminders({ notifications, heading = true }: { notifications: boolean; heading?: boolean }) {
   const app = useAppState();
   const [st, setSt] = useState<OverlayStatus | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -150,25 +165,27 @@ function FullScreenReminders({ notifications }: { notifications: boolean }) {
   if (!st?.available) return null;
   return (
     <div className="leaf p-4 !shadow-none">
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-madder-wash text-madder">
-          <IconScreen size={19} />
-        </span>
-        <div className="flex-1">
-          <p className="font-semibold text-ink">পুরো স্ক্রিন জুড়ে রিমাইন্ডার</p>
-          <p className="text-[0.86rem] leading-6 text-ink-3">
-            রিমাইন্ডারের সময় পেছনের সবকিছু ঝাপসা হয়ে আয়াত বা হাদিসটি পুরো স্ক্রিনে আসবে; পড়ার জন্য {bn(5)} সেকেন্ড পর “বুঝেছি”
-            চাপলে সরে যাবে।
-          </p>
+      {heading && (
+        <div className="mb-4 flex items-start gap-3">
+          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-madder-wash text-madder">
+            <IconScreen size={19} />
+          </span>
+          <div className="flex-1">
+            <p className="font-semibold text-ink">পুরো স্ক্রিন জুড়ে রিমাইন্ডার</p>
+            <p className="text-[0.86rem] leading-6 text-ink-3">
+              রিমাইন্ডারের সময় পেছনের সবকিছু ঝাপসা হয়ে আয়াত বা হাদিসটি পুরো স্ক্রিনে আসবে। পড়ার জন্য {bn(5)} সেকেন্ড, তারপর
+              “বুঝেছি” চাপলেই কেবল সরবে — সোয়াইপ, ব্যাক বা হোম চেপে নয়।
+            </p>
+          </div>
         </div>
-      </div>
+      )}
 
       <button
         type="button"
         role="switch"
         aria-checked={on}
         onClick={() => update((s) => ({ ...s, overlay: !on }), { sync: true })}
-        className="mt-4 flex w-full items-center justify-between gap-4 text-left"
+        className="flex w-full items-center justify-between gap-4 text-left"
       >
         <span className="font-medium text-ink">{on ? "চালু আছে" : "বন্ধ আছে"}</span>
         <span className="switch" aria-checked={on} />
@@ -183,7 +200,7 @@ function FullScreenReminders({ notifications }: { notifications: boolean }) {
             <span className="flex-1">
               <span className="block text-ink">ফোন লক বা স্ক্রিন বন্ধ থাকলে</span>
               {!notifications ? (
-                <span className="text-ink-3">উপরে নোটিফিকেশন চালু করলে কাজ করবে।</span>
+                <span className="text-ink-3">নোটিফিকেশন চালু থাকলে কাজ করবে।</span>
               ) : st.fullScreen ? (
                 <span className="text-ink-3">চালু — আলাদা কোনো অনুমতি লাগে না।</span>
               ) : (

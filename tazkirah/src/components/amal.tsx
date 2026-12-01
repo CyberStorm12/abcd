@@ -10,6 +10,7 @@ import { bn } from "@/lib/bn";
 import { Channels, DeedPicker, PlacePicker, TonePicker, type ToneExample } from "./settings-parts";
 import dynamic from "next/dynamic";
 import { IS_APP } from "@/lib/target";
+import { Credit } from "./credit";
 
 const UpcomingReminders = dynamic(() => import("./app-notify-ui").then((m) => m.UpcomingReminders), { ssr: false });
 
@@ -100,7 +101,6 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
 
       <Section id="deeds" title="আমল" sub={`${bn(s.deeds.length)}টি আমল চালু আছে।`}>
         <DeedPicker settings={s} />
-        <TimeOverrides app={app} />
       </Section>
 
       <Section id="tone" title="রিমাইন্ডারের ধরন">
@@ -195,40 +195,16 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
             নীতিমালা ও উৎস
           </Link>
         </p>
-        <button type="button" onClick={wipe} className="btn btn-text mt-3 !px-0 !text-madder">
-          আমার সব তথ্য মুছে ফেলুন
-        </button>
+        <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1">
+          <Link href="/start" className="btn btn-text !px-0">
+            শুরুর সেটআপ আবার করুন
+          </Link>
+          <button type="button" onClick={wipe} className="btn btn-text !px-0 !text-madder">
+            আমার সব তথ্য মুছে ফেলুন
+          </button>
+        </div>
+        <Credit className="mt-12" />
       </section>
-    </div>
-  );
-}
-
-function TimeOverrides({ app }: { app: AppState }) {
-  const s = app.settings;
-  const timed = s.deeds.map((id) => DEED_BY_ID[id]).filter((d) => d && (d.schedule.type === "time" || d.schedule.type === "monthly"));
-  if (!timed.length) return null;
-  return (
-    <div className="mt-6">
-      <h3 className="eyebrow mb-2">রিমাইন্ডারের সময়</h3>
-      <ul className="leaf divide-y divide-rule !shadow-none">
-        {timed.map((d) => {
-          const def = d.schedule.type === "time" || d.schedule.type === "monthly" ? d.schedule.time : "09:00";
-          return (
-            <li key={d.id} className="flex items-center justify-between gap-4 px-4 py-2.5">
-              <label htmlFor={`t-${d.id}`} className="text-[0.95rem] text-ink">
-                {d.title}
-              </label>
-              <input
-                id={`t-${d.id}`}
-                type="time"
-                className="field !min-h-10 !w-auto"
-                value={s.times[d.id] ?? def}
-                onChange={(e) => updateSettings({ times: { ...s.times, [d.id]: e.target.value } })}
-              />
-            </li>
-          );
-        })}
-      </ul>
     </div>
   );
 }

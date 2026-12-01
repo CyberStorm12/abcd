@@ -1,0 +1,303 @@
+package app.tazkirah;
+
+import android.content.Context;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * A reminder as it covers the screen: the verified passage its notification carries (prepared by
+ * the web app, see local-notify.ts), a short reading countdown, and the only two ways out —
+ * "বুঝেছি" and "পুরো পাঠ দেখুন". Both work only once the countdown has run, and only for a
+ * deliberate tap: a scroll or swipe that starts or ends on them does nothing, and neither does back.
+ * Shown by ReminderActivity (lock screen) and ReminderWindow (over other apps).
+ */
+final class ReminderView extends FrameLayout {
+
+    interface Host {
+        /** "বুঝেছি": the reminder has been read. */
+        void done();
+
+        /** "পুরো পাঠ দেখুন": the full passage, in the app. */
+        void open(String url);
+    }
+
+    static final int READ_SECONDS = 5;
+
+    // the app's dark palette (src/app/globals.css)
+    private static final int INK = 0xFFECE5D6;
+    private static final int INK_2 = 0xFFC3BAA8;
+    private static final int INK_3 = 0xFF8F8776;
+    private static final int MADDER = 0xFFE3A08F;
+    private static final int GREEN = 0xFF93C4AA;
+    private static final int PAPER = 0xFFF3EDE2;
+    private static final int DEEP_GREEN = 0xFF1D4F3E;
+    private static final int RULE = 0xFF3B4437;
+    /** Over a blurred background a lighter scrim reads well; without blur it must hide what is behind. */
+    private static final int SCRIM_BLURRED = 0xB3101410;
+    private static final int SCRIM_SOLID = 0xF5101410;
+
+    private final Host host;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final TextView deed;
+    private final TextView title;
+    private final TextView tone;
+    private final TextView quote;
+    private final TextView citation;
+    private final TextView ok;
+    private final TextView open;
+    private String json;
+    private JSONObject current;
+    /** Seconds still to wait, as shown on the button; 0 once it can be closed. */
+    private int secondsLeft;
+    /** An OnBackInvokedCallback on Android 13+ (typed loosely: the class doesn't exist before). */
+    private Object backCallback;
+
+    ReminderView(Context context, Host host) {
+        super(context);
+        this.host = host;
+        int pad = dp(28);
+
+        LinearLayout column = new LinearLayout(context);
+        column.setOrientation(LinearLayout.VERTICAL);
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setGravity(Gravity.CENTER_VERTICAL);
+        body.setPadding(pad, dp(24), pad, dp(16));
+
+        deed = text(14, INK_3, false);
+        title = text(27, INK, true);
+        title.setPadding(0, dp(6), 0, 0);
+        tone = text(14, MADDER, true);
+        tone.setPadding(0, dp(26), 0, 0);
+        quote = text(21, INK, false);
+        quote.setPadding(0, dp(12), 0, 0);
+        quote.setLineSpacing(0, 1.45f);
+        citation = text(15, INK_2, false);
+        citation.setPadding(0, dp(16), 0, 0);
+        body.addView(deed);
+        body.addView(title);
+        body.addView(tone);
+        body.addView(quote);
+        body.addView(citation);
+        scroll.addView(body, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        column.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout actions = new LinearLayout(context);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setPadding(pad, dp(8), pad, dp(20));
+        ok = button();
+        open = text(15, INK_2, false);
+        open.setGravity(Gravity.CENTER);
+        open.setText("পুরো পাঠ দেখুন  ›");
+        onDeliberateTap(ok, host::done);
+        onDeliberateTap(open, () -> host.open(current == null ? "" : current.optString("url")));
+        actions.addView(ok, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+        actions.addView(open, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+        column.addView(actions, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setBlurred(false);
+
+        ViewCompat.setOnApplyWindowInsetsListener(column, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
+    }
+
+    /** Shows a reminder (replacing the one on screen) and starts its countdown; false if it can't be read. */
+    boolean bind(String json, int seconds) {
+        if (json == null) return false;
+        JSONObject r;
+        try {
+            r = new JSONObject(json);
+        } catch (JSONException e) {
+            return false;
+        }
+        this.json = json;
+        current = r;
+        deed.setText(r.optString("deed", "তাযকিরাহ"));
+        title.setText(r.optString("title"));
+        String kind = r.optString("tone", "warning");
+        tone.setText("◆  " + r.optString("toneLabel"));
+        tone.setTextColor("warning".equals(kind) ? MADDER : "virtue".equals(kind) ? GREEN : INK_2);
+        quote.setText("“" + r.optString("text") + "”");
+        citation.setText("— " + r.optString("citation"));
+        open.setVisibility(r.optString("url").isEmpty() ? View.GONE : View.VISIBLE);
+        handler.removeCallbacksAndMessages(null);
+        secondsLeft = Math.max(0, Math.min(seconds, READ_SECONDS));
+        tick();
+        return true;
+    }
+
+    String json() {
+        return json;
+    }
+
+    int secondsLeft() {
+        return secondsLeft;
+    }
+
+    /** Whether Android is blurring what is behind (it can't on some phones, or in battery saver). */
+    void setBlurred(boolean blurred) {
+        setBackgroundColor(blurred ? SCRIM_BLURRED : SCRIM_SOLID);
+    }
+
+    /** Stops the countdown; the host is taking the view off screen for good. */
+    void release() {
+        handler.removeCallbacksAndMessages(null);
+    }
+
+    private boolean isRead() {
+        return secondsLeft <= 0;
+    }
+
+    /** "Read · 5…" — the way out comes alive once there has been time to read. */
+    private void tick() {
+        paint();
+        if (!isRead()) {
+            handler.postDelayed(() -> {
+                secondsLeft--;
+                tick();
+            }, 1000);
+        }
+    }
+
+    private void paint() {
+        boolean read = isRead();
+        ((GradientDrawable) ok.getBackground()).setColor(read ? PAPER : RULE);
+        ok.setTextColor(read ? DEEP_GREEN : INK_3);
+        ok.setText(read ? "বুঝেছি" : "পড়ুন · " + bengali(secondsLeft));
+        ok.setAlpha(ok.isPressed() ? 0.75f : 1f);
+        float link = read ? 1f : 0.4f;
+        open.setAlpha(open.isPressed() ? link * 0.6f : link);
+    }
+
+    /**
+     * Runs {@code action} for a plain tap after the countdown. A touch that moves further than a tap
+     * (a scroll or swipe that happens to cross the button), a second finger, or a touch begun while
+     * the countdown was still running does nothing.
+     */
+    private void onDeliberateTap(View v, Runnable action) {
+        final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        final float[] down = new float[2];
+        final boolean[] armed = new boolean[1];
+        v.setOnTouchListener((view, e) -> {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    down[0] = e.getRawX();
+                    down[1] = e.getRawY();
+                    armed[0] = isRead();
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (Math.hypot(e.getRawX() - down[0], e.getRawY() - down[1]) > slop) armed[0] = false;
+                    break;
+                case MotionEvent.ACTION_UP:
+                    boolean inside = e.getX() >= 0 && e.getY() >= 0 && e.getX() < view.getWidth() && e.getY() < view.getHeight();
+                    boolean tapped = armed[0] && inside && isRead();
+                    armed[0] = false;
+                    view.setPressed(false);
+                    paint();
+                    if (tapped) action.run();
+                    return true;
+                default: // a second finger, or the gesture taken over (cancelled)
+                    armed[0] = false;
+                    break;
+            }
+            view.setPressed(armed[0]);
+            paint();
+            return true;
+        });
+        // TalkBack and keyboards activate it without touch events
+        v.setOnClickListener(view -> {
+            if (isRead()) action.run();
+        });
+    }
+
+    /** Back (button or edge swipe) never closes a reminder — only "বুঝেছি" does. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) return true;
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        // Android 13+ delivers back as a callback rather than a key (always so from Android 16)
+        if (Build.VERSION.SDK_INT >= 33 && backCallback == null) {
+            OnBackInvokedDispatcher dispatcher = findOnBackInvokedDispatcher();
+            if (dispatcher != null) {
+                OnBackInvokedCallback ignore = () -> {};
+                dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, ignore);
+                backCallback = ignore;
+            }
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            OnBackInvokedDispatcher dispatcher = findOnBackInvokedDispatcher();
+            if (dispatcher != null) dispatcher.unregisterOnBackInvokedCallback((OnBackInvokedCallback) backCallback);
+            backCallback = null;
+        }
+        super.onDetachedFromWindow();
+    }
+
+    private TextView text(float sp, int color, boolean medium) {
+        TextView t = new TextView(getContext());
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        if (medium) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return t;
+    }
+
+    private TextView button() {
+        TextView b = text(17, INK_3, true);
+        b.setGravity(Gravity.CENTER);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(RULE);
+        shape.setCornerRadius(dp(28));
+        b.setBackground(shape);
+        b.setClickable(true);
+        b.setFocusable(true);
+        return b;
+    }
+
+    int dp(int value) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    }
+
+    private static String bengali(int n) {
+        String digits = "০১২৩৪৫৬৭৮৯";
+        StringBuilder out = new StringBuilder();
+        for (char c : Integer.toString(n).toCharArray()) out.append(digits.charAt(c - '0'));
+        return out.toString();
+    }
+}
