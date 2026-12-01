@@ -7,7 +7,10 @@ import android.provider.Settings;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** A reminder is due: put it over the screen, then arm the next one. */
+/**
+ * A reminder is due: put it over the screen (any time, with "display over other apps"; otherwise
+ * as a full-screen notification, which covers the screen when the phone is locked), then arm the next.
+ */
 public class ReminderAlarmReceiver extends BroadcastReceiver {
 
     @Override
@@ -19,7 +22,10 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
             try {
                 at = new JSONObject(json).optLong("at", now);
                 boolean fresh = now - at < ReminderStore.LATE_OK_MS;
-                if (fresh && Settings.canDrawOverlays(context)) ReminderActivity.show(context, json);
+                if (fresh) {
+                    if (Settings.canDrawOverlays(context)) ReminderActivity.show(context, json);
+                    else ReminderActivity.notifyFullScreen(context, json);
+                }
             } catch (JSONException ignored) {
                 // malformed reminder: skip it
             }

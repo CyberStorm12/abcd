@@ -2,6 +2,10 @@ package app.tazkirah;
 
 import android.app.Activity;
 import android.app.KeyguardManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -21,6 +25,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.window.OnBackInvokedDispatcher;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -65,12 +71,63 @@ public class ReminderActivity extends Activity {
     private int secondsLeft;
     private Consumer<Boolean> blurListener;
 
+    /** The channel the web app creates for reminders (local-notify.ts). */
+    private static final String CHANNEL = "reminders";
+
     /** Starts the overlay (allowed from the background because the user granted "display over other apps"). */
     static void show(Context context, String json) {
-        Intent intent = new Intent(context, ReminderActivity.class)
+        context.startActivity(intent(context, json));
+    }
+
+    /**
+     * Without "display over other apps": a full-screen notification, which Android turns into this
+     * screen when the phone is locked or its screen is off (as alarm clocks do), and shows as a
+     * pop-up while the phone is in use — tapping it opens the screen. It takes the id of the plain
+     * notification scheduled for the same reminder, so it replaces it rather than doubling it.
+     */
+    static void notifyFullScreen(Context context, String json) {
+        JSONObject r;
+        try {
+            r = new JSONObject(json);
+        } catch (JSONException e) {
+            return;
+        }
+        NotificationManagerCompat manager = NotificationManagerCompat.from(context);
+        if (!manager.areNotificationsEnabled()) return;
+        int id = r.optInt("id", (int) (r.optLong("at") / 60_000L));
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager system = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (system.getNotificationChannel(CHANNEL) == null) {
+                system.createNotificationChannel(new NotificationChannel(CHANNEL, "আমলের রিমাইন্ডার", NotificationManager.IMPORTANCE_HIGH));
+            }
+        }
+        PendingIntent open = PendingIntent.getActivity(context, id, intent(context, json), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        String body = "“" + r.optString("text") + "” — " + r.optString("citation");
+        Notification notification = new NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_tazkirah)
+            .setColor(DEEP_GREEN)
+            .setContentTitle(r.optString("title"))
+            .setContentText(body)
+            .setSubText(r.optString("deed"))
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setFullScreenIntent(open, true)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build();
+        try {
+            manager.notify(id, notification);
+        } catch (SecurityException ignored) {
+            // notifications switched off since the check above
+        }
+    }
+
+    private static Intent intent(Context context, String json) {
+        return new Intent(context, ReminderActivity.class)
             .putExtra(EXTRA, json)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(intent);
     }
 
     @Override

@@ -1,7 +1,10 @@
 package app.tazkirah;
 
+import android.app.NotificationManager;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.Settings;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -45,6 +48,7 @@ public class ReminderOverlayPlugin extends Plugin {
     public void status(PluginCall call) {
         JSObject result = new JSObject();
         result.put("overlay", Settings.canDrawOverlays(getContext()));
+        result.put("fullScreen", canUseFullScreen());
         result.put("scheduled", ReminderStore.size(getContext()));
         call.resolve(result);
     }
@@ -52,6 +56,14 @@ public class ReminderOverlayPlugin extends Plugin {
     @PluginMethod
     public void openOverlaySettings(PluginCall call) {
         open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
+        call.resolve();
+    }
+
+    /** Android 14+: the "full-screen notifications" switch, if it was turned off. */
+    @PluginMethod
+    public void openFullScreenSettings(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 34) open(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+        else open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
         call.resolve();
     }
 
@@ -88,6 +100,12 @@ public class ReminderOverlayPlugin extends Plugin {
         }
         ReminderStore.armTest(getContext(), reminder.toString(), call.getInt("seconds", 10));
         call.resolve();
+    }
+
+    private boolean canUseFullScreen() {
+        if (Build.VERSION.SDK_INT < 34) return true;
+        NotificationManager manager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        return manager.canUseFullScreenIntent();
     }
 
     private void open(String action) {

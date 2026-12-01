@@ -2,14 +2,17 @@
 
 /**
  * Full-screen reminders in the Android app (android/.../ReminderOverlayPlugin.java):
- * at reminder time the passage covers the screen — over any app and the lock screen,
- * with what's behind it blurred — until it has been read.
+ * at reminder time the passage covers the screen, with what's behind it blurred, until it
+ * has been read. With "display over other apps" this happens over any app; without it,
+ * Android's full-screen notification does it whenever the phone is locked or its screen off.
  */
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import type { PassageTone } from "@/content/deeds";
 
 /** One reminder as the full-screen view shows it (the same verified text as its notification). */
 export type OverlayReminder = {
+  /** the id of the notification for the same reminder, which the full-screen one replaces */
+  id: number;
   /** epoch ms */
   at: number;
   title: string;
@@ -22,9 +25,11 @@ export type OverlayReminder = {
 };
 
 interface ReminderOverlayPlugin {
-  status(): Promise<{ overlay: boolean; scheduled: number }>;
+  status(): Promise<{ overlay: boolean; fullScreen: boolean; scheduled: number }>;
   /** Android's "Display over other apps" page for this app. */
   openOverlaySettings(): Promise<void>;
+  /** Android 14+: the "full-screen notifications" page for this app. */
+  openFullScreenSettings(): Promise<void>;
   /** The app's info page (some phones hide extra pop-up / lock-screen permissions there). */
   openAppSettings(): Promise<void>;
   schedule(options: { reminders: OverlayReminder[] }): Promise<void>;
@@ -35,11 +40,20 @@ interface ReminderOverlayPlugin {
 
 export const ReminderOverlay = registerPlugin<ReminderOverlayPlugin>("ReminderOverlay");
 
-/** Whether this phone lets the app draw over other apps (false outside the Android app). */
-export async function overlayAllowed(): Promise<boolean> {
+export type OverlayStatus = {
+  /** false outside the Android app */
+  available: boolean;
+  /** "display over other apps": the screen can be covered at any time */
+  overlay: boolean;
+  /** full-screen notifications: the screen is covered when the phone is locked */
+  fullScreen: boolean;
+};
+
+export async function overlayStatus(): Promise<OverlayStatus> {
   try {
-    return (await ReminderOverlay.status()).overlay;
+    const s = await ReminderOverlay.status();
+    return { available: true, overlay: s.overlay, fullScreen: s.fullScreen };
   } catch {
-    return false;
+    return { available: false, overlay: false, fullScreen: false };
   }
 }

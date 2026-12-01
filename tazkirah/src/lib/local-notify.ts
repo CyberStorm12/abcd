@@ -13,7 +13,7 @@ import { occurrencesOn, passagesForDay, pickPassage } from "./schedule";
 import { fullQuote, reminderTitle, reminderUrl, shortQuote } from "./message";
 import { addDays, ymdIn } from "./time";
 import { getJson } from "./app-data";
-import { ReminderOverlay, overlayAllowed, type OverlayReminder } from "./overlay";
+import { ReminderOverlay, overlayStatus, type OverlayReminder } from "./overlay";
 import { TONE_LABEL } from "./tone";
 import type { LibraryPassage } from "@/content/library-types";
 import type { Occurrence } from "./schedule";
@@ -38,9 +38,10 @@ export function notificationId(slot: string): number {
 const dayNumber = (d: Date) => Math.floor(d.getTime() / 86_400_000);
 
 /** What the full-screen view shows for a reminder: the same verified passage as its notification. */
-function overlayOf(o: Pick<Occurrence, "deedId" | "prayer" | "kind">, at: Date, passage: LibraryPassage): OverlayReminder {
+function overlayOf(id: number, o: Pick<Occurrence, "deedId" | "prayer" | "kind">, at: Date, passage: LibraryPassage): OverlayReminder {
   const translation = getAppState().settings.translation;
   return {
+    id,
     at: at.getTime(),
     title: reminderTitle(o),
     deed: DEED_BY_ID[o.deedId]?.title ?? "তাযকিরাহ",
@@ -122,7 +123,7 @@ export async function buildSchedule(now = new Date()): Promise<LocalNotification
         smallIcon: "ic_stat_tazkirah",
         iconColor: "#1d4f3e",
         schedule: { at: o.at, allowWhileIdle: true },
-        extra: { url: reminderUrl(o, passage.ref), overlay: overlayOf(o, o.at, passage) },
+        extra: { url: reminderUrl(o, passage.ref), overlay: overlayOf(notificationId(o.slot), o, o.at, passage) },
       });
       if (out.length >= MAX_SCHEDULED) break;
     }
@@ -162,10 +163,11 @@ export async function reschedule(): Promise<number> {
   return n;
 }
 
-/** Hands the coming reminders to Android's full-screen view — or clears it when switched off or not allowed. */
+/** Hands the coming reminders to Android's full-screen view — or clears it when switched off. */
 async function syncOverlay(list: LocalNotificationSchema[]) {
   try {
-    if (!getAppState().overlay || !(await overlayAllowed())) return void (await ReminderOverlay.clear());
+    if (!(await overlayStatus()).available) return;
+    if (!getAppState().overlay) return void (await ReminderOverlay.clear());
     const until = Date.now() + OVERLAY_DAYS * 86_400_000;
     const reminders = list
       .map((n) => (n.extra as { overlay?: OverlayReminder } | undefined)?.overlay)
@@ -199,8 +201,8 @@ export async function sendTest(): Promise<{ sent: boolean; overlay: boolean }> {
   const full = `“${fullQuote(passage, s.settings.translation)}” — ${passage.citation}`;
   const at = new Date(Date.now() + TEST_SECONDS * 1000);
   let overlay = false;
-  if (s.overlay && (await overlayAllowed())) {
-    await ReminderOverlay.test({ seconds: TEST_SECONDS, reminder: overlayOf(o, at, passage) });
+  if (s.overlay && (await overlayStatus()).available) {
+    await ReminderOverlay.test({ seconds: TEST_SECONDS, reminder: overlayOf(7, o, at, passage) });
     overlay = true;
   }
   await ensureChannel();

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { update, useAppState } from "@/lib/store";
 import { bn } from "@/lib/bn";
 import { openExactAlarmSettings, permissionState, requestNotifications, reschedule, sendTest, upcoming } from "@/lib/local-notify";
-import { ReminderOverlay, overlayAllowed } from "@/lib/overlay";
+import { ReminderOverlay, overlayStatus, type OverlayStatus } from "@/lib/overlay";
 import { IconBell, IconCheck, IconScreen } from "./icons";
 
 type Perm = { display: string; exact: string } | null;
@@ -83,7 +83,7 @@ export default function AppNotifications() {
         )}
       </div>
 
-      <FullScreenReminders />
+      <FullScreenReminders notifications={granted} />
 
       {granted && perm?.exact !== "granted" && (
         <div className="rounded-xl bg-madder-wash p-4 text-[0.9rem] leading-6 text-madder">
@@ -110,26 +110,24 @@ export default function AppNotifications() {
 }
 
 /**
- * Reminders over the whole screen: needs Android's "display over other apps" permission,
- * which only the user can switch on (Settings opens on the right page).
+ * Reminders over the whole screen. Without any permission Android covers the screen when the
+ * phone is locked (a full-screen notification, as alarm clocks do); covering it while the phone is
+ * in use needs "display over other apps", which only the user can switch on — and which Android
+ * 13+ greys out for apps installed outside the Play Store until "restricted settings" are allowed.
  */
-function FullScreenReminders() {
+function FullScreenReminders({ notifications }: { notifications: boolean }) {
   const app = useAppState();
-  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [st, setSt] = useState<OverlayStatus | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [help, setHelp] = useState(false);
   const on = app?.overlay !== false;
 
-  const tryIt = async () => {
-    const r = await sendTest();
-    setNote(r.sent ? "১০ সেকেন্ড পরে আসবে — চাইলে এর মধ্যে অন্য অ্যাপে যান বা ফোন লক করুন।" : "আগে অন্তত একটি আমল বেছে নিন।");
-  };
-
   useEffect(() => {
-    let was: boolean | null = null;
+    let was: OverlayStatus | null = null;
     const check = async () => {
-      const now = await overlayAllowed();
-      setAllowed(now);
-      if (was === false && now) void reschedule(); // just granted in Settings: hand over the schedule
+      const now = await overlayStatus();
+      setSt(now);
+      if (was && (now.overlay !== was.overlay || now.fullScreen !== was.fullScreen)) void reschedule();
       was = now;
     };
     void check();
@@ -138,7 +136,18 @@ function FullScreenReminders() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
-  if (allowed === null) return null;
+  const tryIt = async () => {
+    const r = await sendTest();
+    setNote(
+      !r.sent
+        ? "আগে অন্তত একটি আমল বেছে নিন।"
+        : st?.overlay
+          ? "১০ সেকেন্ড পরে আসবে — চাইলে এর মধ্যে অন্য অ্যাপে যান বা ফোন লক করুন।"
+          : "১০ সেকেন্ড পরে আসবে — এখনই ফোন লক করুন, তাহলে পুরো স্ক্রিনে দেখবেন।",
+    );
+  };
+
+  if (!st?.available) return null;
   return (
     <div className="leaf p-4 !shadow-none">
       <div className="flex items-start gap-3">
@@ -148,51 +157,98 @@ function FullScreenReminders() {
         <div className="flex-1">
           <p className="font-semibold text-ink">পুরো স্ক্রিন জুড়ে রিমাইন্ডার</p>
           <p className="text-[0.86rem] leading-6 text-ink-3">
-            রিমাইন্ডারের সময় যে অ্যাপই খোলা থাকুক, ফোন লক থাকলেও — পেছনের সবকিছু ঝাপসা হয়ে আয়াত বা হাদিসটি পুরো স্ক্রিনে আসবে।
-            পড়ার জন্য {bn(5)} সেকেন্ড পর “বুঝেছি” চাপলে সরে যাবে।
+            রিমাইন্ডারের সময় পেছনের সবকিছু ঝাপসা হয়ে আয়াত বা হাদিসটি পুরো স্ক্রিনে আসবে; পড়ার জন্য {bn(5)} সেকেন্ড পর “বুঝেছি”
+            চাপলে সরে যাবে।
           </p>
         </div>
       </div>
 
-      {!allowed ? (
-        <div className="mt-3">
-          <p className="text-[0.86rem] leading-6 text-ink-2">
-            এর জন্য একবার অনুমতি লাগবে: পরের পাতায় “অন্য অ্যাপের উপরে দেখানো” (Display over other apps) চালু করে ফিরে আসুন।
-          </p>
-          <div className="mt-3 flex justify-end">
-            <button type="button" className="btn btn-primary !min-h-10" onClick={() => void ReminderOverlay.openOverlaySettings()}>
-              অনুমতি দিন
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={on}
-            onClick={() => update((s) => ({ ...s, overlay: !on }), { sync: true })}
-            className="mt-4 flex w-full items-center justify-between gap-4 text-left"
-          >
-            <span className="font-medium text-ink">{on ? "চালু আছে" : "বন্ধ আছে"}</span>
-            <span className="switch" aria-checked={on} />
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        onClick={() => update((s) => ({ ...s, overlay: !on }), { sync: true })}
+        className="mt-4 flex w-full items-center justify-between gap-4 text-left"
+      >
+        <span className="font-medium text-ink">{on ? "চালু আছে" : "বন্ধ আছে"}</span>
+        <span className="switch" aria-checked={on} />
+      </button>
+
+      {on && (
+        <ul className="mt-4 space-y-3 border-t border-rule pt-4 text-[0.88rem] leading-6">
+          <li className="flex items-start gap-2.5">
+            <span className={`mt-1 grid size-4 shrink-0 place-items-center rounded-full ${st.fullScreen && notifications ? "bg-green text-on-green" : "bg-rule-strong"}`}>
+              {st.fullScreen && notifications && <IconCheck size={11} />}
+            </span>
+            <span className="flex-1">
+              <span className="block text-ink">ফোন লক বা স্ক্রিন বন্ধ থাকলে</span>
+              {!notifications ? (
+                <span className="text-ink-3">উপরে নোটিফিকেশন চালু করলে কাজ করবে।</span>
+              ) : st.fullScreen ? (
+                <span className="text-ink-3">চালু — আলাদা কোনো অনুমতি লাগে না।</span>
+              ) : (
+                <span className="text-ink-3">
+                  “Full screen notifications” বন্ধ আছে।{" "}
+                  <button type="button" className="font-medium text-green underline underline-offset-2" onClick={() => void ReminderOverlay.openFullScreenSettings()}>
+                    চালু করুন
+                  </button>
+                </span>
+              )}
+            </span>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <span className={`mt-1 grid size-4 shrink-0 place-items-center rounded-full ${st.overlay ? "bg-green text-on-green" : "bg-rule-strong"}`}>
+              {st.overlay && <IconCheck size={11} />}
+            </span>
+            <span className="flex-1">
+              <span className="block text-ink">ফোন ব্যবহারের মাঝেও, যেকোনো অ্যাপের উপরে</span>
+              {st.overlay ? (
+                <span className="text-ink-3">চালু।</span>
+              ) : (
+                <>
+                  <span className="block text-ink-3">
+                    এখন ফোন ব্যবহারের সময় শুধু উপরে একটি পপ-আপ আসবে, চাপলে পুরো স্ক্রিন খুলবে। এটাও পুরো স্ক্রিনে চাইলে “অন্য অ্যাপের উপরে
+                    দেখানো” (Display over other apps) চালু করুন।
+                  </span>
+                  <span className="mt-2 flex flex-wrap items-center gap-3">
+                    <button type="button" className="btn btn-quiet !min-h-9 !px-3 !text-[0.85rem]" onClick={() => void ReminderOverlay.openOverlaySettings()}>
+                      চালু করুন
+                    </button>
+                    <button type="button" className="text-[0.85rem] font-medium text-green underline underline-offset-2" onClick={() => setHelp(!help)}>
+                      সুইচটি ধূসর/বন্ধ হয়ে আছে?
+                    </button>
+                  </span>
+                  {help && (
+                    <ol className="mt-3 list-decimal space-y-1.5 rounded-xl bg-paper-sunk p-4 pl-8 text-[0.85rem] leading-6 text-ink-2">
+                      <li>Play Store-এর বাইরে থেকে ইনস্টল করা অ্যাপের জন্য Android এই সুইচ আটকে রাখে। প্রথমে উপরের “চালু করুন” থেকে সুইচটি একবার চাপুন (একটি “Restricted setting” বার্তা আসবে)।</li>
+                      <li>
+                        তারপর{" "}
+                        <button type="button" className="font-medium text-green underline underline-offset-2" onClick={() => void ReminderOverlay.openAppSettings()}>
+                          অ্যাপের সেটিংস খুলুন
+                        </button>{" "}
+                        → উপরে ডান কোণের <b>⋮</b> → <b>Allow restricted settings</b> → আঙুলের ছাপ বা পিন দিন।
+                      </li>
+                      <li>আবার “চালু করুন” চাপুন — এবার সুইচটি চালু করা যাবে।</li>
+                      <li>
+                        Xiaomi/Redmi, Oppo, Vivo, Realme ফোনে অ্যাপের সেটিংসের “Other permissions”-এ “Show on lock screen” ও “Display pop-up windows while
+                        running in the background”-ও চালু করুন।
+                      </li>
+                    </ol>
+                  )}
+                </>
+              )}
+            </span>
+          </li>
+        </ul>
+      )}
+
+      {on && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button type="button" className="btn btn-quiet !min-h-10" onClick={() => void tryIt()}>
+            পরীক্ষা করুন
           </button>
-          {on && (
-            <div className="mt-3 flex items-center gap-3">
-              <button type="button" className="btn btn-quiet !min-h-10" onClick={() => void tryIt()}>
-                পরীক্ষা করুন
-              </button>
-              {note && <span className="text-[0.82rem] leading-5 text-ink-2">{note}</span>}
-            </div>
-          )}
-          <p className="mt-3 text-[0.8rem] leading-6 text-ink-3">
-            Xiaomi/Redmi, Oppo, Vivo বা Realme ফোনে আরও দুটি অনুমতি লাগতে পারে — “Show on lock screen” ও “Display pop-up windows
-            while running in the background”।{" "}
-            <button type="button" className="font-medium text-green underline underline-offset-2" onClick={() => void ReminderOverlay.openAppSettings()}>
-              অ্যাপের সেটিংস খুলুন
-            </button>
-          </p>
-        </>
+          {note && <span className="text-[0.82rem] leading-5 text-ink-2">{note}</span>}
+        </div>
       )}
     </div>
   );
