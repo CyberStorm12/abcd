@@ -21,6 +21,8 @@ export type AppState = {
   bookmarks: string[];
   lastRead: { surah: number; ayah: number } | null;
   theme: "system" | "light" | "dark";
+  /** Android app: show reminders over the whole screen (needs "display over other apps"). */
+  overlay: boolean;
 };
 
 const KEY = "tazkirah:v1";
@@ -39,6 +41,7 @@ function fresh(): AppState {
     bookmarks: [],
     lastRead: null,
     theme: "system",
+    overlay: true,
   };
 }
 

@@ -69,6 +69,13 @@ export const IconPin = ({ size, ...p }: P) => (
     <circle cx="12" cy="9.8" r="2.3" />
   </svg>
 );
+/** A phone whose screen is covered — the full-screen reminder */
+export const IconScreen = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+    <path d="M9.5 9h5M9.5 12h5M9.5 15h3" />
+  </svg>
+);
 export const IconCheck = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
     <path d="m5 12.5 4.2 4.2L19 7" />

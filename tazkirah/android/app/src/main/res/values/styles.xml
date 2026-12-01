@@ -20,4 +20,14 @@
         <item name="android:background">@drawable/splash</item>
         <item name="windowSplashScreenBackground">#F3EDE2</item>
     </style>
+
+    <!-- Full-screen reminder: translucent, so Android can blur whatever is behind it -->
+    <style name="ReminderOverlay" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
 </resources>

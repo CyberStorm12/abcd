@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { useAppState } from "@/lib/store";
+import { update, useAppState } from "@/lib/store";
 import { bn } from "@/lib/bn";
 import { openExactAlarmSettings, permissionState, requestNotifications, reschedule, sendTest, upcoming } from "@/lib/local-notify";
-import { IconBell, IconCheck } from "./icons";
+import { ReminderOverlay, overlayAllowed } from "@/lib/overlay";
+import { IconBell, IconCheck, IconScreen } from "./icons";
 
 type Perm = { display: string; exact: string } | null;
 
@@ -43,8 +44,14 @@ export default function AppNotifications() {
 
   const test = async () => {
     setBusy(true);
-    const ok = await sendTest();
-    setMsg(ok ? "৫ সেকেন্ডের মধ্যে একটি নমুনা রিমাইন্ডার আসবে।" : "আগে অন্তত একটি আমল বেছে নিন।");
+    const r = await sendTest();
+    setMsg(
+      !r.sent
+        ? "আগে অন্তত একটি আমল বেছে নিন।"
+        : r.overlay
+          ? "১০ সেকেন্ড পরে একটি নমুনা রিমাইন্ডার পুরো স্ক্রিনে আসবে — চাইলে এর মধ্যে ফোন লক করে দেখুন।"
+          : "১০ সেকেন্ড পরে একটি নমুনা রিমাইন্ডার আসবে।",
+    );
     setBusy(false);
   };
 
@@ -76,6 +83,8 @@ export default function AppNotifications() {
         )}
       </div>
 
+      <FullScreenReminders />
+
       {granted && perm?.exact !== "granted" && (
         <div className="rounded-xl bg-madder-wash p-4 text-[0.9rem] leading-6 text-madder">
           <p>ঠিক ওয়াক্তের মিনিটে রিমাইন্ডার পেতে “Alarms &amp; reminders” অনুমতি দিন — না দিলে কয়েক মিনিট দেরিতে আসতে পারে।</p>
@@ -96,6 +105,95 @@ export default function AppNotifications() {
         </div>
       )}
       {msg && <p className="text-[0.86rem] text-ink-2">{msg}</p>}
+    </div>
+  );
+}
+
+/**
+ * Reminders over the whole screen: needs Android's "display over other apps" permission,
+ * which only the user can switch on (Settings opens on the right page).
+ */
+function FullScreenReminders() {
+  const app = useAppState();
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const on = app?.overlay !== false;
+
+  const tryIt = async () => {
+    const r = await sendTest();
+    setNote(r.sent ? "১০ সেকেন্ড পরে আসবে — চাইলে এর মধ্যে অন্য অ্যাপে যান বা ফোন লক করুন।" : "আগে অন্তত একটি আমল বেছে নিন।");
+  };
+
+  useEffect(() => {
+    let was: boolean | null = null;
+    const check = async () => {
+      const now = await overlayAllowed();
+      setAllowed(now);
+      if (was === false && now) void reschedule(); // just granted in Settings: hand over the schedule
+      was = now;
+    };
+    void check();
+    const onVisible = () => document.visibilityState === "visible" && void check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
+  if (allowed === null) return null;
+  return (
+    <div className="leaf p-4 !shadow-none">
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-madder-wash text-madder">
+          <IconScreen size={19} />
+        </span>
+        <div className="flex-1">
+          <p className="font-semibold text-ink">পুরো স্ক্রিন জুড়ে রিমাইন্ডার</p>
+          <p className="text-[0.86rem] leading-6 text-ink-3">
+            রিমাইন্ডারের সময় যে অ্যাপই খোলা থাকুক, ফোন লক থাকলেও — পেছনের সবকিছু ঝাপসা হয়ে আয়াত বা হাদিসটি পুরো স্ক্রিনে আসবে।
+            পড়ার জন্য {bn(5)} সেকেন্ড পর “বুঝেছি” চাপলে সরে যাবে।
+          </p>
+        </div>
+      </div>
+
+      {!allowed ? (
+        <div className="mt-3">
+          <p className="text-[0.86rem] leading-6 text-ink-2">
+            এর জন্য একবার অনুমতি লাগবে: পরের পাতায় “অন্য অ্যাপের উপরে দেখানো” (Display over other apps) চালু করে ফিরে আসুন।
+          </p>
+          <div className="mt-3 flex justify-end">
+            <button type="button" className="btn btn-primary !min-h-10" onClick={() => void ReminderOverlay.openOverlaySettings()}>
+              অনুমতি দিন
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            onClick={() => update((s) => ({ ...s, overlay: !on }), { sync: true })}
+            className="mt-4 flex w-full items-center justify-between gap-4 text-left"
+          >
+            <span className="font-medium text-ink">{on ? "চালু আছে" : "বন্ধ আছে"}</span>
+            <span className="switch" aria-checked={on} />
+          </button>
+          {on && (
+            <div className="mt-3 flex items-center gap-3">
+              <button type="button" className="btn btn-quiet !min-h-10" onClick={() => void tryIt()}>
+                পরীক্ষা করুন
+              </button>
+              {note && <span className="text-[0.82rem] leading-5 text-ink-2">{note}</span>}
+            </div>
+          )}
+          <p className="mt-3 text-[0.8rem] leading-6 text-ink-3">
+            Xiaomi/Redmi, Oppo, Vivo বা Realme ফোনে আরও দুটি অনুমতি লাগতে পারে — “Show on lock screen” ও “Display pop-up windows
+            while running in the background”।{" "}
+            <button type="button" className="font-medium text-green underline underline-offset-2" onClick={() => void ReminderOverlay.openAppSettings()}>
+              অ্যাপের সেটিংস খুলুন
+            </button>
+          </p>
+        </>
+      )}
     </div>
   );
 }

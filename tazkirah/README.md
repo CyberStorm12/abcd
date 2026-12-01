@@ -114,6 +114,16 @@ npm run android       # স্ট্যাটিক বিল্ড → অফ�
 হাদিস, সার্চ ও রিমাইন্ডার পাতা ফোনে বান্ডেল করা JSON থেকে চলে (`scripts/data/mobile.ts`)। নেটিভ অংশ Capacitor 8 (`android/`)।
 আইকন ও স্প্ল্যাশ: `node scripts/android-res.cjs`। Play Store-এ দিতে হলে নিজের keystore দিয়ে `bundleRelease` সাইন করতে হবে।
 
+
+### পুরো স্ক্রিন জুড়ে রিমাইন্ডার
+
+রিমাইন্ডারের সময় নোটিফিকেশনের পাশাপাশি আয়াত/হাদিসটি পুরো স্ক্রিন জুড়ে আসে — যে অ্যাপই খোলা থাকুক, লক স্ক্রিনেও;
+পেছনের সবকিছু ঝাপসা (Android 12+ এ blur, তার আগে গাঢ় পর্দা), ৫ সেকেন্ড পর “বুঝেছি” চাপলে সরে যায়।
+এর জন্য ব্যবহারকারীকে একবার “Display over other apps” অনুমতি দিতে হয় (অ্যাপের “আমল” পাতা থেকে)।
+নেটিভ অংশ: `android/app/src/main/java/app/tazkirah/` — `ReminderOverlayPlugin` (ওয়েব অ্যাপ থেকে সময়সূচি নেয়),
+`ReminderStore` (একটিমাত্র exact alarm, পরেরটির জন্য বারবার সেট হয় — Android-এর ৫০০ অ্যালার্মের সীমার ভেতরে থাকতে),
+`ReminderAlarmReceiver`, `ReminderBootReceiver`, `ReminderActivity` (পর্দাটি)। ওয়েব দিক: `src/lib/overlay.ts`, `src/lib/local-notify.ts`।
+
 ## কাজের স্ক্রিপ্ট
 
 | কমান্ড | কাজ |

@@ -13,9 +13,15 @@ import { occurrencesOn, passagesForDay, pickPassage } from "./schedule";
 import { fullQuote, reminderTitle, reminderUrl, shortQuote } from "./message";
 import { addDays, ymdIn } from "./time";
 import { getJson } from "./app-data";
+import { ReminderOverlay, overlayAllowed, type OverlayReminder } from "./overlay";
+import { TONE_LABEL } from "./tone";
+import type { LibraryPassage } from "@/content/library-types";
+import type { Occurrence } from "./schedule";
 
 const CHANNEL = "reminders";
 const DAYS_AHEAD = 30;
+/** Full-screen reminders are handed to Android for this many days (the app refreshes them on every start). */
+const OVERLAY_DAYS = 14;
 const MAX_SCHEDULED = 450; // Android allows at most 500 alarms per app
 
 let library: Promise<Library> | null = null;
@@ -30,6 +36,21 @@ export function notificationId(slot: string): number {
 
 /** Day number, so each day of the week gets a different passage. */
 const dayNumber = (d: Date) => Math.floor(d.getTime() / 86_400_000);
+
+/** What the full-screen view shows for a reminder: the same verified passage as its notification. */
+function overlayOf(o: Pick<Occurrence, "deedId" | "prayer" | "kind">, at: Date, passage: LibraryPassage): OverlayReminder {
+  const translation = getAppState().settings.translation;
+  return {
+    at: at.getTime(),
+    title: reminderTitle(o),
+    deed: DEED_BY_ID[o.deedId]?.title ?? "তাযকিরাহ",
+    text: fullQuote(passage, translation),
+    citation: passage.citation,
+    tone: passage.tone,
+    toneLabel: TONE_LABEL[passage.tone],
+    url: reminderUrl(o, passage.ref),
+  };
+}
 
 export async function permissionState() {
   const p = await LocalNotifications.checkPermissions();
@@ -101,7 +122,7 @@ export async function buildSchedule(now = new Date()): Promise<LocalNotification
         smallIcon: "ic_stat_tazkirah",
         iconColor: "#1d4f3e",
         schedule: { at: o.at, allowWhileIdle: true },
-        extra: { url: reminderUrl(o, passage.ref) },
+        extra: { url: reminderUrl(o, passage.ref), overlay: overlayOf(o, o.at, passage) },
       });
       if (out.length >= MAX_SCHEDULED) break;
     }
@@ -125,10 +146,10 @@ export async function reschedule(): Promise<number> {
       if (pending.notifications.length) {
         await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
       }
-      if (display !== "granted") return 0;
       const list = await buildSchedule();
-      if (list.length) await LocalNotifications.schedule({ notifications: list });
-      return list.length;
+      if (display === "granted" && list.length) await LocalNotifications.schedule({ notifications: list });
+      await syncOverlay(list);
+      return display === "granted" ? list.length : 0;
     } finally {
       running = null;
     }
@@ -141,6 +162,20 @@ export async function reschedule(): Promise<number> {
   return n;
 }
 
+/** Hands the coming reminders to Android's full-screen view — or clears it when switched off or not allowed. */
+async function syncOverlay(list: LocalNotificationSchema[]) {
+  try {
+    if (!getAppState().overlay || !(await overlayAllowed())) return void (await ReminderOverlay.clear());
+    const until = Date.now() + OVERLAY_DAYS * 86_400_000;
+    const reminders = list
+      .map((n) => (n.extra as { overlay?: OverlayReminder } | undefined)?.overlay)
+      .filter((r): r is OverlayReminder => Boolean(r) && r!.at <= until);
+    await ReminderOverlay.schedule({ reminders });
+  } catch {
+    /* only available in the Android app */
+  }
+}
+
 export async function upcoming(limit = 12) {
   const { notifications } = await LocalNotifications.getPending();
   return notifications
@@ -149,17 +184,25 @@ export async function upcoming(limit = 12) {
     .slice(0, limit);
 }
 
-/** A real reminder for the first chosen deed, five seconds from now. */
-export async function sendTest() {
+const TEST_SECONDS = 10;
+
+/** A real reminder for the first chosen deed, ten seconds from now — as a notification and, if on, over the screen. */
+export async function sendTest(): Promise<{ sent: boolean; overlay: boolean }> {
   const s = getAppState();
   const deedId = s.settings.deeds[0];
   const lib = await loadLibrary();
   const passages = deedId ? lib.deeds[deedId] : undefined;
-  if (!deedId || !passages?.length) return false;
+  if (!deedId || !passages?.length) return { sent: false, overlay: false };
   const o = { deedId, prayer: deedId === "salah" ? ("asr" as const) : undefined, kind: "main" as const };
   const passage = pickPassage(passages, s.settings.tone, o.prayer, dayNumber(new Date()));
   const quote = `“${shortQuote(passage, s.settings.translation)}” — ${passage.citation}`;
   const full = `“${fullQuote(passage, s.settings.translation)}” — ${passage.citation}`;
+  const at = new Date(Date.now() + TEST_SECONDS * 1000);
+  let overlay = false;
+  if (s.overlay && (await overlayAllowed())) {
+    await ReminderOverlay.test({ seconds: TEST_SECONDS, reminder: overlayOf(o, at, passage) });
+    overlay = true;
+  }
   await ensureChannel();
   await LocalNotifications.schedule({
     notifications: [
@@ -171,12 +214,12 @@ export async function sendTest() {
         largeBody: full,
         smallIcon: "ic_stat_tazkirah",
         iconColor: "#1d4f3e",
-        schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true },
+        schedule: { at, allowWhileIdle: true },
         extra: { url: reminderUrl(o, passage.ref) },
       },
     ],
   });
-  return true;
+  return { sent: true, overlay };
 }
 
 let started = false;
@@ -188,6 +231,8 @@ export function startLocalReminders(navigate: (url: string) => void) {
     const url = (action.notification.extra as { url?: string } | undefined)?.url;
     if (url) navigate(url);
   });
+  // "পুরো পাঠ দেখুন" on the full-screen reminder
+  void ReminderOverlay.addListener("open", ({ url }) => url && navigate(url)).catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   setAppHook(() => {
     clearTimeout(timer);
