@@ -66,7 +66,7 @@ final class ReminderView extends FrameLayout {
     private final TextView citation;
     private final TextView ok;
     private final TextView open;
-    /** "তিলাওয়াত থামান": silences the recitation without closing the reminder. */
+    /** "অডিও থামান": silences the recitation / Bengali reading without closing the reminder. */
     private final TextView silence;
     private final Runnable recitationChanged = this::showSilence;
     private String json;
@@ -85,7 +85,7 @@ final class ReminderView extends FrameLayout {
         column.setOrientation(LinearLayout.VERTICAL);
 
         silence = text(14, INK_2, true);
-        silence.setText("তিলাওয়াত থামান");
+        silence.setText("অডিও থামান");
         silence.setGravity(Gravity.CENTER);
         silence.setPadding(dp(16), dp(8), dp(16), dp(8));
         GradientDrawable pill = new GradientDrawable();

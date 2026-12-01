@@ -2,7 +2,7 @@ import { Mark, Star } from "./ornament";
 
 /** QBEXEL and its founders, as named by them. */
 export const MAKER = "QBEXEL";
-export const FOUNDERS = ["ইফতেখার মাহমুদ আলভি", "সামিউল ইসলাম রিয়াদ"];
+export const FOUNDERS = ["ইফতেখার মাহমুদ আলভি", "সামিউল আলম খান রিয়াদ"];
 
 /** Who made the app: at the foot of the settings page. */
 export function Credit({ className = "" }: { className?: string }) {

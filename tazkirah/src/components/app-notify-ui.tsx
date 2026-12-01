@@ -84,7 +84,7 @@ export default function AppNotifications({ fullScreen = true }: { fullScreen?: b
       </div>
 
       {fullScreen && <FullScreenReminders notifications={granted} />}
-      {fullScreen && <Recitation />}
+      {fullScreen && <ReminderAudio />}
 
       {granted && perm?.exact !== "granted" && (
         <div className="rounded-xl bg-madder-wash p-4 text-[0.9rem] leading-6 text-madder">
@@ -124,35 +124,53 @@ export function FullScreenSetup() {
   return (
     <div className="space-y-4">
       <FullScreenReminders notifications={granted} heading={false} />
-      <Recitation />
+      <ReminderAudio />
     </div>
   );
 }
 
 /**
- * Reciting a reminder's Quran ayahs as it comes (android/.../RecitationService.java), on or off.
- * A hadith has no recitation, so its reminders keep just the notification sound.
+ * A reminder's audio as it comes (android/.../RecitationService.java), each part on or off: the
+ * recitation of its ayahs, and its Bengali text read aloud — an ayah's translation or a hadith — by
+ * the phone's own Bengali voice (no recording of these texts exists in Bengali).
  */
-function Recitation() {
+function ReminderAudio() {
   const app = useAppState();
   const [available, setAvailable] = useState(false);
+  const [voice, setVoice] = useState<boolean | null>(null);
   const [note, setNote] = useState<string | null>(null);
+
   useEffect(() => {
     void overlayStatus().then((st) => setAvailable(st.available));
   }, []);
-  if (!available || !app) return null;
-  const on = app.recite;
 
-  const tryIt = async () => {
-    const r = await sendTest({ quran: true });
+  // whether the phone has a Bengali voice: checked when reading is on, and again on returning to the app
+  const speakOn = app?.speak ?? false;
+  useEffect(() => {
+    if (!available || !speakOn) return;
+    const check = () => void import("@/lib/recitation-native").then((m) => m.bengaliVoice()).then(setVoice);
+    check();
+    const onVisible = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [available, speakOn]);
+
+  if (!available || !app) return null;
+  const recite = app.recite;
+  const speak = app.speak;
+
+  const tryIt = async (kind: "quran" | "hadith") => {
+    const r = await sendTest({ kind });
     setNote(
       !r.sent
         ? "আগে অন্তত একটি আমল বেছে নিন।"
         : r.recite
-          ? "১০ সেকেন্ড পরে একটি আয়াতের রিমাইন্ডার আসবে, সাথে তার তিলাওয়াত। ফোন সাইলেন্ট বা ভাইব্রেটে থাকলে বাজবে না।"
-          : "পাঠানো যায়নি — আবার চেষ্টা করুন।",
+          ? `১০ সেকেন্ড পরে একটি ${kind === "quran" ? "আয়াতের" : "হাদিসের"} রিমাইন্ডার আসবে, সাথে অডিও। ফোন সাইলেন্ট বা ভাইব্রেটে থাকলে বাজবে না।`
+          : "এই ধরনের রিমাইন্ডারের অডিও চালু নেই।",
     );
   };
+
+  const toggle = (key: "recite" | "speak") => update((s) => ({ ...s, [key]: !s[key] }), { sync: true });
 
   return (
     <div className="leaf p-4 !shadow-none">
@@ -161,38 +179,64 @@ function Recitation() {
           <IconSound size={19} />
         </span>
         <div className="flex-1">
-          <p className="font-semibold text-ink">রিমাইন্ডারে তিলাওয়াত</p>
-          <p className="text-[0.86rem] leading-6 text-ink-3">
-            রিমাইন্ডারে কুরআনের আয়াত থাকলে, রিমাইন্ডার আসার সাথে সাথে সেই আয়াতের তিলাওয়াত বেজে উঠবে — মিশারি রাশিদ আল-আফাসির
-            কণ্ঠে। হাদিসের রিমাইন্ডারে তিলাওয়াত থাকে না, শুধু নোটিফিকেশনের শব্দ।
-          </p>
+          <p className="font-semibold text-ink">রিমাইন্ডারে অডিও</p>
+          <p className="text-[0.86rem] leading-6 text-ink-3">রিমাইন্ডার আসার সাথে সাথে শুনিয়ে দেবে — যেটা চান চালু করুন।</p>
         </div>
       </div>
 
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        onClick={() => update((s) => ({ ...s, recite: !on }), { sync: true })}
-        className="mt-4 flex w-full items-center justify-between gap-4 text-left"
-      >
-        <span className="font-medium text-ink">{on ? "চালু আছে" : "বন্ধ আছে"}</span>
-        <span className="switch" aria-checked={on} />
-      </button>
+      <ul className="mt-4 divide-y divide-rule border-t border-rule">
+        <li className="py-3.5">
+          <button type="button" role="switch" aria-checked={recite} onClick={() => toggle("recite")} className="flex w-full items-center justify-between gap-4 text-left">
+            <span>
+              <span className="block font-medium text-ink">আয়াতের তিলাওয়াত</span>
+              <span className="text-[0.85rem] leading-6 text-ink-3">কুরআনের আয়াত থাকলে আরবি তিলাওয়াত — মিশারি রাশিদ আল-আফাসির কণ্ঠে</span>
+            </span>
+            <span className="switch shrink-0" aria-checked={recite} />
+          </button>
+        </li>
+        <li className="py-3.5">
+          <button type="button" role="switch" aria-checked={speak} onClick={() => toggle("speak")} className="flex w-full items-center justify-between gap-4 text-left">
+            <span>
+              <span className="block font-medium text-ink">বাংলায় পড়ে শোনানো</span>
+              <span className="text-[0.85rem] leading-6 text-ink-3">
+                পর্দায় যে বাংলা লেখা থাকে — আয়াতের অর্থ বা হাদিস — হুবহু সেটাই পড়ে শোনাবে ফোনের বাংলা কণ্ঠে (তিলাওয়াত চালু থাকলে তার পরে)
+              </span>
+            </span>
+            <span className="switch shrink-0" aria-checked={speak} />
+          </button>
+          {speak && voice === false && (
+            <div className="mt-3 rounded-xl bg-madder-wash p-3.5 text-[0.85rem] leading-6 text-madder">
+              <p>এই ফোনে এখনো বাংলা কণ্ঠ নেই। Google-এর “Speech Services”-এ বাংলা (Bangladesh) ভয়েস ডাউনলোড করে নিলেই পড়বে।</p>
+              <button
+                type="button"
+                className="btn btn-quiet mt-2.5 !min-h-9 !border-madder/40 !px-3 !text-[0.85rem] !text-madder"
+                onClick={() => void import("@/lib/recitation-native").then((m) => m.installBengaliVoice())}
+              >
+                বাংলা কণ্ঠ ডাউনলোড করুন
+              </button>
+            </div>
+          )}
+        </li>
+      </ul>
 
-      {on && (
+      {(recite || speak) && (
         <>
-          <ul className="mt-4 space-y-1.5 border-t border-rule pt-4 text-[0.85rem] leading-6 text-ink-3">
+          <ul className="space-y-1.5 border-t border-rule pt-4 text-[0.85rem] leading-6 text-ink-3">
             <li>বাজে মিডিয়া ভলিউমে। ফোন সাইলেন্ট, ভাইব্রেট বা “বিরক্ত করবেন না” মোডে থাকলে, কিংবা কলের সময় বাজে না।</li>
-            <li>তিলাওয়াত আসে ইন্টারনেট থেকে; সংযোগ না থাকলে রিমাইন্ডার নিঃশব্দে আসে।</li>
-            <li>“বুঝেছি” চাপলে, পর্দার “তিলাওয়াত থামান” বা নোটিফিকেশনের “থামান” চাপলে থেমে যায়।</li>
+            {recite && <li>তিলাওয়াত আসে ইন্টারনেট থেকে; সংযোগ না থাকলে শুধু বাংলা পড়া হয় (চালু থাকলে)।</li>}
+            <li>“বুঝেছি” চাপলে, পর্দার “অডিও থামান” বা নোটিফিকেশনের “থামান” চাপলে থেমে যায়।</li>
           </ul>
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button type="button" className="btn btn-quiet !min-h-10" onClick={() => void tryIt()}>
-              শুনে দেখুন
+            <button type="button" className="btn btn-quiet !min-h-10" onClick={() => void tryIt("quran")}>
+              আয়াত শুনে দেখুন
             </button>
-            {note && <span className="text-[0.82rem] leading-5 text-ink-2">{note}</span>}
+            {speak && (
+              <button type="button" className="btn btn-quiet !min-h-10" onClick={() => void tryIt("hadith")}>
+                হাদিস শুনে দেখুন
+              </button>
+            )}
           </div>
+          {note && <p className="mt-2 text-[0.82rem] leading-5 text-ink-2">{note}</p>}
         </>
       )}
     </div>

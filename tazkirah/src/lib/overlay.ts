@@ -26,6 +26,8 @@ export type OverlayReminder = {
   screen: boolean;
   /** its ayahs to recite, if the recitation setting is on and it is from the Quran: each ayah on several servers */
   audio?: string[][];
+  /** read `text` aloud in Bengali (the Bengali-reading setting) */
+  speak?: boolean;
 };
 
 interface ReminderOverlayPlugin {

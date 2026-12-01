@@ -1,8 +1,11 @@
 package app.tazkirah;
 
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.media.AudioAttributes;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.tts.TextToSpeech;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -56,6 +59,37 @@ public class RecitationPlugin extends Plugin {
                 emit(token, "error");
             }
         }));
+        call.resolve();
+    }
+
+    /** Whether the phone can speak Bengali (its text-to-speech engine has a Bengali voice). */
+    @PluginMethod
+    public void voice(PluginCall call) {
+        main.post(() -> {
+            final TextToSpeech[] engine = new TextToSpeech[1];
+            engine[0] = new TextToSpeech(getContext(), status -> main.post(() -> {
+                JSObject result = new JSObject();
+                result.put("engine", status == TextToSpeech.SUCCESS);
+                result.put("bengali", status == TextToSpeech.SUCCESS && BengaliVoice.bengali(engine[0]) != null);
+                call.resolve(result);
+                if (engine[0] != null) engine[0].shutdown();
+            }));
+        });
+    }
+
+    /** The text-to-speech engine's screen for downloading voices (Bengali), or the system's speech settings. */
+    @PluginMethod
+    public void installVoice(PluginCall call) {
+        Intent install = new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(install);
+        } catch (ActivityNotFoundException e) {
+            try {
+                getContext().startActivity(new Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (ActivityNotFoundException ignored) {
+                // nowhere to send the user
+            }
+        }
         call.resolve();
     }
 

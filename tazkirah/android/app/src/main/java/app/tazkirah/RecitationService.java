@@ -25,11 +25,13 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Recites a reminder's ayahs as it comes, when the user has turned this on in the app (Mishary
- * Rashid al-Afasy, from the servers in src/lib/recitation.ts). A foreground service, so it plays to
- * the end with the screen off or with the reminder shown only as a notification; its notification
- * has "থামান", and "বুঝেছি" on the full-screen reminder stops it too. It stays silent when the phone
- * is on silent, vibrate or Do Not Disturb, and during a call. Main thread only.
+ * A reminder's audio as it comes, each part only if the user turned it on in the app: the
+ * recitation of its ayahs (Mishary Rashid al-Afasy, from the servers in src/lib/recitation.ts), then
+ * its Bengali text read aloud — an ayah's translation or a hadith (BengaliVoice). A foreground
+ * service, so it plays to the end with the screen off or with the reminder shown only as a
+ * notification; its notification has "থামান", and "বুঝেছি" on the full-screen reminder stops it too.
+ * It stays silent when the phone is on silent, vibrate or Do Not Disturb, and during a call.
+ * Main thread only.
  */
 public class RecitationService extends Service {
 
@@ -52,6 +54,7 @@ public class RecitationService extends Service {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private AyahPlayer player;
+    private BengaliVoice voice;
     /** startForeground has been called: only then may it stop itself (Android crashes the app otherwise). */
     private boolean foreground;
     private String current;
@@ -60,11 +63,11 @@ public class RecitationService extends Service {
     private Object focus;
 
     /**
-     * Recites {@code json}'s ayahs, replacing any recitation, if it has ayahs to recite and sound is
-     * welcome now. Otherwise it stops any recitation: a newer reminder, without one, has come.
+     * Plays {@code json}'s audio, replacing any, if it has some and sound is welcome now. Otherwise
+     * it stops any audio: a newer reminder, without any, has come.
      */
     static void play(Context context, String json) {
-        if (ayahsOf(json).isEmpty() || !soundAllowed(context)) {
+        if ((ayahsOf(json).isEmpty() && speechOf(json) == null) || !soundAllowed(context)) {
             stop(context);
             return;
         }
@@ -113,6 +116,13 @@ public class RecitationService extends Service {
         return true;
     }
 
+    /** The Bengali text to read aloud (the words on screen), if that is on. */
+    static String speechOf(String json) {
+        JSONObject r = parse(json);
+        String text = r.optString("text").trim();
+        return r.optBoolean("speak") && !text.isEmpty() ? text : null;
+    }
+
     /** The reminder's ayahs, each as the same file on several servers. */
     static List<List<String>> ayahsOf(String json) {
         List<List<String>> ayahs = new ArrayList<>();
@@ -137,6 +147,7 @@ public class RecitationService extends Service {
         super.onCreate();
         instance = this;
         player = new AyahPlayer(ATTRIBUTES);
+        voice = new BengaliVoice(this, ATTRIBUTES);
     }
 
     @Override
@@ -163,6 +174,7 @@ public class RecitationService extends Service {
         if (instance == this) instance = null;
         main.removeCallbacksAndMessages(null);
         player.stop();
+        voice.shutdown();
         abandonFocus();
         setReciting(0);
         super.onDestroy();
@@ -184,6 +196,7 @@ public class RecitationService extends Service {
         current = json;
         if (starting != null) main.removeCallbacks(starting);
         player.stop();
+        voice.stop();
         setReciting(0);
         NotificationManager notifications = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         try {
@@ -197,7 +210,25 @@ public class RecitationService extends Service {
             return;
         }
         int id = idOf(json);
-        starting = () -> player.play(ayahsOf(json), new AyahPlayer.Listener() {
+        Runnable done = () -> {
+            if (!json.equals(current)) return; // replaced meanwhile
+            if (json.equals(wanted)) wanted = null;
+            current = null;
+            sync();
+        };
+        // then the Bengali, if that is on (whether or not the recitation could be played)
+        Runnable bengali = () -> {
+            if (!json.equals(current)) return;
+            String text = speechOf(json);
+            if (text == null) {
+                done.run();
+                return;
+            }
+            setReciting(id);
+            voice.speak(text, spoken -> done.run());
+        };
+        List<List<String>> ayahs = ayahsOf(json);
+        starting = ayahs.isEmpty() ? bengali : () -> player.play(ayahs, new AyahPlayer.Listener() {
             @Override
             public void onPlaying() {
                 setReciting(id);
@@ -205,18 +236,12 @@ public class RecitationService extends Service {
 
             @Override
             public void onEnded() {
-                done();
+                bengali.run();
             }
 
             @Override
             public void onError() {
-                done();
-            }
-
-            private void done() {
-                if (json.equals(wanted)) wanted = null;
-                current = null;
-                sync();
+                bengali.run();
             }
         });
         main.postDelayed(starting, START_DELAY_MS);
@@ -228,6 +253,7 @@ public class RecitationService extends Service {
         if (starting != null) main.removeCallbacks(starting);
         starting = null;
         player.stop();
+        voice.stop();
         abandonFocus();
         current = null;
         setReciting(0);
@@ -280,7 +306,7 @@ public class RecitationService extends Service {
             .setSmallIcon(R.drawable.ic_stat_tazkirah)
             .setColor(0xFF1D4F3E)
             .setContentTitle(r.optString("title", "তিলাওয়াত"))
-            .setContentText("তিলাওয়াত · " + r.optString("citation"))
+            .setContentText((r.has("audio") ? "তিলাওয়াত · " : "বাংলায় পড়া হচ্ছে · ") + r.optString("citation"))
             .setSubText(r.optString("deed"))
             .setOngoing(true)
             .setSilent(true)

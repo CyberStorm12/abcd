@@ -29,6 +29,8 @@ export type AppState = {
   overlay: boolean;
   /** Android app: recite a reminder's Quran ayahs as it comes (off unless the user turns it on). */
   recite: boolean;
+  /** Android app: read a reminder's Bengali text aloud — an ayah's translation or a hadith (off unless turned on). */
+  speak: boolean;
 };
 
 const KEY = "tazkirah:v1";
@@ -55,6 +57,7 @@ function fresh(): AppState {
     theme: "system",
     overlay: true,
     recite: false,
+    speak: false,
   };
 }
 
