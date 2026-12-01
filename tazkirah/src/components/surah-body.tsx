@@ -4,7 +4,7 @@ import { SURAH_NAMES_BN } from "@/content/surah-names";
 import { toArabicDigits } from "@/lib/arabic";
 import { quranHref } from "@/lib/hrefs";
 import { bn } from "@/lib/bn";
-import { AyahActions, AyahTr } from "./quran-reader";
+import { AyahActions, AyahTr, PlaySurah } from "./quran-reader";
 import { AyahNumber, Divider } from "./ornament";
 import { IconBack, IconChevron } from "./icons";
 
@@ -27,6 +27,7 @@ export function SurahHeader({ surah }: { surah: SurahMeta }) {
         <p className="mt-1 text-[0.9rem] text-ink-3">
           {bn(surah.id)} নম্বর সূরা · {surah.revelation === "makkah" ? "মাক্কী" : "মাদানী"} · {bn(surah.ayah_count)} আয়াত
         </p>
+        <PlaySurah />
         {surah.bismillah ? (
           <>
             <Divider className="mx-auto mt-8 max-w-xs" />
@@ -85,7 +86,7 @@ export function SurahNav({ id }: { id: number }) {
         )}
       </nav>
       <p className="mt-6 text-center text-[0.78rem] text-ink-3">
-        অনুবাদ: ড. আবু বকর মুহাম্মাদ যাকারিয়া (ডিফল্ট) · তিলাওয়াত: মিশারি রাশিদ আল-আফাসি (everyayah.com)
+        অনুবাদ: ড. আবু বকর মুহাম্মাদ যাকারিয়া (ডিফল্ট) · তিলাওয়াত: মিশারি রাশিদ আল-আফাসি (everyayah.com ও বিকল্প সার্ভার)
       </p>
     </>
   );

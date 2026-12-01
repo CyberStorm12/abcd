@@ -14,7 +14,7 @@ const SOURCES = [
   { name: "মাওলানা মুহিউদ্দীন খানের অনুবাদ", detail: "fawazahmed0/quran-api", href: "https://github.com/fawazahmed0/quran-api" },
   { name: "হাদিস: আরবি, বাংলা, ইংরেজি ও মান-নির্ণয়", detail: "fawazahmed0/hadith-api — বুখারী, মুসলিম, আবু দাউদ, তিরমিযী, নাসাঈ, ইবনে মাজাহ, মুয়াত্তা ও চল্লিশ হাদিস", href: "https://github.com/fawazahmed0/hadith-api" },
   { name: "অন্যান্য হাদিস গ্রন্থ (আরবি ও ইংরেজি)", detail: "AhmedBaset/hadith-json (sunnah.com থেকে সংকলিত) — মুসনাদে আহমাদ, দারিমী, রিয়াদুস সালেহীন, আদাবুল মুফরাদ, বুলুগুল মারাম, মিশকাত, শামায়েল", href: "https://github.com/AhmedBaset/hadith-json" },
-  { name: "তিলাওয়াত", detail: "মিশারি রাশিদ আল-আফাসি — everyayah.com", href: "https://everyayah.com" },
+  { name: "তিলাওয়াত", detail: "মিশারি রাশিদ আল-আফাসি — everyayah.com; না পেলে একই রেকর্ডিং cdn.islamic.network, verses.quran.com বা quranicaudio.com থেকে", href: "https://everyayah.com" },
   { name: "নামাজের সময়ের হিসাব", detail: "adhan-js (জ্যোতির্বিজ্ঞানভিত্তিক হিসাব)", href: "https://github.com/batoulapps/adhan-js" },
 ];
 

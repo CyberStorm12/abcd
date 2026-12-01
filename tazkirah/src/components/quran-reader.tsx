@@ -7,6 +7,8 @@ import { bn } from "@/lib/bn";
 import { ayahHadithUrl, hadithHref, surahDataUrl } from "@/lib/hrefs";
 import { getJson } from "@/lib/app-data";
 import { GRADE_CLASS_BN, type GradeClass } from "@/lib/grades";
+import { recitationUrls } from "@/lib/recitation";
+import { IS_APP } from "@/lib/target";
 import { IconBookmark, IconCopy, IconPause, IconPlay, IconScroll, IconCheck } from "./icons";
 
 type Alt = Record<string, string[]>; // field → texts indexed by ayah-1
@@ -14,14 +16,22 @@ type Ctx = {
   surah: number;
   alt: Alt;
   playing: number | null;
+  /** the ayah being played hasn't started sounding yet */
+  loading: boolean;
   play: (ayah: number) => void;
   stop: () => void;
 };
 const ReaderCtx = createContext<Ctx | null>(null);
 const useReader = () => useContext(ReaderCtx)!;
 
-const pad = (n: number) => String(n).padStart(3, "0");
-const audioUrl = (s: number, a: number) => `https://everyayah.com/data/Alafasy_128kbps/${pad(s)}${pad(a)}.mp3`;
+/** How long a server may take to start playing before the next one is tried. */
+const STALL_MS = 12_000;
+const OFFLINE = "তিলাওয়াত শুনতে ইন্টারনেট লাগবে — সংযোগ চালু করে আবার চাপুন।";
+const FAILED = "তিলাওয়াত চালানো যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।";
+
+/** For the rest of the session: the server that last worked, and whether the phone's own player was needed. */
+let preferred = 0;
+let nativeOnly = false;
 
 export function ReaderProvider({ surah, total, children, observeKey = 0 }: { surah: number; total: number; children: React.ReactNode; observeKey?: number }) {
   const app = useAppState();
@@ -29,7 +39,12 @@ export function ReaderProvider({ surah, total, children, observeKey = 0 }: { sur
   const en = app?.settings.showEnglish ?? false;
   const [alt, setAlt] = useState<Alt>({});
   const [playing, setPlaying] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
+  /** Bumped by every play and stop, so the callbacks of an abandoned attempt do nothing. */
+  const attempt = useRef(0);
+  const advance = useRef<(ayah: number) => void>(() => {});
 
   // fetch only what the default HTML doesn't already contain
   useEffect(() => {
@@ -61,35 +76,162 @@ export function ReaderProvider({ surah, total, children, observeKey = 0 }: { sur
     };
   }, [surah, observeKey]);
 
-  const stop = useCallback(() => {
+  // a problem message goes away by itself
+  useEffect(() => {
+    if (!problem) return;
+    const timer = setTimeout(() => setProblem(null), 7000);
+    return () => clearTimeout(timer);
+  }, [problem]);
+
+  const halt = useCallback(() => {
     audio.current?.pause();
-    setPlaying(null);
+    if (IS_APP) void import("@/lib/recitation-native").then((m) => m.stopNative()).catch(() => {});
   }, []);
+
+  const fail = useCallback((id: number) => {
+    if (id !== attempt.current) return;
+    setPlaying(null);
+    setLoading(false);
+    setProblem(navigator.onLine === false ? OFFLINE : FAILED);
+  }, []);
+
+  /** Android app: the phone's own player, when the web view couldn't play the recitation from any server. */
+  const playNatively = useCallback(
+    async (ayah: number, urls: string[], id: number) => {
+      try {
+        const { playNative } = await import("@/lib/recitation-native");
+        if (id !== attempt.current) return;
+        audio.current?.pause();
+        await playNative(urls, id, {
+          playing: () => {
+            if (id !== attempt.current) return;
+            nativeOnly = true;
+            setLoading(false);
+          },
+          ended: () => {
+            if (id === attempt.current) advance.current(ayah);
+          },
+          error: () => fail(id),
+        });
+      } catch {
+        fail(id);
+      }
+    },
+    [fail],
+  );
 
   const play = useCallback(
     (ayah: number) => {
-      if (!audio.current) audio.current = new Audio();
-      const el = audio.current;
-      el.src = audioUrl(surah, ayah);
-      el.onended = () => {
-        if (ayah < total) {
-          play(ayah + 1);
-          document.getElementById(String(ayah + 1))?.scrollIntoView({ behavior: "smooth", block: "center" });
-        } else setPlaying(null);
-      };
-      el.onerror = () => setPlaying(null);
-      void el.play().catch(() => setPlaying(null));
+      const id = ++attempt.current;
+      setProblem(null);
+      if (navigator.onLine === false) {
+        halt();
+        setPlaying(null);
+        setLoading(false);
+        setProblem(OFFLINE);
+        return;
+      }
       setPlaying(ayah);
+      setLoading(true);
+      const all = recitationUrls(surah, ayah);
+      const base = preferred;
+      const urls = [...all.slice(base), ...all.slice(0, base)];
+      if (nativeOnly) return void playNatively(ayah, urls, id);
+      const el = (audio.current ??= new Audio());
+      // one server after another until one plays; then the phone's own player (app), or a message
+      const tryServer = (i: number) => {
+        if (id !== attempt.current) return;
+        if (i >= urls.length) {
+          if (IS_APP) void playNatively(ayah, urls, id);
+          else fail(id);
+          return;
+        }
+        let settled = false;
+        const giveUp = () => {
+          if (settled || id !== attempt.current) return;
+          settled = true;
+          clearTimeout(timer);
+          tryServer(i + 1);
+        };
+        const timer = setTimeout(giveUp, STALL_MS);
+        el.onplaying = () => {
+          if (id !== attempt.current) return;
+          settled = true;
+          clearTimeout(timer);
+          setLoading(false);
+          preferred = (base + i) % all.length;
+        };
+        el.onerror = giveUp;
+        el.onended = () => {
+          if (id === attempt.current) advance.current(ayah);
+        };
+        el.src = urls[i];
+        el.play().catch((e: unknown) => {
+          if ((e as { name?: string } | null)?.name !== "AbortError") giveUp();
+        });
+      };
+      tryServer(0);
     },
-    [surah, total],
+    [surah, halt, fail, playNatively],
   );
 
-  useEffect(() => () => audio.current?.pause(), []);
+  // after an ayah, the next one (scrolled into view); after the last, stop
+  useEffect(() => {
+    advance.current = (ayah: number) => {
+      if (ayah < total) {
+        play(ayah + 1);
+        document.getElementById(String(ayah + 1))?.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else {
+        setPlaying(null);
+        setLoading(false);
+      }
+    };
+  }, [play, total]);
+
+  const stop = useCallback(() => {
+    attempt.current++;
+    halt();
+    setPlaying(null);
+    setLoading(false);
+  }, [halt]);
+
+  useEffect(
+    () => () => {
+      attempt.current++;
+      halt();
+    },
+    [halt],
+  );
 
   return (
-    <ReaderCtx.Provider value={{ surah, alt, playing, play, stop }}>
+    <ReaderCtx.Provider value={{ surah, alt, playing, loading, play, stop }}>
       <div style={{ ["--ar-scale" as string]: app?.settings.arScale ?? 1 }}>{children}</div>
+      {problem && (
+        <p
+          role="status"
+          className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-xl bg-ink px-4 py-3 text-center text-[0.9rem] leading-6 text-paper shadow-lg"
+        >
+          {problem}
+        </p>
+      )}
     </ReaderCtx.Provider>
+  );
+}
+
+/** Spinner for a recitation that is still loading. */
+function Loading({ size = 16 }: { size?: number }) {
+  return <span className="inline-block animate-spin rounded-full border-2 border-current border-t-transparent" style={{ width: size, height: size }} aria-hidden />;
+}
+
+/** The whole surah from its first ayah (each ayah also has its own button). */
+export function PlaySurah() {
+  const { playing, loading, play, stop } = useReader();
+  const on = playing !== null;
+  return (
+    <button type="button" onClick={() => (on ? stop() : play(1))} className="btn btn-quiet mt-5 !min-h-10 gap-2 !px-5">
+      {on ? loading ? <Loading size={17} /> : <IconPause size={17} /> : <IconPlay size={17} />}
+      {on ? "তিলাওয়াত থামান" : "পুরো সূরা শুনুন"}
+    </button>
   );
 }
 
@@ -112,7 +254,7 @@ type Linked = { collection: string; ref: string; citation: string; grade: GradeC
 
 export function AyahActions({ n, id, arabic, linkCount, lead }: { n: number; id: number; arabic: string; linkCount: number; lead?: React.ReactNode }) {
   const app = useAppState();
-  const { surah, playing, play, stop } = useReader();
+  const { surah, playing, loading, play, stop } = useReader();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Linked[] | null>(null);
   const [copied, setCopied] = useState(false);
@@ -147,8 +289,8 @@ export function AyahActions({ n, id, arabic, linkCount, lead }: { n: number; id:
         {lead}
         <div className="flex flex-wrap items-center justify-end gap-0.5">
           <button type="button" className={`${btn} ${isPlaying ? "!text-green" : ""}`} onClick={() => (isPlaying ? stop() : play(n))} aria-label={isPlaying ? "থামান" : "তিলাওয়াত শুনুন"}>
-            {isPlaying ? <IconPause size={16} /> : <IconPlay size={16} />}
-            <span className="hidden sm:inline">{isPlaying ? "থামান" : "শুনুন"}</span>
+            {isPlaying ? loading ? <Loading /> : <IconPause size={16} /> : <IconPlay size={16} />}
+            <span className="hidden sm:inline">{isPlaying ? (loading ? "লোড হচ্ছে…" : "থামান") : "শুনুন"}</span>
           </button>
           {linkCount > 0 && (
             <button type="button" className={`${btn} ${open ? "!bg-green-wash !text-green" : ""}`} onClick={toggleHadith} aria-expanded={open}>
