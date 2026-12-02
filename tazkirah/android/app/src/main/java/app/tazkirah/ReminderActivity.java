@@ -48,6 +48,8 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     private boolean opening;
     /** Went out of sight (screen off) without being closed: it starts its countdown again when back. */
     private boolean away;
+    /** The user chose to leave it (home, recent apps, another app): not the screen going off, a call, or Android pausing it around a wake. */
+    private boolean userLeft;
 
     /** Whether this screen is in front right now (a newer reminder then replaces what it shows). */
     static boolean isVisible() {
@@ -70,7 +72,8 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     static Intent intent(Context context, String json) {
         return new Intent(context, ReminderActivity.class)
             .putExtra(EXTRA, json)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            // an automated launch: on Android 15+ a pause for sleep during this start would otherwise carry a user-leave hint
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
     }
 
     @Override
@@ -160,12 +163,24 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
         }
     }
 
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        userLeft = true;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        userLeft = false;
+    }
+
     /**
-     * Out of sight without its button. The screen went off, or the phone is still locked (Android may
-     * stop this screen around waking it): it stays, and Android shows it again over the lock screen.
-     * A call took the screen: it comes back after the call. The user left it — home, recent apps
-     * (even swiping it away there), another app, the unlock screen: it carries on in ReminderWindow
-     * over whatever comes next.
+     * Out of sight without its button. The screen went off, or the phone is still locked and the user
+     * didn't leave it (Android may stop this screen around waking it): it stays, and Android shows it
+     * again over the lock screen. A call took the screen: it comes back after the call. The user left
+     * it — home (also from the lock screen), recent apps (even swiping it away there), another app: it
+     * carries on in ReminderWindow over whatever comes next, hidden by the lock screen until unlock.
      */
     @Override
     protected void onStop() {
@@ -182,7 +197,7 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
         }
         PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
         KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-        if ((power != null && !power.isInteractive()) || (keyguard != null && keyguard.isKeyguardLocked())) {
+        if ((power != null && !power.isInteractive()) || (!userLeft && keyguard != null && keyguard.isKeyguardLocked())) {
             away = true;
             return;
         }

@@ -19,6 +19,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -133,6 +135,20 @@ final class ReminderStore {
         List<Item> items = items(reminders);
         long last = items.isEmpty() ? 0 : items.get(items.size() - 1).at;
         synchronized (LOCK) {
+            // the plan keeps the last hour: of that, only a reminder this list was still waiting on comes (an
+            // alarm the phone held back), never one just chosen or moved earlier; the last minute always
+            // stays, for the time the list took to get here
+            long now = System.currentTimeMillis();
+            Set<String> done = stamps(context, DELIVERED, now).keySet();
+            Set<Integer> held = new HashSet<>();
+            for (Row row : index(context).rows) {
+                if (row.at > now) break;
+                if (!done.contains(String.valueOf(row.id))) held.add(row.id);
+            }
+            for (Iterator<Item> it = items.iterator(); it.hasNext(); ) {
+                Item i = it.next();
+                if (i.at <= now - 60_000L && !held.contains(i.id)) it.remove();
+            }
             write(context, items, until > 0 || last > 0 ? Math.max(until, last) : 0);
             prefs(context).edit().remove(LEGACY).apply();
             // one that fell due while the list was on its way here comes at once (one already delivered never again)

@@ -124,21 +124,23 @@ export function setAppHook(fn: () => void) {
   appHook = fn;
 }
 
-export async function syncProfile(force = false) {
+/** Hands the settings over: in the app to the reminders (always true), on the web to the server (whether it took them). */
+export async function syncProfile(force = false): Promise<boolean> {
   const s = getAppState();
   if (IS_APP) {
     appHook?.();
-    return;
+    return true;
   }
-  if (!s.onboarded && !force) return;
+  if (!s.onboarded && !force) return true;
   try {
-    await fetch("/api/profile", {
+    const res = await fetch("/api/profile", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ id: s.id, settings: s.settings }),
     });
+    return res.ok;
   } catch {
-    /* offline — will sync on next change */
+    return false; // offline: will sync on the next change
   }
 }
 

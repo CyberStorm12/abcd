@@ -75,6 +75,7 @@ npm run dev           # http://localhost:3000
 | `SCHEDULER` | `on` (ডিফল্ট): `next start` প্রসেসের ভেতরেই প্রতি ৩০ সেকেন্ডে রিমাইন্ডার পাঠায় |
 | `CRON_SECRET` | সার্ভারলেস হোস্টে `SCHEDULER=off` দিয়ে প্রতি মিনিটে `GET /api/cron?key=…` কল করুন |
 | `TRUSTED_PROXY_COUNT` | রিভার্স প্রক্সির (nginx, Caddy…) পেছনে চালালে কয়টি প্রক্সি `X-Forwarded-For`-এ ক্লায়েন্টের ঠিকানা যোগ করে। শুধু তখনই ঠিকানাভিত্তিক সীমা কাজ করে। |
+| `NEW_PROFILES_PER_HOUR`, `VERIFY_MAILS_PER_HOUR`, `VERIFY_MAILS_PER_DAY` | সবার মিলিয়ে সীমা: ঘণ্টায় নতুন প্রোফাইল (৫০০০), যাচাই ইমেইল ঘণ্টায় (৩০) ও দিনে (২০০)। ইমেইলের সীমা SMTP প্ল্যান অনুযায়ী ঠিক করুন। |
 
 পুশ নোটিফিকেশনের জন্য সাইট অবশ্যই HTTPS-এ থাকতে হবে (localhost ছাড়া)।
 

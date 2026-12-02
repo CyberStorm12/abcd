@@ -517,6 +517,9 @@ export function Channels({ app, fullScreen = true }: { app: AppState; fullScreen
   return <WebChannels app={app} />;
 }
 
+/** The server couldn't be reached, or is too busy to take a new profile now. */
+const UNREACHABLE = "সার্ভারে পৌঁছানো যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।";
+
 function WebChannels({ app }: { app: AppState }) {
   const [pushMsg, setPushMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<"push" | "email" | "test" | null>(null);
@@ -527,7 +530,11 @@ function WebChannels({ app }: { app: AppState }) {
   const turnOnPush = async () => {
     setBusy("push");
     setPushMsg(null);
-    await syncProfile(true);
+    if (!(await syncProfile(true))) {
+      setPushMsg(UNREACHABLE);
+      setBusy(null);
+      return;
+    }
     const r = await enablePush(app.id);
     if (r === "granted") update((s) => ({ ...s, push: true }));
     else setPushMsg(PUSH_MESSAGES[r]);
@@ -544,7 +551,11 @@ function WebChannels({ app }: { app: AppState }) {
     e.preventDefault();
     setBusy("email");
     setEmailMsg(null);
-    await syncProfile(true);
+    if (!(await syncProfile(true))) {
+      setEmailMsg(UNREACHABLE);
+      setBusy(null);
+      return;
+    }
     const res = await fetch("/api/email", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -568,7 +579,11 @@ function WebChannels({ app }: { app: AppState }) {
   const sendTest = async () => {
     setBusy("test");
     setTestMsg(null);
-    await syncProfile(true);
+    if (!(await syncProfile(true))) {
+      setTestMsg(UNREACHABLE);
+      setBusy(null);
+      return;
+    }
     const res = await fetch("/api/test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: app.id }) }).catch(() => null);
     const data = (await res?.json().catch(() => null)) as { push?: number; email?: boolean; error?: string } | null;
     setTestMsg(

@@ -17,6 +17,7 @@ import {
   TEST_SECONDS,
   testPrayer,
   testReminder,
+  testTitle,
   type PlanState,
 } from "@/lib/notify-plan";
 
@@ -35,10 +36,10 @@ const dhakaDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia
 /** 10:00 on 1 December 2026 in Dhaka (a Tuesday). */
 const NOW = new Date("2026-12-01T04:00:00Z");
 
-test("the plan covers today and the next days up to DAYS_AHEAD, nothing already past", () => {
+test("the plan covers today and the next days up to DAYS_AHEAD, nothing more than an hour past", () => {
   const { reminders, until } = buildPlan(state({ deeds: ["salah"] }), lib, NOW);
   assert.ok(reminders.length > 0);
-  assert.ok(reminders.every((r) => r.at > NOW.getTime()), "nothing in the past");
+  assert.ok(reminders.every((r) => r.at > NOW.getTime() - 3600_000), "nothing more than an hour past");
   assert.ok(reminders.every((r, i) => i === 0 || reminders[i - 1].at <= r.at), "by time");
   assert.equal(until, zonedTime({ y: 2027, m: 1, d: 30 }, "00:00", "Asia/Dhaka").getTime(), "until: the end of the 60th day");
   assert.ok(reminders.every((r) => r.at < until));
@@ -49,6 +50,14 @@ test("the plan covers today and the next days up to DAYS_AHEAD, nothing already 
   assert.equal(reminders.length, DAYS_AHEAD * 10 - 2);
   assert.equal(new Set(reminders.map((r) => r.id)).size, reminders.length, "one id per reminder");
   assert.ok(!reminders.some((r) => r.id === TEST_ID));
+});
+
+test("a reminder from the last hour stays in the plan, for an alarm the phone held back", () => {
+  // 12:10 in Dhaka: Dhuhr began at 11:49
+  const now = new Date("2026-12-01T06:10:00Z");
+  const plan = buildPlan(state({ deeds: ["salah"] }), lib, now).reminders;
+  assert.ok(plan.some((r) => r.title === "যোহরের সময় হয়েছে" && r.at < now.getTime() && r.at > now.getTime() - 3600_000));
+  assert.ok(!plan.some((r) => r.title === "ফজরের সময় হয়েছে" && dhakaDay(new Date(r.at)) === "2026-12-01"), "this morning's Fajr is long past");
 });
 
 test("each reminder carries its notification text and the user's full-screen and audio settings", () => {
@@ -139,18 +148,22 @@ test("test reminder: an ayah from another deed when none of the user's has one, 
   const r = testReminder(state({ deeds: [without], tone: "warning" }), lib, NOW, "quran")!;
   assert.notEqual(r.deed, DEED_BY_ID[without].title);
   assert.ok(r.audio === undefined, "recitation is off");
-  if (r.deed === DEED_BY_ID.salah.title) assert.equal(r.title, "যোহরের সময় হয়েছে", "10:00: Dhuhr is next");
+  if (r.deed === DEED_BY_ID.salah.title) assert.equal(r.title, DEED_BY_ID.salah.title, "10:00: no prayer's time is on");
   assert.notEqual(r.title, "আসরের সময় হয়েছে");
 });
 
-test("test reminder for salah: the prayer whose time it is, else the next", () => {
+test("test reminder for salah names a prayer only while its time is on", () => {
   const s = state({ deeds: ["salah"] });
-  const at = (iso: string) => testReminder(s, lib, new Date(iso))!.title;
-  assert.equal(at("2026-12-01T04:00:00Z"), "যোহরের সময় হয়েছে"); // 10:00, between sunrise and Dhuhr
+  const sample = (iso: string) => testReminder(s, lib, new Date(iso))!;
+  const at = (iso: string) => sample(iso).title;
+  assert.equal(at("2026-12-01T04:00:00Z"), DEED_BY_ID.salah.title); // 10:00, between sunrise and Dhuhr
   assert.equal(at("2026-12-01T06:30:00Z"), "যোহরের সময় হয়েছে"); // 12:30
   assert.equal(at("2026-12-01T10:00:00Z"), "আসরের সময় হয়েছে"); // 16:00
   assert.equal(at("2026-12-01T16:30:00Z"), "এশার সময় হয়েছে"); // 22:30
-  assert.equal(at("2026-12-01T18:30:00Z"), "ফজরের সময় হয়েছে"); // 00:30, after half the night
+  assert.equal(at("2026-12-01T18:30:00Z"), DEED_BY_ID.salah.title); // 00:30, after half the night, before Fajr
+  // the link says no more than the title: its page names no prayer either
+  assert.ok(!/[?&]p=/.test(sample("2026-12-01T04:00:00Z").url));
+  assert.match(sample("2026-12-01T06:30:00Z").url, /[?&]p=dhuhr/);
   const picked = state({ deeds: ["salah"], prayers: { salah: ["fajr", "maghrib"] } });
   assert.equal(testPrayer(picked.settings, "salah", new Date("2026-12-01T06:30:00Z")), "maghrib", "only the prayers the user picked");
 });
@@ -159,6 +172,16 @@ test("test reminder for Jumuah says it is Friday only on a Friday", () => {
   const s = state({ deeds: ["jumuah"] });
   assert.equal(testReminder(s, lib, NOW)!.title, DEED_BY_ID.jumuah.title); // Tuesday
   assert.equal(testReminder(s, lib, new Date("2026-12-04T04:00:00Z"))!.title, "আজ জুমার দিন");
+});
+
+test("a sample never claims a time of night: sehri or the last third", () => {
+  const ramadan = state({ deeds: ["ramadan"], hijriAdjust: -1 });
+  const o = { deedId: "ramadan", prayer: "fajr" as const, kind: "main" as const };
+  assert.equal(testTitle(ramadan.settings, o, NOW), DEED_BY_ID.ramadan.title);
+  // 20 February 2027, 15:00 in Dhaka: Ramadan, but not sehri time
+  assert.equal(testTitle(ramadan.settings, o, new Date("2027-02-20T09:00:00Z")), DEED_BY_ID.ramadan.title);
+  const tahajjud = state({ deeds: ["tahajjud"] });
+  assert.equal(testReminder(tahajjud, lib, NOW)!.title, DEED_BY_ID.tahajjud.title);
 });
 
 test("test reminder: none without a deed", () => {

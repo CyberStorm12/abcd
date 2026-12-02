@@ -25,10 +25,11 @@ export function pushReady(): boolean {
 }
 
 /**
- * The browsers' push services: FCM (Chrome and most others), Mozilla (Firefox), Apple (Safari) and
- * WNS (Edge). The server posts to whatever a subscription names, so nothing else is accepted.
+ * The browsers' push services: FCM (Chrome and most others; jmt17.google.com is the FCM host of Chrome
+ * Beta, Dev and Canary and of unbranded Chromium), Mozilla (Firefox), Apple (Safari) and WNS (Edge).
+ * The server posts to whatever a subscription names, so nothing else is accepted.
  */
-const PUSH_HOSTS = ["fcm.googleapis.com", "updates.push.services.mozilla.com", ".push.apple.com", ".notify.windows.com"];
+const PUSH_HOSTS = ["fcm.googleapis.com", "jmt17.google.com", "updates.push.services.mozilla.com", ".push.apple.com", ".notify.windows.com"];
 
 export function isPushEndpoint(endpoint: string): boolean {
   if (endpoint.length > 1000) return false;

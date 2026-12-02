@@ -58,6 +58,23 @@ test("hyphens, apostrophes and possessives in a query", () => {
   assert.deepEqual(splitQuery("? । ... -", "bn"), []);
 });
 
+test("a known word with only the particle ও or ই takes the word's spellings", () => {
+  assert.ok(variantsFor(N("নামাজও")).includes(N("সালাত")));
+  assert.ok(variantsFor(N("রোজাও")).includes(N("সিয়াম")));
+  assert.ok(variantsFor(N("নামাজই")).includes(N("নামায")));
+  assert.ok(finds("নামাজও", "তোমরা সালাত কায়েম কর"));
+});
+
+test("symbols split words: a pasted ellipsis, an asterisk, an ampersand", () => {
+  assert.deepEqual(splitQuery("*", "en"), []);
+  assert.deepEqual(splitQuery(N("…"), "bn"), []);
+  assert.deepEqual(queryTerms(N("নামাজ…"), "bn"), queryTerms(N("নামাজ"), "bn"));
+  assert.deepEqual(splitQuery("prayer & fasting", "en").map((w) => w.word), ["prayer", "fasting"]);
+  // the joiners stay inside a word, and so do hyphens and apostrophes
+  assert.equal(splitQuery(N(`আল্লাহ${VIRAMA}${ZWNJ}র পথে`), "bn").length, 2);
+  assert.equal(splitQuery(N("দু'আ"), "bn").length, 1);
+});
+
 test("short words match whole words and their endings, not other words", () => {
   const no = (q: string, ...texts: string[]) => texts.forEach((t) => assert.equal(finds(q, t), false, `"${q}" should not find "${t}"`));
   const yes = (q: string, ...texts: string[]) => texts.forEach((t) => assert.ok(finds(q, t), `"${q}" should find "${t}"`));

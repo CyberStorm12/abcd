@@ -34,9 +34,11 @@ export function dayTimes(s: TimeSettings, ymd: YMD): DayTimes {
   const coords = new Coordinates(s.place.lat, s.place.lng);
   const params = methodOf(s.method).make();
   params.madhab = s.madhab === "shafi" ? Madhab.Shafi : Madhab.Hanafi;
-  // Beyond 48° the twilight angles put Isha near (or past) the next Fajr in summer: there Fajr and Isha are
-  // bounded by a seventh of the night (adhan's recommendation, made symmetric; Moonsighting has its own rule).
-  params.highLatitudeRule = Math.abs(s.place.lat) > 48 ? HighLatitudeRule.SeventhOfTheNight : HighLatitudeRule.MiddleOfTheNight;
+  // Beyond 48° a method's twilight can last all night in summer (Isha near or past the next Fajr): there Fajr
+  // and Isha stay within the method's own share of the night (angle/60, adhan's TwilightAngle). On the other
+  // nights the method's times are kept as they are (a seventh of the night would move them all year round).
+  // Moonsighting has its own seasonal rule.
+  params.highLatitudeRule = Math.abs(s.place.lat) > 48 ? HighLatitudeRule.TwilightAngle : HighLatitudeRule.MiddleOfTheNight;
   // inside the polar circles, a day without sunrise or sunset takes its times from the nearest day that has them
   params.polarCircleResolution = PolarCircleResolution.AqrabYaum;
   // Umm al-Qura's timetable puts Isha 30 minutes later in Ramadan (see adhan's METHODS.md)

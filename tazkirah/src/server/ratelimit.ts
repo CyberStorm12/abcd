@@ -11,9 +11,15 @@ export type Limit = readonly [key: string, max: number, windowMs: number];
 
 /** Records a hit under every limit, but only if none of them is full (a refused request uses up nothing). */
 export function take(...limits: Limit[]): boolean {
+  return refusedBy(...limits) === null;
+}
+
+/** As take(), but tells which limit refused: the first full one, or null when the hit was recorded. */
+export function refusedBy(...limits: Limit[]): Limit | null {
   const now = Date.now();
   const recent = limits.map(([key, , windowMs]) => (hits.get(key) ?? []).filter((t) => now - t < windowMs));
-  const ok = limits.every(([, max], i) => recent[i].length < max);
+  const full = limits.findIndex(([, max], i) => recent[i].length >= max);
+  const ok = full < 0;
   limits.forEach(([key], i) => {
     if (ok) recent[i].push(now);
     hits.delete(key); // re-inserted last: the map stays in order of last use
@@ -26,7 +32,18 @@ export function take(...limits: Limit[]): boolean {
       if (!k.startsWith(GLOBAL)) hits.delete(k);
     }
   }
-  return ok;
+  return ok ? null : limits[full];
+}
+
+export const isSiteWide = ([key]: Limit) => key.startsWith(GLOBAL);
+
+const warned = new Map<string, number>();
+/** One line in the log per window when a site-wide cap refuses someone, so the operator sees it. */
+export function warnFull([key, max, windowMs]: Limit) {
+  const now = Date.now();
+  if (now - (warned.get(key) ?? 0) < windowMs) return;
+  warned.set(key, now);
+  console.error(`[limits] site-wide cap reached: ${key.slice(GLOBAL.length)} (${max} per ${Math.round(windowMs / 60_000)} min). Raise it in the environment if this is real traffic.`);
 }
 
 export function allow(key: string, max: number, windowMs: number): boolean {

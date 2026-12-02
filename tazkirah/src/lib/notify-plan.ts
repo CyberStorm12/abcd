@@ -17,6 +17,8 @@ import { recitationOf } from "./recitation";
 
 /** Android holds this many days of reminders, from today; opening the app adds the days after. */
 export const DAYS_AHEAD = 60;
+/** How late a reminder may still come, as ReminderStore.NOTIFY_LATE_MS on the phone. */
+const LATE_MS = 60 * 60_000;
 /** A safety cap on the list (every deed together makes about 30 a day); the earliest are kept. */
 export const MAX_REMINDERS = 2500;
 /** The notification id of a test reminder; no scheduled reminder takes it. */
@@ -90,9 +92,11 @@ function ticked(tracks: PlanState["tracks"], day: string, prayer: PrayerName): b
 }
 
 /**
- * Every reminder from now to the end of the DAYS_AHEAD-th day. It starts from yesterday, whose Isha
- * and Isha's follow-up can come after midnight; anything already past is left out. A follow-up is
- * left out once its prayer is ticked. `max`: the cap (a parameter for tests).
+ * Every reminder from the last hour to the end of the DAYS_AHEAD-th day. It starts from yesterday,
+ * whose Isha and Isha's follow-up can come after midnight. The last hour is kept for an alarm the phone
+ * held back: Android posts such a one late only if its list was still waiting on it (ReminderStore.replace),
+ * and never one already delivered. A follow-up is left out once its prayer is ticked. `max`: the cap
+ * (a parameter for tests).
  */
 export function buildPlan(s: PlanState, lib: Library, now: Date, max = MAX_REMINDERS): Plan {
   const place = s.settings.place;
@@ -106,7 +110,7 @@ export function buildPlan(s: PlanState, lib: Library, now: Date, max = MAX_REMIN
     const chosen = passagesForDay(occ, lib.deeds, s.settings.tone, day);
     occ.forEach((o, k) => {
       const passage = chosen[k];
-      if (!passage || o.at.getTime() <= now.getTime()) return;
+      if (!passage || o.at.getTime() <= now.getTime() - LATE_MS) return;
       if (o.kind === "followup" && o.prayer && ticked(s.tracks, o.day, o.prayer)) return;
       out.push(reminderOf(s, o, o.at, passage, notificationId(o.slot)));
     });
@@ -139,8 +143,30 @@ export function testPrayer(settings: Settings, deedId: string, now: Date): Praye
   return prayers.find((p) => t[p].getTime() > t0) ?? prayers[0];
 }
 
-/** The test's title: the deed's own, about the prayer whose time it is (or comes next); never "today is Friday" on another day. */
-function testTitle(settings: Settings, o: Pick<Occurrence, "deedId" | "prayer" | "kind">, now: Date): string {
+/** Whether `prayer`'s time is on now (yesterday's Isha lasts past midnight). */
+function prayerIsOn(settings: Settings, prayer: PrayerName | undefined, now: Date): boolean {
+  const place = settings.place;
+  if (!prayer || !place) return false;
+  const ts = { method: settings.method, madhab: settings.madhab, place, hijriAdjust: settings.hijriAdjust };
+  const t0 = now.getTime();
+  const today = ymdIn(now, place.tz);
+  return [addDays(today, -1), today].some((d) => dayTimes(ts, d)[prayer].getTime() <= t0 && t0 < prayerEnds(ts, d)[prayer].getTime());
+}
+
+/** Deeds whose reminder title names a time of night ("সাহরির সময়", "রাতের শেষ তৃতীয়াংশ"), which a sample sent now can't claim. */
+const TIMED_TITLES = new Set(["ramadan", "tahajjud"]);
+
+/**
+ * The prayer a sample's title and link name: for salah and jamaah only while that prayer's time is on
+ * ("যোহরের সময় হয়েছে" at 08:00 would be false), so the title is then the deed's own.
+ */
+export function testLinkPrayer(settings: Settings, deedId: string, prayer: PrayerName | undefined, now: Date): PrayerName | undefined {
+  return (deedId === "salah" || deedId === "jamaah") && !prayerIsOn(settings, prayer, now) ? undefined : prayer;
+}
+
+/** A sample's title (with the prayer of testLinkPrayer): never a time it isn't, nor "today is Friday" on another day. */
+export function testTitle(settings: Settings, o: Pick<Occurrence, "deedId" | "prayer" | "kind">, now: Date): string {
+  if (TIMED_TITLES.has(o.deedId)) return deedTitle(o.deedId);
   const sc = own(DEED_BY_ID, o.deedId) ? DEED_BY_ID[o.deedId].schedule : undefined;
   const days = sc && (sc.type === "prayer" || sc.type === "time") ? sc.days : undefined;
   if (days?.length && settings.place && !days.includes(weekday(ymdIn(now, settings.place.tz)))) return deedTitle(o.deedId);
@@ -174,7 +200,7 @@ export function testReminder(s: PlanState, lib: Library, now: Date, kind?: "qura
         ? list.filter((p) => (tone === "both" || p.tone === tone) && (!p.prayers?.length || (prayer !== undefined && p.prayers.includes(prayer))))
         : eligiblePassages(list, tone, prayer);
       if (!pool.length) continue;
-      const o = { deedId, prayer, kind: "main" as const };
+      const o = { deedId, prayer: testLinkPrayer(s.settings, deedId, prayer, now), kind: "main" as const };
       const r = reminderOf(s, o, new Date(now.getTime() + TEST_SECONDS * 1000), pool[rotation % pool.length], TEST_ID);
       return { ...r, title: testTitle(s.settings, o, now), url: `${r.url}&test=1` };
     }

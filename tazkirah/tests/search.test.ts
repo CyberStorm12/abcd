@@ -63,6 +63,13 @@ test("inflected Bengali words find their passages", () => {
   assert.equal(searchQuran("আল্লাহ\u09CD\u200Cর পথে").total, searchQuran("আল্লাহর পথে").total);
 });
 
+test("words the sources write with an apostrophe are found with their endings, as in the app", () => {
+  const refs = (q: string, c: string) => searchHadith(q, { collection: c, limit: 2000 }).hits.map((h) => h.ref);
+  assert.ok(refs("জুমা", "bukhari").includes("616"), "জুমু‘আর দিন");
+  assert.ok(refs("দোয়া", "bukhari").includes("351"), "দু‘আয়");
+  assert.ok(refs("কাবা", "bukhari").includes("398"), "কা‘বায়");
+});
+
 test("short topic words don't match other words that start the same", () => {
   const sud = ayahKeys("সুদ");
   for (const k of ["2:275", "2:276", "3:130"]) assert.ok(sud.includes(k), k);

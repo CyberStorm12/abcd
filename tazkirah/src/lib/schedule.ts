@@ -67,7 +67,8 @@ export function occurrencesOn(settings: Settings, ymd: YMD): Occurrence[] {
     if (Number.isNaN(at.getTime())) return; // a time the sun doesn't give that day
     out.push({ deedId, at, kind, prayer, day, slot: `${day}|${deedId}|${prayer ?? "-"}|${kind}` });
   };
-  const clock = (id: string, time: string) => zonedTime(ymd, settings.times[id] ?? time, place.tz);
+  const clockOn = (d: YMD, id: string, time: string) => zonedTime(d, settings.times[id] ?? time, place.tz);
+  const clock = (id: string, time: string) => clockOn(ymd, id, time);
 
   for (const id of new Set(settings.deeds)) {
     const deed = deedOf(id);
@@ -83,10 +84,13 @@ export function occurrencesOn(settings: Settings, ymd: YMD): Occurrence[] {
       case "time": {
         if (FAST_EVE.has(id)) {
           const at = clock(id, sc.time);
-          // the fast this reminds of starts at the next Fajr
-          const fast = at < times.fajr ? ymd : addDays(ymd, 1);
-          if (sc.days && !sc.days.includes(weekday(addDays(fast, -1)))) break;
-          if (voluntaryFastDay(place, settings.hijriAdjust, fast)) add(id, at, "main");
+          // each fast day is reminded once: on that day if the time comes before its own Fajr (a sahri
+          // alarm), else the evening before; judged by each day's own Fajr, so a time near dawn never
+          // skips a fast or reminds of one twice as Fajr moves through the year
+          const next = addDays(ymd, 1);
+          const fasts = [...(at < times.fajr ? [ymd] : []), ...(clockOn(next, id, sc.time) >= dayTimes(ts, next).fajr ? [next] : [])];
+          const fast = fasts.find((f) => !sc.days || sc.days.includes(weekday(addDays(f, -1))));
+          if (fast && voluntaryFastDay(place, settings.hijriAdjust, fast)) add(id, at, "main");
           break;
         }
         if (sc.days && !sc.days.includes(wd)) break;

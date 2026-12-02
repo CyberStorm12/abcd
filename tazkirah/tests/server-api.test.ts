@@ -121,7 +121,11 @@ test("verification mails stop at a site-wide hourly cap", async () => {
   for (let i = 0; i < 40 && !refused; i++) {
     const res = await POST(post("/api/email", { id: await newProfile(), email: `person${i}@example.org` }, { "x-forwarded-for": `198.51.100.${i}` }));
     if (res.status === 200) ok++;
-    else if (res.status === 429) refused++;
+    else if (res.status === 503) {
+      refused++;
+      // the site's allowance, not this user's doing: the message must not blame them
+      assert.match((await res.json()).error, /এখন যাচাই ইমেইল পাঠানো যাচ্ছে না/);
+    }
   }
   assert.equal(refused, 1);
   assert.equal(ok + 3, 30, "30 an hour, counting the 3 sent in the test before");
@@ -212,4 +216,22 @@ test("profile writes are limited per profile", async () => {
   for (let i = 0; i < 61; i++) statuses.push((await POST(post("/api/profile", { id, settings: {} }))).status);
   assert.deepEqual(statuses.slice(0, 60), Array(60).fill(200));
   assert.equal(statuses[60], 429);
+});
+
+test("profiles that never got a way to be reached are pruned after a month; others stay", async () => {
+  const { appdb, addPushSub, getProfile, prune, setPendingEmail, verifyEmailToken } = await import("@/server/appdb");
+  const idle = await newProfile();
+  const withPush = await newProfile();
+  const withEmail = await newProfile();
+  const recent = await newProfile();
+  const sub = browserSub();
+  addPushSub(withPush, { endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth });
+  verifyEmailToken(setPendingEmail(withEmail, "kept@example.com"));
+  const old = Date.now() - 31 * 86_400_000;
+  for (const id of [idle, withPush, withEmail]) appdb().prepare(`UPDATE profile SET updated_at = ? WHERE id = ?`).run(old, id);
+  prune();
+  assert.equal(getProfile(idle), null);
+  assert.ok(getProfile(withPush));
+  assert.ok(getProfile(withEmail));
+  assert.ok(getProfile(recent));
 });

@@ -75,10 +75,16 @@ export async function enablePush(profileId: string): Promise<PushResult> {
  * offers to turn it on. Otherwise the subscription is renewed if the browser dropped it or the server's
  * key changed, and registered again in case the server removed it. Nothing is asked of the user.
  */
+/** Calls of disablePush() so far: a check that began before one must not register the device again. */
+let turnedOff = 0;
+
 export async function checkPush(): Promise<void> {
   if (IS_APP || typeof window === "undefined") return;
   const app = getAppState();
   if (!app.push) return;
+  const offs = turnedOff;
+  // push was turned off while this check waited: it must not subscribe or register again
+  const stale = () => turnedOff !== offs || !getAppState().push;
   const off = () => update((s) => ({ ...s, push: false }));
   if (!supported() || Notification.permission !== "granted") return off();
   try {
@@ -86,11 +92,14 @@ export async function checkPush(): Promise<void> {
     if (!key) return off();
     const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
     await navigator.serviceWorker.ready;
+    if (stale()) return;
     const sub = await subscriptionFor(reg, key);
+    if (stale()) return;
     let res = await register(app.id, sub);
     if (res.status === 400) {
       // the server no longer has this profile (its database was reset): send the settings again
       await syncProfile(true);
+      if (stale()) return;
       res = await register(app.id, sub);
     }
     if (res.status === 422) off();
@@ -100,6 +109,7 @@ export async function checkPush(): Promise<void> {
 }
 
 export async function disablePush() {
+  turnedOff++;
   try {
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = await reg?.pushManager.getSubscription();

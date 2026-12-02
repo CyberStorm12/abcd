@@ -142,8 +142,9 @@ const AYAH_REF = new RegExp(
   `^(?:${SURAH_WORD}\\D*?)?(\\d{1,3})(?:\\s*[:：/.]\\s*|[\\s,]*${AYAH_WORD}\\s*)(\\d{1,3})(?:\\s*[-–]\\s*(\\d{1,3}))?$`,
   "u",
 );
-/** "সূরা ৩৬", "সূরা ইয়াসীন ৩৬", "surah 36" */
-const SURAH_REF = new RegExp(`^${SURAH_WORD}\\D*?(\\d{1,3})$`, "u");
+/** "সূরা ৩৬", "সূরা ইয়াসীন ৩৬", "সূরা বাকারা, আয়াত ৪৫", "surah 36" */
+const SURAH_REF = new RegExp(`^${SURAH_WORD}(\\D*?)(\\d{1,3})$`, "u");
+const AYAH_WORDS = new RegExp(AYAH_WORD, "gu");
 /** A book name, then a number with an optional letter: "মুসলিম ৮২ক", "sahih bukhari: 527", "muslim 82 a", "40 hadith nawawi 5". */
 const HADITH_REF = new RegExp(`^((?:40\\s+)?\\D+?)[\\s:,#।.\\-–]*(\\d{1,5}\\s*(?:[a-z]|${BN_LETTERS.join("|")})?)$`, "u");
 
@@ -185,6 +186,8 @@ function bookKey(name: string): string {
     .replace(/য(?!\u09BC)/g, "জ")
     .replace(/[ঃঁ]/g, "");
 }
+/** Each surah's name as bookKey compares it ("আল-বাকারা" → "বাকারা"). */
+const SURAH_KEYS = SURAH_NAMES_BN.map(bookKey);
 const BOOKS = COLLECTIONS.map((c) => ({
   c,
   keys: [...new Set([c.slug, c.short, c.bn, c.en, ...(BOOK_ALIASES[c.slug] ?? [])].map(bookKey))].filter((k) => k.length >= 2),
@@ -223,8 +226,15 @@ export function parseJump(q: string): Jump | null {
   }
   const surah = SURAH_REF.exec(t);
   if (surah) {
-    const s = Number(surah[1]);
-    return s >= 1 && s <= 114 ? { href: quranHref(s), label: surahLabel(s) } : null;
+    const n = Number(surah[2]);
+    // a typed name must be a surah's own: bookKey drops filler and punctuation ("সূরা নং ৩৬", "সূরা: ৩৬")
+    const named = bookKey(surah[1].replace(AYAH_WORDS, " "));
+    if (!named) return n >= 1 && n <= 114 ? { href: quranHref(n), label: surahLabel(n) } : null;
+    const s = SURAH_KEYS.indexOf(named) + 1;
+    if (!s) return null; // a name not known: no jump rather than a wrong one
+    if (n === s) return { href: quranHref(s), label: surahLabel(s) }; // "সূরা ইয়াসীন ৩৬"
+    // "সূরা বাকারা, আয়াত ৪৫": with the surah named, the number is one of its ayahs
+    return n >= 1 && n <= AYAH_COUNTS[s - 1] ? { href: quranHref(s, n), label: `সূরা ${SURAH_NAMES_BN[s - 1]} ${bn(s)}:${bn(n)}` } : null;
   }
   const hm = HADITH_REF.exec(t.replace(/\(\s*\d+\s*\)/g, " ").replace(/\s+/g, " ").trim()); // "হাদীসে কুদসী (৪০) ৩"
   if (hm) {
@@ -237,8 +247,12 @@ export function parseJump(q: string): Jump | null {
 
 // ───────────────────────────── query → terms ─────────────────────────────
 
-/** Separators between words. Hyphens and apostrophes are handled per word ("দু'আ", "পিতা-মাতা"). */
-const SEP = /[\s,.;:!?"“”()\[\]{}–—।॥|/\\<>«»]+/u;
+/**
+ * Separators between words: anything but letters, marks, digits, hyphens, apostrophes and the joiners
+ * (ZWNJ in "আল্লাহ্‌র"), so "নামাজ…", "*" or "prayer & fasting" split as they should. Hyphens and
+ * apostrophes are handled per word ("দু'আ", "পিতা-মাতা").
+ */
+const SEP = /[^\p{L}\p{M}\p{Nd}\-'‘’ʼ`\u200C\u200D]+/u;
 const JOINERS = /[-'‘’ʼ`]+/;
 
 /**
@@ -277,6 +291,11 @@ export function variantsFor(word: string): string[] {
   if (direct) return direct;
   const bases = [word];
   for (const p of ["ই", "ও"]) if (word.endsWith(p) && word.length - p.length >= 2) bases.push(word.slice(0, -p.length));
+  // the particle alone on a known word: "নামাজও", "রোজাই"
+  for (const base of bases.slice(1)) {
+    const group = variantIndex.get(base);
+    if (group) return [...new Set([word, ...group])];
+  }
   for (const base of bases) {
     for (const e of ENDINGS) {
       if (base.length - e.length < 2 || !base.endsWith(e)) continue;

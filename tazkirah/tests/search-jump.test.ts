@@ -21,6 +21,18 @@ test("ayah jumps show the surah's name in Bengali digits", () => {
   jumps("surah 36", "/quran/36", "সূরা ইয়াসীন (৩৬)");
 });
 
+test("a surah named in words: its own number opens it, any other number is one of its ayahs", () => {
+  jumps("সূরা ইয়াসীন ৩৬", "/quran/36", "সূরা ইয়াসীন (৩৬)");
+  jumps("সূরা নং ৩৬", "/quran/36");
+  jumps("সূরা বাকারা, আয়াত ৪৫", "/quran/2#45", "সূরা আল-বাকারা ২:৪৫");
+  jumps("সুরা নিসা ৩৬", "/quran/4#36");
+  jumps("সূরা ফাতিহা ৫", "/quran/1#5");
+  jumps("সূরা হুজুরাত ১২", "/quran/49#12", "সূরা আল-হুজুরাত ৪৯:১২");
+  jumps("সূরা কাহফ ১০", "/quran/18#10");
+  // a name not known, or an ayah the named surah doesn't have: no jump, never a wrong one
+  for (const q of ["সূরা আল-ইমরান ১০৪", "surah mulk 1", "সূরা ফাতিহা ৮", "সূরা কলম ৫০০"]) assert.equal(parseJump(q), null, q);
+});
+
 test("an ayah the surah doesn't have opens the surah", () => {
   jumps("১১৪:৭", "/quran/114", "সূরা আন-নাস (১১৪)");
   jumps("2:0", "/quran/2", "সূরা আল-বাকারা (২)");

@@ -93,15 +93,16 @@ final class ReminderView extends FrameLayout {
         silence = text(14, INK_2, true);
         silence.setText("অডিও থামান");
         silence.setGravity(Gravity.CENTER);
-        // a touch target of 48dp at least; the pill is drawn 6dp inside it, around the text at any font size
-        silence.setPadding(dp(16), dp(10), dp(16), dp(10));
-        silence.setMinHeight(dp(48));
-        silence.setMinWidth(dp(48));
         GradientDrawable pill = new GradientDrawable();
         pill.setColor(0x00000000);
         pill.setStroke(dp(1), RULE);
         pill.setCornerRadius(dp(20));
+        // an InsetDrawable's insets count as padding, which setBackground puts in place of the view's: padding after it
         silence.setBackground(new InsetDrawable(pill, 0, dp(6), 0, dp(6)));
+        // a touch target of 48dp at least; the pill is drawn 6dp inside it, around the text at any font size
+        silence.setPadding(dp(16), dp(10), dp(16), dp(10));
+        silence.setMinHeight(dp(48));
+        silence.setMinWidth(dp(48));
         silence.setVisibility(View.GONE);
         silence.setOnClickListener(v -> RecitationService.stop(getContext()));
         LinearLayout.LayoutParams silenceAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

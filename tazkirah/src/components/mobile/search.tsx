@@ -135,7 +135,14 @@ async function scan(q: string, stopped: () => boolean) {
     const rows = await getJson<QuranRow[]>("/data/search/quran.json");
     if (stopped()) return;
     const quran: QHit[] = [];
+    // the screen stays responsive: a pause every 25 ms of matching
+    let slice = performance.now();
     for (const r of rows) {
+      if (performance.now() - slice > 25) {
+        await tick();
+        if (stopped()) return;
+        slice = performance.now();
+      }
       for (const text of script === "bn" ? [r[3], r[4]] : script === "ar" ? [r[6]] : [r[5]]) {
         const m = matchText(text, terms, script);
         if (m) {
@@ -161,9 +168,10 @@ async function scan(q: string, stopped: () => boolean) {
       if (list) {
         read++;
         for (let j = 0; j < list.length; j++) {
-          if (j % 1500 === 1499) {
+          if (performance.now() - slice > 25) {
             await tick(); // keep the screen responsive inside a big book
             if (stopped()) return;
+            slice = performance.now();
           }
           const [ref, , text, g] = list[j];
           const m = matchText(text, terms, script);
@@ -377,6 +385,8 @@ function Results({ q, sahihOnly, onSearch }: { q: string; sahihOnly: boolean; on
   const total = res ? (sahihOnly ? res.strongTotal : res.total) : 0;
   const finished = !!res?.finished;
   const nothing = finished && !res?.failed && quran?.length === 0 && res?.total === 0;
+  // "মুসলিম ৮২ক" finds no text, only its jump: show that alone
+  if (jump && nothing) return <JumpCard jump={jump} />;
 
   return (
     <>
@@ -418,7 +428,8 @@ function Results({ q, sahihOnly, onSearch }: { q: string; sahihOnly: boolean; on
                   <span className="text-[0.82rem] font-semibold text-green-2">
                     সূরা {SURAH_NAMES_BN[a.surah - 1]} {bn(a.surah)}:{bn(a.ayah)}
                   </span>
-                  <Snippet segs={a.segs} script={script} />
+                  {/* Arabic is searched in a plain form (no harakat, letters folded) that is not the text itself: no excerpt */}
+                  {script !== "ar" && <Snippet segs={a.segs} script={script} />}
                 </Link>
               </li>
             ))}
@@ -453,7 +464,7 @@ function Results({ q, sahihOnly, onSearch }: { q: string; sahihOnly: boolean; on
                     {GRADE_CLASS_BN[h.g]}
                   </span>
                 </span>
-                {h.segs && <Snippet segs={h.segs} script={script} />}
+                {h.segs && script !== "ar" && <Snippet segs={h.segs} script={script} />}
               </Link>
             </li>
           ))}

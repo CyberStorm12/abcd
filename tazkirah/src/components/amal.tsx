@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { DEED_BY_ID } from "@/content/deeds";
 import { update, updateSettings, useAppState, type AppState } from "@/lib/store";
 import { TRANSLATIONS, type Translation } from "@/lib/settings";
@@ -53,7 +53,6 @@ function Section({ id, title, sub, children }: { id: string; title: string; sub?
 export function Amal({ examples }: { examples: Record<"warning" | "virtue", ToneExample | null> }) {
   const app = useAppState();
   const params = useSearchParams();
-  const router = useRouter();
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [wiping, setWiping] = useState(false);
@@ -109,8 +108,8 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
     } catch {
       /* storage unavailable: nothing was kept */
     }
-    router.push("/");
-    location.reload();
+    // a full load of home: a reload would stay on /amal, which the setup's gate then keeps for after the setup
+    location.replace("/");
   };
 
   return (

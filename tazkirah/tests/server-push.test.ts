@@ -81,6 +81,8 @@ test("only the browsers' push services are accepted as endpoints", async () => {
     "https://web.push.apple.com/QGuQyavXutnMH",
     "https://wns2-par02p.notify.windows.com/w/?token=BQYAAAB",
     "https://fcm.googleapis.com:443/fcm/send/abc",
+    // Chrome Beta, Dev and Canary, and unbranded Chromium
+    "https://jmt17.google.com/fcm/send/abc:APA91b",
   ]) assert.ok(isPushEndpoint(ok), ok);
   for (const bad of [
     "http://fcm.googleapis.com/fcm/send/abc",
@@ -91,6 +93,8 @@ test("only the browsers' push services are accepted as endpoints", async () => {
     "https://localhost/x",
     "https://fcm.googleapis.com.evil.example/x",
     "https://evilfcm.googleapis.com/x",
+    "https://x.jmt17.google.com/x",
+    "https://jmt17.google.com.evil.example/x",
     "https://notify.windows.com.evil.example/x",
     "https://user:pw@fcm.googleapis.com/x",
     "https://example.com/push",

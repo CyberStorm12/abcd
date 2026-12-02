@@ -37,7 +37,8 @@ export function markDay(prayer: PrayerName, param: string | null | undefined, se
 export function markDayWords(prayer: PrayerName, day: string, settings: Settings, now: Date): string {
   const current = markDay(prayer, null, settings, now)!;
   if (day >= current) return "";
-  if (day === ymdKey(addDays(parseYmd(current), -1))) return "গতকালের ";
+  // "গতকাল" is the calendar's, as on the home card: before Fajr, last night's Isha is still the current one (no words)
+  if (day === ymdKey(addDays(ymdIn(now, zoneOf(settings)), -1))) return "গতকালের ";
   const { y, m, d } = parseYmd(day);
   const date = new Intl.DateTimeFormat("bn-BD", { day: "numeric", month: "long", timeZone: "UTC" }).format(Date.UTC(y, m - 1, d));
   return `${date} তারিখের `;

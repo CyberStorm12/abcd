@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getProfile, isProfileId } from "@/server/appdb";
 import { deliver } from "@/server/scheduler";
 import { allow, readJson } from "@/server/ratelimit";
-import { testPrayer } from "@/lib/notify-plan";
+import { testLinkPrayer, testPrayer, testTitle } from "@/lib/notify-plan";
 
 /** Sends one real reminder immediately (first selected deed) so the user can see how it looks. */
 export async function POST(req: Request) {
@@ -13,8 +13,10 @@ export async function POST(req: Request) {
   const profile = getProfile(body.id);
   const deedId = profile?.settings.deeds[0];
   if (!profile || !deedId) return NextResponse.json({ error: "আগে অন্তত একটি আমল বেছে নিন" }, { status: 400 });
-  // the prayer whose time it is, else the next: a sample never says "Asr" at any hour
-  const r = await deliver(profile, { deedId, prayer: testPrayer(profile.settings, deedId, new Date()), kind: "main" }, null, { test: true });
+  // the prayer whose time it is, else the next: a sample never says "Asr" at any hour, nor "Friday" on a Wednesday
+  const now = new Date();
+  const o = { deedId, prayer: testLinkPrayer(profile.settings, deedId, testPrayer(profile.settings, deedId, now), now), kind: "main" as const };
+  const r = await deliver(profile, o, null, { test: true, title: testTitle(profile.settings, o, now) });
   if (!r) return NextResponse.json({ error: "পাঠানো যায়নি" }, { status: 500 });
   if (!r.channels) return NextResponse.json({ error: "আগে নোটিফিকেশন বা ইমেইল চালু করুন" }, { status: 400 });
   if (!r.push && !r.email) return NextResponse.json({ error: "পাঠানো যায়নি। একটু পরে আবার চেষ্টা করুন।" }, { status: 502 });

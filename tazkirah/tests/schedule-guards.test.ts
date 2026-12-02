@@ -75,7 +75,8 @@ test("UK summer: Isha comes well before the next Fajr, and its follow-up and tah
         const occ = occurrencesOn(s, ymd);
         const isha = occ.find((o) => o.prayer === "isha" && o.kind === "main")!;
         const follow = occ.find((o) => o.prayer === "isha" && o.kind === "followup");
-        assert.ok(follow && follow.at.getTime() - isha.at.getTime() >= 20 * MIN, `${where}: Isha follow-up`);
+        // in summer Isha comes close to the middle of the night, so its follow-up may be dropped, never crowded
+        assert.ok(!follow || follow.at.getTime() - isha.at.getTime() >= 20 * MIN, `${where}: Isha follow-up`);
         const tahajjud = occurrencesOn(s, addDays(ymd, 1)).find((o) => o.deedId === "tahajjud");
         assert.ok(tahajjud && tahajjud.at > t.isha && tahajjud.at < nextFajr, `${where}: tahajjud`);
       }
@@ -83,7 +84,18 @@ test("UK summer: Isha comes well before the next Fajr, and its follow-up and tah
   }
   // the audit's night: Birmingham, 25 July 2027, Isha had come a minute after the next Fajr
   const t = dayTimes({ method: "karachi", madhab: "hanafi", place: birmingham }, { y: 2027, m: 7, d: 25 });
-  assert.equal(hhmmIn(t.isha, birmingham.tz) < "23:30" && hhmmIn(t.isha, birmingham.tz) > "22:00", true, hhmmIn(t.isha, birmingham.tz));
+  assert.equal(hhmmIn(t.isha, birmingham.tz) < "23:45" && hhmmIn(t.isha, birmingham.tz) > "22:00", true, hhmmIn(t.isha, birmingham.tz));
+});
+
+test("far north, the method's own times are kept on nights that have them", () => {
+  const karachi = (place: typeof london, ymd: { y: number; m: number; d: number }) => dayTimes({ method: "karachi", madhab: "hanafi", place }, ymd);
+  // Birmingham, 30 April 2027: 18° dawn and dusk exist, so they are the times (not a seventh of the night)
+  const b = karachi(birmingham, { y: 2027, m: 4, d: 30 });
+  assert.equal(hhmmIn(b.fajr, birmingham.tz), "03:05");
+  assert.equal(hhmmIn(b.isha, birmingham.tz), "23:08");
+  // Glasgow in Ramadan 2027: Fajr (and the sahri reminder before it) is the 18° dawn
+  const glasgow = { lat: 55.8642, lng: -4.2518, label: "x", tz: "Europe/London" };
+  assert.equal(hhmmIn(karachi(glasgow, { y: 2027, m: 3, d: 8 }).fajr, glasgow.tz), "04:47");
 });
 
 test("45–48°N in summer: no follow-up or tahajjud before Isha, and none crowding it", () => {
@@ -159,6 +171,26 @@ test("Monday/Thursday fasting: the evening before by default, and the same morni
   const [o] = reminds(fasting("04:00"), { y: 2026, m: 12, d: 7 });
   assert.equal(hhmmIn(o.at, dhaka.tz), "04:00");
   assert.equal(o.day, "2026-12-07");
+});
+
+test("a fasting reminder near dawn reminds each Monday/Thursday fast once, as Fajr moves through the year", () => {
+  const s = fasting("04:00", -1);
+  const ts = { method: s.method, madhab: s.madhab, place: dhaka };
+  // May 2027: Fajr crosses 04:00 between Wednesday and Thursday
+  assert.equal(reminds(s, { y: 2027, m: 5, d: 5 }).length, 1, "Wed 5 May, after that day's Fajr: Thursday's fast");
+  assert.equal(reminds(s, { y: 2027, m: 5, d: 6 }).length, 0, "Thu 6 May: already reminded");
+  // July 2027: Fajr crosses back between Sunday and Monday
+  assert.equal(reminds(s, { y: 2027, m: 7, d: 25 }).length, 0, "Sun 25 Jul: Monday's fast is reminded on its own morning");
+  assert.equal(reminds(s, { y: 2027, m: 7, d: 26 }).length, 1, "Mon 26 Jul, before that day's Fajr");
+  // over a year: no Monday or Thursday fast is reminded twice
+  for (const ymd of days({ y: 2027, m: 1, d: 1 }, 365)) {
+    const wd = weekday(ymd);
+    if (wd !== 1 && wd !== 4) continue;
+    const eve = addDays(ymd, -1);
+    const count =
+      reminds(s, ymd).filter((o) => o.at < dayTimes(ts, ymd).fajr).length + reminds(s, eve).filter((o) => o.at >= dayTimes(ts, eve).fajr).length;
+    assert.ok(count <= 1, `${ymdKey(ymd)}: ${count} reminders`);
+  }
 });
 
 test("no reminder to fast on an Eid, the days of tashriq, or in Ramadan", () => {

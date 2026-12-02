@@ -7,6 +7,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Window;
 import android.webkit.WebView;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 
@@ -55,19 +57,25 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Android 7–14 draw the page between the status bar and the navigation bar, which keep the
-     * theme's grey and black, while Capacitor's SystemBars sets their icons by the phone's light or
-     * dark theme: dark icons on black. The bars take the page's background instead, light or dark
-     * as their icons are. Android 15+ draws the page under the bars (app-shell.tsx sets the icons).
+     * Android 7–14 draw the page between the status bar and the navigation bar, which would keep the
+     * theme's grey and black. They take the page's background instead, light or dark as the phone is,
+     * with icons to match. Capacitor's SystemBars puts back the icons it picked at start on every
+     * configuration change (in super, just before this), so the icons are set here too.
+     * Android 15+ draws the page under the bars (app-shell.tsx sets the icons).
      */
     private void paintBars() {
         if (Build.VERSION.SDK_INT >= 35) return;
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         int color = night ? PAPER_DARK : PAPER;
         Window window = getWindow();
+        WindowInsetsControllerCompat icons = WindowCompat.getInsetsController(window, window.getDecorView());
         window.setStatusBarColor(color);
+        icons.setAppearanceLightStatusBars(!night);
         // dark navigation bar icons exist only from Android 8 (API 26): before that the icons are white, so the bar stays black
-        if (Build.VERSION.SDK_INT >= 26) window.setNavigationBarColor(color);
+        if (Build.VERSION.SDK_INT >= 26) {
+            window.setNavigationBarColor(color);
+            icons.setAppearanceLightNavigationBars(!night);
+        }
     }
 
     private boolean dark() {

@@ -48,7 +48,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
 
   const quran = words.length && tab !== "hadith" ? searchQuran(q, tab === "quran" ? PER : 6, tab === "quran" ? (page - 1) * PER : 0) : null;
   const hadith = words.length && tab !== "quran" ? searchHadith(q, { limit: tab === "hadith" ? PER : 8, offset: tab === "hadith" ? (page - 1) * PER : 0, acceptedOnly }) : null;
-  const nothing = tab === "all" && words.length > 1 && quran?.total === 0 && hadith?.total === 0 && !acceptedOnly;
+  // "মুসলিম ৮২ক" finds no text, only its jump: show that alone
+  const onlyJump = Boolean(jump) && tab === "all" && quran?.total === 0 && hadith?.total === 0 && !acceptedOnly;
+  const nothing = !jump && tab === "all" && words.length > 1 && quran?.total === 0 && hadith?.total === 0 && !acceptedOnly;
   const href = (o: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
     const merged = { q, tab, sahih: acceptedOnly ? "1" : undefined, ...o };
@@ -132,7 +134,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
             </div>
           )}
 
-          {quran && (
+          {quran && !onlyJump && (
             <section className="mt-6" aria-labelledby="rq">
               {tab === "all" && (
                 <h2 id="rq" className="display mb-2 text-[1.2rem]">
@@ -147,7 +149,14 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
                       <span className="text-[0.82rem] font-semibold text-green-2">
                         সূরা {SURAH_NAMES_BN[a.surah - 1]} {bn(a.surah)}:{bn(a.ayah)}
                       </span>
-                      <Snippet text={a.snippet} script={script} className="mt-1 block group-hover:text-ink" />
+                      {script === "ar" ? (
+                        // the search's Arabic is a plain form (no harakat, letters folded): show the ayah itself
+                        <span lang="ar" dir="rtl" className="ar-hadith mt-1 line-clamp-2">
+                          {a.ar}
+                        </span>
+                      ) : (
+                        <Snippet text={a.snippet} script={script} className="mt-1 block group-hover:text-ink" />
+                      )}
                     </Link>
                   </li>
                 ))}
@@ -160,7 +169,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
             </section>
           )}
 
-          {hadith && (
+          {hadith && !onlyJump && (
             <section className="mt-8" aria-labelledby="rh">
               {tab === "all" && (
                 <h2 id="rh" className="display mb-2 text-[1.2rem]">
@@ -184,7 +193,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
                           {GRADE_CLASS_BN[h.grade_class]}
                         </span>
                       </span>
-                      <Snippet text={h.snippet} script={script} className="mt-1 block" />
+                      {script !== "ar" && <Snippet text={h.snippet} script={script} className="mt-1 block" />}
                     </Link>
                   </li>
                 ))}

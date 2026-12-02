@@ -12,6 +12,12 @@ function env(name: string): string | undefined {
 
 const smtpUrl = env("SMTP_URL") ?? "";
 
+/** A whole number above 0 from the environment, else `fallback`. */
+function count(name: string, fallback: number): number {
+  const n = Number.parseInt(env(name) ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
 export const config = {
   /** The app's own database: profiles, devices, sent reminders. */
   appDb: env("APP_DB") ?? path.join(process.cwd(), "data", "app.db"),
@@ -37,6 +43,15 @@ export const config = {
    * the client sent, so there are no per-address limits, only site-wide ones (ratelimit.ts clientIp).
    */
   trustedProxies: Math.min(10, Math.max(0, Number.parseInt(env("TRUSTED_PROXY_COUNT") ?? "0", 10) || 0)),
+  /**
+   * Caps for everyone together: new profiles an hour, and verification mails an hour and a day (size these
+   * to the mail service's plan). Behind TRUSTED_PROXY_COUNT each client also has limits of its own.
+   */
+  limits: {
+    newProfilesPerHour: count("NEW_PROFILES_PER_HOUR", 5000),
+    verifyMailsPerHour: count("VERIFY_MAILS_PER_HOUR", 30),
+    verifyMailsPerDay: count("VERIFY_MAILS_PER_DAY", 200),
+  },
 };
 
 /** VAPID keys are present (push.ts pushReady() also checks that they are valid). */

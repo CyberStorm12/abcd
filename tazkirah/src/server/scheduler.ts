@@ -28,8 +28,12 @@ import { isTransientMailError, mailFromProblem, mailReady, reminderEmail, sendMa
 
 /** Reminders up to this late are still sent (covers restarts, missed passes and retries). */
 const GRACE_MS = 15 * 60_000;
-/** A pass also looks back to where the previous one began, so a slow pass delays reminders instead of dropping them; never further than this. */
-const MAX_CATCHUP_MS = 60 * 60_000;
+/**
+ * A pass also looks back to where the previous one began, but never further than GRACE_MS: a reminder
+ * later than that would say something no longer true ("সাহরির সময়" after Fajr, "২০ মিনিট বাকি" after the
+ * prayer's end). The watchdog starts a pass at least every few minutes, so a slow pass stays within it.
+ */
+const MAX_CATCHUP_MS = GRACE_MS;
 /** Reminders being sent at the same time. */
 const CONCURRENCY = 8;
 /** Tries per channel of a reminder, and the wait before each next one: 30 s, 1, 2, 4 minutes (all within GRACE_MS). */
@@ -54,14 +58,14 @@ type Message = {
 };
 
 /** Everything one reminder says, for each channel; null when its deed or passages are missing. */
-function compose(profile: ProfileRow, o: ReminderOf, chosen?: LibraryPassage | null, test = false): Message | null {
+function compose(profile: ProfileRow, o: ReminderOf, chosen?: LibraryPassage | null, test = false, titleOverride?: string): Message | null {
   const deed = own(DEED_BY_ID, o.deedId) ? DEED_BY_ID[o.deedId] : undefined;
   const lib = getLibrary().deeds;
   const list = own(lib, o.deedId) ? lib[o.deedId] : undefined;
   if (!deed || !list?.length) return null;
   const s = profile.settings;
   const passage = chosen ?? pickPassage(list, s.tone, o.prayer, nextRotation(profile.id, o.deedId));
-  const title = reminderTitle(o);
+  const title = titleOverride ?? reminderTitle(o);
   // a sample reminder's page marks nothing as prayed
   const url = `${reminderUrl(o, passage.ref)}${test ? "&test=1" : ""}`;
   // the whole excerpt (or ayah), as on the phone: a warning's consequence often comes at its end
@@ -129,9 +133,9 @@ export async function deliver(
   profile: ProfileRow,
   o: ReminderOf,
   chosen?: LibraryPassage | null,
-  opts: { test?: boolean } = {},
+  opts: { test?: boolean; title?: string } = {},
 ): Promise<DeliveryResult | null> {
-  const msg = compose(profile, o, chosen, opts.test);
+  const msg = compose(profile, o, chosen, opts.test, opts.title);
   if (!msg) return null;
   const channels = channelsOf(profile);
   const devices = devicesOf(profile.id);
@@ -217,7 +221,7 @@ declare global {
 // on globalThis: Next.js may load this module once for the scheduler and again for /api/cron
 const passes = (globalThis.__tazkirahPasses ??= { last: 0, running: 0, pruned: 0 });
 
-/** Where a pass at `t` starts looking: GRACE_MS back, or back to the previous pass if that was longer ago. */
+/** Where a pass at `t` starts looking: GRACE_MS back (MAX_CATCHUP_MS, see there). */
 function windowStart(t: number): number {
   const from = passes.last && passes.last < t ? Math.min(passes.last, t - GRACE_MS) : t - GRACE_MS;
   return Math.max(from, t - MAX_CATCHUP_MS);

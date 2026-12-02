@@ -60,6 +60,8 @@ test("the button names a day other than the prayer's current one", () => {
   assert.equal(markDayWords("maghrib", "2026-12-01", s, AFTER_MIDNIGHT), "গতকালের ");
   assert.equal(markDayWords("asr", "2026-12-02", s, MORNING), "");
   assert.equal(markDayWords("asr", "2026-11-28", s, MORNING), "২৮ নভেম্বর তারিখের ");
+  // before Fajr, the Isha before last night's is not "yesterday's"
+  assert.equal(markDayWords("isha", "2026-11-30", s, AFTER_MIDNIGHT), "৩০ নভেম্বর তারিখের ");
 });
 
 test("'prayed' waits for the prayer's time; a tick already made can be taken back (#79)", () => {
@@ -260,6 +262,11 @@ test("an old reminder link finds the passage that holds its ayahs now, or anothe
   assert.ok(asr && salah.includes(asr) && (!asr.prayers?.length || asr.prayers.includes("asr")));
   const removed = passageFor(tahajjud, "q:3:113");
   assert.ok(removed && tahajjud.includes(removed));
+  // renumbered: the same narration under its new number
+  assert.equal(passageFor(lib.deeds.truth, "bukhari:2356")?.ref, "bukhari:2357");
+  // taken out, for a reader whose tone the link can't tell: not a warning while the deed has anything else
+  assert.equal(passageFor(lib.deeds.istighfar, "bukhari:6306")?.tone, "virtue");
+  assert.equal(passageFor(tahajjud, "q:3:113")?.tone, "virtue");
   // nothing named, or no passages: nothing
   assert.equal(passageFor(salah, null), undefined);
   assert.equal(passageFor(salah, ""), undefined);

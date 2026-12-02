@@ -61,8 +61,24 @@ export function appdb(): Database.Database {
   // added after 1.0.9: failed sends in a row, and since when
   addColumn(handle, "push_sub", "fails", "INTEGER NOT NULL DEFAULT 0");
   addColumn(handle, "push_sub", "failing_since", "INTEGER");
+  migrateHijri(handle);
   handle.pragma("foreign_keys = ON");
   return handle;
+}
+
+/**
+ * Once, for profiles 1.0.9 saved: a place in Bangladesh still on Umm al-Qura's date gets −1, as the app's
+ * own state does (store.ts migrate), since a web user may not open the site before Ramadan.
+ */
+function migrateHijri(db: Database.Database) {
+  if ((db.pragma("user_version", { simple: true }) as number) >= 1) return;
+  db.transaction(() => {
+    if ((db.pragma("user_version", { simple: true }) as number) >= 1) return; // the web app or the worker got here first
+    db.exec(`UPDATE profile SET settings = json_set(settings, '$.hijriAdjust', -1)
+      WHERE json_valid(settings) AND json_extract(settings, '$.place.tz') IN ('Asia/Dhaka', 'Asia/Dacca')
+        AND json_extract(settings, '$.hijriAdjust') = 0`);
+    db.pragma("user_version = 1");
+  }).immediate();
 }
 
 function addColumn(db: Database.Database, table: string, column: string, type: string) {
@@ -289,4 +305,13 @@ export function prune() {
     .all(MAX_SETTINGS_JSON) as RawProfile[];
   const rewrite = db.prepare(`UPDATE profile SET settings = ? WHERE id = ?`);
   for (const r of bad) rewrite.run(JSON.stringify(toProfile(r).settings), r.id);
+  // profiles that never got a way to be reached and haven't changed for a month: the device sends its
+  // settings again whenever it needs its profile (turning on push or email, a test, checkPush)
+  const idle = db
+    .prepare(
+      `SELECT id FROM profile p WHERE p.updated_at < ? AND p.email_status NOT IN ('verified', 'pending')
+         AND NOT EXISTS (SELECT 1 FROM push_sub s WHERE s.profile_id = p.id) LIMIT 5000`,
+    )
+    .all(now - 30 * 86_400_000) as { id: string }[];
+  for (const { id } of idle) deleteProfile(id);
 }

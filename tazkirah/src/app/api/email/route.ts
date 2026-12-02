@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { clearEmail, getProfile, isProfileId, setPendingEmail } from "@/server/appdb";
 import { config } from "@/server/config";
 import { isPlainAddress, mailbox, mailReady, sendMail, verificationEmail } from "@/server/mailer";
-import { clientIp, GLOBAL, readJson, take, type Limit } from "@/server/ratelimit";
+import { clientIp, GLOBAL, isSiteWide, readJson, refusedBy, warnFull, type Limit } from "@/server/ratelimit";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -22,12 +22,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "এক মিনিট পর আবার চেষ্টা করুন" }, { status: 429 });
   }
   // keep the form from flooding someone's inbox, or using up the mail service's quota
-  const limits: Limit[] = [[`addr:${mailbox(email)}`, 3, DAY], [`${GLOBAL}verify:hour`, 30, HOUR], [`${GLOBAL}verify:day`, 200, DAY]];
+  const limits: Limit[] = [[`addr:${mailbox(email)}`, 3, DAY]];
   const ip = clientIp(req);
   if (ip) limits.push([`ip:${ip}`, 6, HOUR]);
-  if (!take(...limits)) {
-    return NextResponse.json({ error: "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।" }, { status: 429 });
+  limits.push([`${GLOBAL}verify:hour`, config.limits.verifyMailsPerHour, HOUR], [`${GLOBAL}verify:day`, config.limits.verifyMailsPerDay, DAY]);
+  const full = refusedBy(...limits);
+  if (full && isSiteWide(full)) {
+    // not this user's doing: the site's mail allowance is used up for now
+    warnFull(full);
+    return NextResponse.json({ error: "এখন যাচাই ইমেইল পাঠানো যাচ্ছে না। কিছুক্ষণ পর আবার চেষ্টা করুন।" }, { status: 503 });
   }
+  if (full) return NextResponse.json({ error: "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।" }, { status: 429 });
   const token = setPendingEmail(body.id, email);
   const { html, text } = verificationEmail({ verifyUrl: `${config.appUrl}/api/email/verify?token=${encodeURIComponent(token)}` });
   try {

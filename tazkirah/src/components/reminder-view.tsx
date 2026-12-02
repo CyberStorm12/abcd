@@ -58,7 +58,8 @@ export function ReminderView({
   another?: LibraryPassage | null;
 }) {
   const deed = DEED_BY_ID[deedId];
-  const title = reminderTitle({ deedId, prayer, kind });
+  // a sample (test=1) can't claim a time of night or a Friday it doesn't know (notify-plan testTitle)
+  const title = test && SAMPLE_PLAIN.has(deedId) ? (deed?.title ?? reminderTitle({ deedId, prayer, kind })) : reminderTitle({ deedId, prayer, kind });
   const ref = parseRef(passage.ref);
   const sunnah = ref.kind === "hadith" ? sunnahUrl(ref.collection, ref.number) : null;
 
@@ -143,15 +144,24 @@ export function ReminderView({
   );
 }
 
+/** Deeds whose title names a time ("সাহরির সময়", "রাতের শেষ তৃতীয়াংশ", "আজ জুমার দিন"): a sample's page shows the deed's own. */
+const SAMPLE_PLAIN = new Set(["ramadan", "tahajjud", "jumuah"]);
+
+/** Hadith refs renumbered since an older version's links: bukhari:2356 is now a merged number of 2357. */
+const RENAMED: Record<string, string> = { "bukhari:2356": "bukhari:2357" };
+
 /**
  * The passage a reminder's link names. A link made before the library changed can name a passage
- * since widened (q:70:22-23 is now q:70:19-23) or taken out: then the one that now holds those
- * ayahs, else one of the deed's own for that prayer, rather than nothing.
+ * since renumbered, widened (q:70:22-23 is now q:70:19-23) or taken out: then the one that now holds
+ * those words, else one of the deed's own for that prayer, rather than nothing. The link can't tell
+ * the reader's tone, so that one is never a warning while the deed has anything else.
  */
 export function passageFor(list: LibraryPassage[], ref: string | null | undefined, prayer?: PrayerName): LibraryPassage | undefined {
   if (!ref || !list.length) return undefined;
   const exact = list.find((p) => p.ref === ref);
   if (exact) return exact;
+  const moved = Object.prototype.hasOwnProperty.call(RENAMED, ref) ? list.find((p) => p.ref === RENAMED[ref]) : undefined;
+  if (moved) return moved;
   const quran = (key: string) => {
     try {
       const r = parseRef(key);
@@ -165,7 +175,7 @@ export function passageFor(list: LibraryPassage[], ref: string | null | undefine
     const r = quran(p.ref);
     return r !== null && r.surah === old.surah && r.from <= old.from && r.to >= old.to;
   });
-  return wider || pickPassage(list, "both", prayer, 0);
+  return wider || pickPassage(list, "virtue", prayer, 0);
 }
 
 /**

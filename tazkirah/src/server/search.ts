@@ -8,8 +8,11 @@ import type { GradeClass } from "@/lib/grades";
 const quote = (t: string) => `"${t.replace(/"/g, "")}"`;
 const MULTI = /[\s\-'‘’ʼ`]+/;
 
-/** The index tokens a short form stands for ("সুদ" → সুদ, সুদের, সুদখোর…, not সুদূর); null if unknown. */
-export type Expand = (form: string) => string[] | null;
+/**
+ * The index tokens a short form stands for ("সুদ" → সুদ, সুদের, সুদখোর…, not সুদূর); null if unknown.
+ * `whole`: the word the form ends ("আ" of "দু'আ"), whose endings are the ones allowed.
+ */
+export type Expand = (form: string, whole?: string) => string[] | null;
 
 /**
  * Each query word's spellings: its variants, folded like the app folds them, plus the word
@@ -25,7 +28,15 @@ function wordForms(q: string, script: Script): string[][] {
 function ftsTerms(f: string, script: Script, expand?: Expand): string[] {
   const pieces = f.split(MULTI).filter(Boolean);
   if (!pieces.length) return [];
-  if (pieces.length > 1) return [quote(pieces.join(" ")) + (pieces[pieces.length - 1].length > 2 ? "*" : "")]; // phrase
+  if (pieces.length > 1) {
+    // the index splits "জুমু‘আর" at the apostrophe: a phrase, whose last piece takes the word's endings
+    const last = pieces[pieces.length - 1];
+    const head = pieces.slice(0, -1).join(" ");
+    if (script !== "ar" && formLength(f) > SHORT_FORM) return [quote(pieces.join(" ")) + "*"]; // as the app: a long form takes any ending
+    const tokens = script !== "ar" && expand ? expand(last, f) : null; // "দু'আ": আ, আর, আয়… as endings of the whole word
+    if (tokens) return (tokens.length ? tokens : [last]).map((t) => quote(`${head} ${t}`));
+    return [quote(pieces.join(" ")) + (last.length > 2 ? "*" : "")];
+  }
   if (script !== "ar" && formLength(f) <= SHORT_FORM && expand) {
     const tokens = expand(f);
     if (tokens) return tokens.length ? tokens.map(quote) : [quote(f)];
@@ -72,8 +83,8 @@ let vocabDb: Database.Database | null | undefined;
 const vocabStmt: Partial<Record<"quran" | "hadith", Database.Statement>> = {};
 const expanded = new Map<string, string[]>();
 function vocabExpand(table: "quran" | "hadith"): Expand {
-  return (f) => {
-    const key = `${table}\n${f}`;
+  return (f, whole = f) => {
+    const key = `${table}\n${f}\n${whole}`;
     const known = expanded.get(key);
     if (known) return known;
     if (vocabDb === undefined) {
@@ -88,7 +99,7 @@ function vocabExpand(table: "quran" | "hadith"): Expand {
     }
     if (!vocabDb) return null;
     const stmt = (vocabStmt[table] ??= vocabDb.prepare(`SELECT term FROM temp.${table}_vocab WHERE term >= ? AND term < ?`));
-    const tokens = (stmt.all(f, `${f}\u{10FFFF}`) as { term: string }[]).map((r) => r.term).filter((t) => restOk(f, t.slice(f.length)));
+    const tokens = (stmt.all(f, `${f}\u{10FFFF}`) as { term: string }[]).map((r) => r.term).filter((t) => restOk(whole, t.slice(f.length)));
     if (expanded.size > 5000) expanded.clear();
     expanded.set(key, tokens);
     return tokens;
