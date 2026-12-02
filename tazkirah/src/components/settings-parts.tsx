@@ -3,15 +3,49 @@
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { IS_APP } from "@/lib/target";
-import { CATEGORY_LABELS, DEEDS, type DeedCategory, type PrayerName } from "@/content/deeds";
+import { CATEGORY_LABELS, DEEDS, type Deed, type DeedCategory, type PrayerName } from "@/content/deeds";
 import { PLACES, type PlaceOption } from "@/content/places";
-import { METHODS, dayTimes } from "@/lib/prayer";
+import { METHODS, dayTimes, methodOf } from "@/lib/prayer";
+import { chosenPrayers, FOLLOW_UP_MIN } from "@/lib/schedule";
 import { PRAYERS, PRAYER_BN, type Settings, type Tone } from "@/lib/settings";
-import { syncProfile, update, updateSettings, type AppState } from "@/lib/store";
+import { getAppState, syncProfile, update, updateSettings, type AppState } from "@/lib/store";
 import { enablePush, disablePush, PUSH_MESSAGES, isIos, isStandalone } from "@/lib/push";
 import { ymdIn } from "@/lib/time";
-import { bn, bnTime } from "@/lib/bn";
+import { BN_WEEKDAYS, bn, bnClock, bnTime } from "@/lib/bn";
 import { IconBell, IconCheck, IconMail, IconPin } from "./icons";
+
+/** A chip keeps its 36px look; its tap area reaches 44px, upward and downward only (the chips are 8px apart). */
+const TALL = "relative after:absolute after:inset-x-0 after:-inset-y-1";
+
+/** "21:00" → "রাত ৯:০০": a clock time with the part of the day, as Bengali says it (no AM/PM). */
+export function clockBn(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  return bnClock(new Date(Date.UTC(2000, 0, 1, h, m)), "UTC");
+}
+
+/**
+ * When a deed is reminded of. A clock-time deed says its days and the time in effect, so the line
+ * follows the time the user sets below it ("প্রতিদিন রাত ৮:৩০", "প্রতি শুক্রবার সকাল ৯:৩০"); a deed
+ * at the prayers or at night keeps its own line.
+ */
+export function deedWhen(d: Deed, times: Settings["times"]): string {
+  const sc = d.schedule;
+  if (sc.type !== "time" && sc.type !== "monthly") return d.blurb;
+  const clock = clockBn(Object.prototype.hasOwnProperty.call(times, d.id) ? times[d.id] : sc.time);
+  if (sc.type === "monthly") return `প্রতি মাসের ${bn(sc.day)} তারিখ, ${clock}`;
+  // its days are the eves of the Monday and Thursday fasts; a time after midnight comes that morning (schedule.ts)
+  if (d.id === "fasting-sunnah") return `রোজার আগে, ${clock}`;
+  const days = sc.days?.length ? `প্রতি ${sc.days.map((i) => BN_WEEKDAYS[i]).join(" ও ")}` : "প্রতিদিন";
+  return `${days} ${clock}`;
+}
+
+/** When the second reminder of an unticked prayer comes, for the prayers it is on. */
+export function followUpWhen(prayers: PrayerName[]): string {
+  const min = bn(FOLLOW_UP_MIN);
+  // Isha's comes before half the night: not every school ends Isha's time there
+  if (prayers.length === 1 && prayers[0] === "isha") return `রাতের অর্ধেক হওয়ার ${min} মিনিট আগে`;
+  return `ওয়াক্ত শেষ হওয়ার ${min} মিনিট আগে${prayers.includes("isha") ? " (এশায় রাতের অর্ধেক হওয়ার আগে)" : ""}`;
+}
 
 /* ───────────────────────────── deeds ───────────────────────────── */
 export function DeedPicker({ settings }: { settings: Settings }) {
@@ -37,7 +71,7 @@ export function DeedPicker({ settings }: { settings: Settings }) {
               const picks = d.schedule.type === "prayer" && d.schedule.userPicksPrayers;
               const clock = d.schedule.type === "time" || d.schedule.type === "monthly" ? d.schedule.time : null;
               return (
-                <li key={d.id}>
+                <li key={d.id} id={`deed-${d.id}`}>
                   <button
                     type="button"
                     aria-pressed={on}
@@ -47,13 +81,13 @@ export function DeedPicker({ settings }: { settings: Settings }) {
                     <span className="flex-1">
                       <span className="flex flex-wrap items-baseline gap-x-2 font-semibold text-ink">
                         {d.title}
-                        {d.note && <span className="text-[0.76rem] font-medium text-ink-3">({d.note})</span>}
+                        {d.note && <span className="text-[0.8rem] font-medium text-ink-3">({d.note})</span>}
                       </span>
-                      <span className="mt-0.5 block text-[0.85rem] text-ink-3">{d.blurb}</span>
+                      <span className="mt-0.5 block text-[0.85rem] text-ink-3">{deedWhen(d, settings.times)}</span>
                     </span>
                     <span
                       className={`grid size-7 shrink-0 place-items-center rounded-full border-[1.5px] transition ${
-                        on ? "border-green bg-green text-on-green" : "border-rule-strong text-transparent"
+                        on ? "border-green bg-green text-on-green" : "border-ink-3 text-transparent"
                       }`}
                       aria-hidden
                     >
@@ -61,6 +95,7 @@ export function DeedPicker({ settings }: { settings: Settings }) {
                     </span>
                   </button>
                   {on && picks && <PrayerChips deedId={d.id} settings={settings} />}
+                  {on && d.id === "salah" && <FollowUp settings={settings} />}
                   {on && clock && <TimePick deedId={d.id} fallback={clock} settings={settings} />}
                 </li>
               );
@@ -84,11 +119,33 @@ function PrayerChips({ deedId, settings }: { deedId: string; settings: Settings 
       <p className="mb-2 text-[0.82rem] text-ink-2">কোন ওয়াক্তগুলোতে মনে করাবো?</p>
       <div className="flex flex-wrap gap-2">
         {PRAYERS.map((p) => (
-          <button key={p} type="button" className="chip !min-h-9 aria-[pressed=false]:bg-leaf" aria-pressed={current.includes(p)} onClick={() => toggle(p)}>
+          <button key={p} type="button" className={`chip !min-h-9 aria-[pressed=false]:bg-leaf ${TALL}`} aria-pressed={current.includes(p)} onClick={() => toggle(p)}>
             {PRAYER_BN[p]}
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** The second reminder of a prayer that hasn't been ticked as prayed: under the prayers, only while salah is chosen. */
+function FollowUp({ settings }: { settings: Settings }) {
+  const on = settings.followUp;
+  return (
+    <div className="bg-green-wash/55 px-4 pb-3">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        onClick={() => updateSettings({ followUp: !on })}
+        className="flex min-h-11 w-full items-center justify-between gap-4 border-t border-rule pt-3 text-left"
+      >
+        <span>
+          <span className="block text-[0.92rem] font-medium text-ink">আদায় করে টিক না দিলে আবার মনে করাবে</span>
+          <span className="block text-[0.82rem] leading-6 text-ink-2">{followUpWhen(chosenPrayers(settings, "salah"))}</span>
+        </span>
+        <span className="switch shrink-0" aria-checked={on} />
+      </button>
     </div>
   );
 }
@@ -103,7 +160,7 @@ function TimePick({ deedId, fallback, settings }: { deedId: string; fallback: st
       <input
         id={`t-${deedId}`}
         type="time"
-        className="field !min-h-9 !w-auto !py-1"
+        className="field !min-h-11 !w-auto !py-1"
         value={settings.times[deedId] ?? fallback}
         onChange={(e) => e.target.value && updateSettings({ times: { ...settings.times, [deedId]: e.target.value } })}
       />
@@ -114,10 +171,22 @@ function TimePick({ deedId, fallback, settings }: { deedId: string; fallback: st
 /* ───────────────────────────── tone ───────────────────────────── */
 export type ToneExample = { text: string; citation: string };
 
+/**
+ * What a tone brings, as rotationOrder (schedule.ts) chooses: only that tone, unless a deed has too few
+ * of it (MIN_TONED); then warnings are joined by virtues and virtues by guidance, never by warnings.
+ */
+export const TONE_NOTE: Record<Tone, string | null> = {
+  warning:
+    "শুধু সেই আয়াত-হাদিস আসবে, যেখানে শাস্তি বা ভয়াবহ পরিণামের কথা সরাসরি আছে। কোনো আমলে এমন বর্ণনা কম থাকলে সেগুলো কম দিন পরপর ঘুরে আসবে; যে আমলে প্রায় নেই (যেমন তাহাজ্জুদ), সেখানে সাথে তার ফজিলতও আসবে।",
+  virtue:
+    "শুধু সেই আয়াত-হাদিস আসবে, যেখানে আমলটির পুরস্কার বা উপকারের কথা আছে। যে আমলে এমন বর্ণনা খুব কম (যেমন প্রতিবেশীর হক), সেখানে সাথে সরাসরি নির্দেশনাও আসবে, সতর্কবাণী নয়।",
+  both: null,
+};
+
 export function TonePicker({ tone, examples }: { tone: Tone; examples: Record<"warning" | "virtue", ToneExample | null> }) {
   const options: { id: Tone; title: string; desc: string; ex?: ToneExample | null }[] = [
-    { id: "warning", title: "সতর্কবাণী", desc: "আমলটি না করলে কী পরিণাম — কুরআন ও হাদিসে যা এসেছে", ex: examples.warning },
-    { id: "virtue", title: "ফজিলত", desc: "আমলটি করলে কী পুরস্কার — কুরআন ও হাদিসে যা এসেছে", ex: examples.virtue },
+    { id: "warning", title: "সতর্কবাণী", desc: "শাস্তি ও পরিণাম নিয়ে কুরআন ও হাদিসে যা এসেছে", ex: examples.warning },
+    { id: "virtue", title: "ফজিলত", desc: "পুরস্কার ও উপকার নিয়ে কুরআন ও হাদিসে যা এসেছে", ex: examples.virtue },
     { id: "both", title: "সব ধরনের, পালাক্রমে", desc: "সতর্কবাণী, ফজিলত ও কুরআন-হাদিসের সরাসরি নির্দেশনা" },
   ];
   return (
@@ -135,7 +204,7 @@ export function TonePicker({ tone, examples }: { tone: Tone; examples: Record<"w
               className={`leaf block w-full p-4 text-left !shadow-none transition ${on ? "!border-green ring-1 ring-green" : "hover:!border-rule-strong"}`}
             >
               <span className="flex items-center gap-3">
-                <span className={`grid size-5 place-items-center rounded-full border-[1.5px] ${on ? "border-green" : "border-rule-strong"}`}>
+                <span className={`grid size-5 place-items-center rounded-full border-[1.5px] ${on ? "border-green" : "border-ink-3"}`}>
                   {on && <span className="size-2.5 rounded-full bg-green" />}
                 </span>
                 <span className="font-semibold text-ink">{o.title}</span>
@@ -144,22 +213,151 @@ export function TonePicker({ tone, examples }: { tone: Tone; examples: Record<"w
               {o.ex && (
                 <span className="mt-3 ml-8 block border-l-2 border-rule-strong pl-3">
                   <span className="bn-text block text-[0.95rem] leading-7 text-ink-2">“{o.ex.text}”</span>
-                  <span className="mt-1 block text-[0.78rem] text-ink-3">— {o.ex.citation}</span>
+                  <span className="mt-1 block text-[0.8rem] text-ink-3">— {o.ex.citation}</span>
                 </span>
               )}
             </button>
           );
         })}
       </div>
-      <p className="mt-3 text-[0.82rem] leading-6 text-ink-3">
-        সতর্কবাণী বেছে নিলে শুধু সেই আয়াত-হাদিসই আসবে যেখানে শাস্তি বা ভয়াবহ পরিণাম সরাসরি বলা আছে। কোনো আমলে এমন সহীহ
-        বর্ণনা কম থাকলে সেগুলো কম দিন পরপর ঘুরে আসবে; যে নফল আমলে (যেমন তাহাজ্জুদ) প্রায় নেই, সেখানে তার ফজিলত আসবে।
-      </p>
+      {TONE_NOTE[tone] && <p className="mt-3 text-[0.82rem] leading-6 text-ink-3">{TONE_NOTE[tone]}</p>}
     </div>
   );
 }
 
 /* ───────────────────────────── place ───────────────────────────── */
+/** Latin spellings of every place (the labels are Bengali; many people type in English letters), old names too. */
+const LATIN = new Map<string, string[]>(
+  Object.entries({
+    ঢাকা: ["Dhaka", "Dacca"],
+    চট্টগ্রাম: ["Chattogram", "Chittagong", "Ctg"],
+    সিলেট: ["Sylhet"],
+    রাজশাহী: ["Rajshahi"],
+    খুলনা: ["Khulna"],
+    বরিশাল: ["Barishal", "Barisal"],
+    রংপুর: ["Rangpur"],
+    ময়মনসিংহ: ["Mymensingh", "Maymansingh"],
+    কুমিল্লা: ["Cumilla", "Comilla"],
+    গাজীপুর: ["Gazipur"],
+    নারায়ণগঞ্জ: ["Narayanganj"],
+    কক্সবাজার: ["Cox's Bazar", "Coxsbazar"],
+    বগুড়া: ["Bogura", "Bogra"],
+    যশোর: ["Jashore", "Jessore"],
+    দিনাজপুর: ["Dinajpur"],
+    নোয়াখালী: ["Noakhali"],
+    ফরিদপুর: ["Faridpur"],
+    টাঙ্গাইল: ["Tangail"],
+    পাবনা: ["Pabna"],
+    কুষ্টিয়া: ["Kushtia"],
+    ফেনী: ["Feni"],
+    ব্রাহ্মণবাড়িয়া: ["Brahmanbaria", "B. Baria"],
+    চাঁদপুর: ["Chandpur"],
+    সুনামগঞ্জ: ["Sunamganj"],
+    হবিগঞ্জ: ["Habiganj"],
+    মৌলভীবাজার: ["Moulvibazar", "Maulvibazar"],
+    জামালপুর: ["Jamalpur"],
+    নেত্রকোনা: ["Netrokona", "Netrakona"],
+    কিশোরগঞ্জ: ["Kishoreganj", "Kishorganj"],
+    শেরপুর: ["Sherpur"],
+    পটুয়াখালী: ["Patuakhali"],
+    ভোলা: ["Bhola"],
+    বরগুনা: ["Barguna"],
+    ঝালকাঠি: ["Jhalokathi", "Jhalakathi", "Jhalakati"],
+    পিরোজপুর: ["Pirojpur"],
+    সাতক্ষীরা: ["Satkhira"],
+    বাগেরহাট: ["Bagerhat"],
+    ঝিনাইদহ: ["Jhenaidah", "Jhenidah"],
+    মাগুরা: ["Magura"],
+    নড়াইল: ["Narail"],
+    মেহেরপুর: ["Meherpur"],
+    চুয়াডাঙ্গা: ["Chuadanga"],
+    রাঙামাটি: ["Rangamati"],
+    বান্দরবান: ["Bandarban"],
+    খাগড়াছড়ি: ["Khagrachhari", "Khagrachari"],
+    লক্ষ্মীপুর: ["Lakshmipur", "Laxmipur"],
+    ঠাকুরগাঁও: ["Thakurgaon"],
+    পঞ্চগড়: ["Panchagarh"],
+    নীলফামারী: ["Nilphamari"],
+    লালমনিরহাট: ["Lalmonirhat"],
+    কুড়িগ্রাম: ["Kurigram"],
+    গাইবান্ধা: ["Gaibandha"],
+    জয়পুরহাট: ["Joypurhat", "Jaipurhat"],
+    নওগাঁ: ["Naogaon"],
+    চাঁপাইনবাবগঞ্জ: ["Chapai Nawabganj", "Chapainawabganj", "Nawabganj"],
+    নাটোর: ["Natore"],
+    সিরাজগঞ্জ: ["Sirajganj"],
+    মানিকগঞ্জ: ["Manikganj"],
+    মুন্সীগঞ্জ: ["Munshiganj"],
+    নরসিংদী: ["Narsingdi", "Narshingdi"],
+    গোপালগঞ্জ: ["Gopalganj"],
+    মাদারীপুর: ["Madaripur"],
+    শরীয়তপুর: ["Shariatpur"],
+    রাজবাড়ী: ["Rajbari"],
+    মক্কা: ["Makkah", "Mecca", "Makka"],
+    মদিনা: ["Madinah", "Medina", "Madina"],
+    রিয়াদ: ["Riyadh"],
+    জেদ্দা: ["Jeddah", "Jiddah", "Jedda"],
+    দুবাই: ["Dubai"],
+    আবুধাবি: ["Abu Dhabi"],
+    দোহা: ["Doha"],
+    "কুয়েত সিটি": ["Kuwait City", "Kuwait"],
+    মাস্কাট: ["Muscat"],
+    কুয়ালালামপুর: ["Kuala Lumpur"],
+    সিঙ্গাপুর: ["Singapore"],
+    কলকাতা: ["Kolkata", "Calcutta"],
+    লন্ডন: ["London"],
+    রোম: ["Rome", "Roma"],
+    "নিউ ইয়র্ক": ["New York", "NYC"],
+    টরন্টো: ["Toronto"],
+    সিডনি: ["Sydney"],
+    টোকিও: ["Tokyo"],
+  }).map(([label, latin]) => [label.normalize("NFC"), latin]),
+);
+
+/** The Latin spellings of a place's label (none for an unknown one). */
+export const latinOf = (label: string): string[] => LATIN.get(label.normalize("NFC")) ?? [];
+
+/**
+ * For matching: one form of each Bengali letter (NFC writes ড়, ঢ় and য় as the letter and its nukta,
+ * as the labels do, whichever way a keyboard types them), lower case, without spaces or punctuation.
+ */
+const fold = (s: string) => s.normalize("NFC").toLowerCase().replace(/[\s'’.,-]+/g, "");
+
+/** The places whose Bengali label or a Latin spelling contains `query` (at most `max`). */
+export function findPlaces(query: string, max = 24): PlaceOption[] {
+  const q = fold(query);
+  if (!q) return [];
+  return PLACES.filter((p) => fold(p.label).includes(q) || latinOf(p.label).some((e) => fold(e).includes(q))).slice(0, max);
+}
+
+/** Abroad, shown before anything is typed. */
+const ABROAD = ["মক্কা", "মদিনা", "রিয়াদ", "জেদ্দা", "দুবাই", "দোহা", "কুয়েত সিটি", "লন্ডন"].map((l) => l.normalize("NFC"));
+
+const inBangladesh = (tz: string) => tz === "Asia/Dhaka" || tz === "Asia/Dacca";
+
+/**
+ * What a new place changes besides itself. The first place, or one in another time zone (another
+ * country), brings its own calculation method and moon-sighting adjustment: in Bangladesh the months
+ * usually begin a day after Umm al-Qura. Another district in the same zone keeps what the user chose.
+ */
+export function placeDefaults(
+  current: Pick<Settings, "place" | "method" | "hijriAdjust">,
+  tz: string,
+  p?: Pick<PlaceOption, "method" | "group">,
+): Pick<Settings, "method" | "hijriAdjust"> {
+  if (current.place && current.place.tz === tz) return { method: current.method, hijriAdjust: current.hijriAdjust };
+  const bd = inBangladesh(tz);
+  return { method: p?.method ?? (bd || p?.group === "bd" ? "karachi" : current.method), hijriAdjust: bd ? -1 : 0 };
+}
+
+/** Why the location wasn't found: refused, or (no fix in time, location off) unavailable. */
+export function locateError(code: number): string {
+  // 1: GeolocationPositionError.PERMISSION_DENIED
+  return code === 1
+    ? "লোকেশনের অনুমতি পাওয়া যায়নি। নিচের তালিকা থেকে জেলা বেছে নিন।"
+    : "অবস্থান পাওয়া যায়নি। ফোনের লোকেশন (GPS) চালু আছে কি না দেখে আবার চেষ্টা করুন, অথবা নিচের তালিকা থেকে জেলা বেছে নিন।";
+}
+
 function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const r = Math.PI / 180;
   const dLat = (b.lat - a.lat) * r;
@@ -175,7 +373,7 @@ export function PlacePicker({ settings }: { settings: Settings }) {
   const [showMethod, setShowMethod] = useState(false);
 
   const choose = (p: PlaceOption) => {
-    updateSettings({ place: { lat: p.lat, lng: p.lng, label: p.label, tz: p.tz }, method: p.method ?? (p.group === "bd" ? "karachi" : settings.method) });
+    updateSettings({ place: { lat: p.lat, lng: p.lng, label: p.label, tz: p.tz }, ...placeDefaults(settings, p.tz, p) });
     setQuery("");
   };
 
@@ -191,28 +389,30 @@ export function PlacePicker({ settings }: { settings: Settings }) {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
         updateSettings({
           place: { ...here, tz, label: near ? `${nearest.label} (বর্তমান অবস্থান)` : "বর্তমান অবস্থান" },
-          method: near ? (nearest.method ?? (nearest.group === "bd" ? "karachi" : settings.method)) : settings.method,
+          // the settings as they are now: others may have changed while the phone looked
+          ...placeDefaults(getAppState().settings, tz, near ? nearest : undefined),
         });
         setLocating(false);
       },
-      () => {
-        setError("লোকেশনের অনুমতি পাওয়া যায়নি। নিচের তালিকা থেকে জেলা বেছে নিন।");
+      (err) => {
+        setError(locateError(err.code));
         setLocating(false);
       },
-      { timeout: 15000, maximumAge: 600_000 },
+      { timeout: 10_000, maximumAge: 600_000 },
     );
   };
 
-  const list = useMemo(() => {
-    const q = query.trim();
-    return q ? PLACES.filter((p) => p.label.includes(q)) : PLACES.slice(0, 10);
-  }, [query]);
+  const list = useMemo(() => (query.trim() ? findPlaces(query) : PLACES.filter((p) => p.group === "bd").slice(0, 10)), [query]);
+  const abroad = useMemo(() => PLACES.filter((p) => ABROAD.includes(p.label.normalize("NFC"))), []);
 
   const preview = useMemo(() => {
     if (!settings.place) return null;
-    const t = dayTimes({ method: settings.method, madhab: settings.madhab, place: settings.place }, ymdIn(new Date(), settings.place.tz));
+    const t = dayTimes(
+      { method: settings.method, madhab: settings.madhab, place: settings.place, hijriAdjust: settings.hijriAdjust },
+      ymdIn(new Date(), settings.place.tz),
+    );
     return PRAYERS.map((p) => ({ p, time: bnTime(t[p], settings.place!.tz) }));
-  }, [settings.place, settings.method, settings.madhab]);
+  }, [settings.place, settings.method, settings.madhab, settings.hijriAdjust]);
 
   return (
     <div className="space-y-4">
@@ -225,7 +425,7 @@ export function PlacePicker({ settings }: { settings: Settings }) {
             <dl className="mt-3 grid grid-cols-5 gap-1 text-center">
               {preview.map(({ p, time }) => (
                 <div key={p}>
-                  <dt className="text-[0.75rem] text-ink-3">{PRAYER_BN[p]}</dt>
+                  <dt className="text-[0.8rem] text-ink-3">{PRAYER_BN[p]}</dt>
                   <dd className="text-[0.88rem] font-semibold text-ink tabular-nums">{time}</dd>
                 </div>
               ))}
@@ -246,31 +446,26 @@ export function PlacePicker({ settings }: { settings: Settings }) {
         <input
           id="place-q"
           className="field"
-          placeholder="যেমন: সিলেট, রাজশাহী, দুবাই…"
+          placeholder="যেমন: সিলেট, Rajshahi, দুবাই…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoComplete="off"
         />
-        <ul className="mt-2 flex flex-wrap gap-2">
-          {list.map((p) => (
-            <li key={p.label}>
-              <button
-                type="button"
-                className="chip"
-                aria-pressed={settings.place?.label === p.label}
-                onClick={() => choose(p)}
-              >
-                {p.label}
-              </button>
-            </li>
-          ))}
-          {query && list.length === 0 && <li className="text-[0.88rem] text-ink-3">পাওয়া যায়নি — বর্তমান লোকেশন ব্যবহার করুন।</li>}
-        </ul>
+        <PlaceChips places={list} current={settings.place?.label} choose={choose} />
+        {query.trim() !== "" && list.length === 0 && (
+          <p className="mt-2 text-[0.88rem] text-ink-3">পাওয়া যায়নি। উপরের “বর্তমান লোকেশন ব্যবহার করুন” চেপে দেখুন।</p>
+        )}
+        {!query.trim() && (
+          <>
+            <p className="eyebrow mt-4 mb-1">দেশের বাইরে</p>
+            <PlaceChips places={abroad} current={settings.place?.label} choose={choose} />
+          </>
+        )}
       </div>
 
       <div>
-        <button type="button" className="btn-text btn !px-0 text-[0.88rem]" onClick={() => setShowMethod((v) => !v)} aria-expanded={showMethod}>
-          হিসাব পদ্ধতি: {METHODS[settings.method]?.label.split(" (")[0]} · আসর: {settings.madhab === "hanafi" ? "হানাফি" : "শাফেয়ি/অন্যান্য"}
+        <button type="button" className="btn-text btn !min-h-11 !px-0 text-[0.88rem]" onClick={() => setShowMethod((v) => !v)} aria-expanded={showMethod}>
+          হিসাব পদ্ধতি: {methodOf(settings.method).label.split(" (")[0]} · আসর: {settings.madhab === "hanafi" ? "হানাফি" : "শাফেয়ি/অন্যান্য"}
         </button>
         {showMethod && (
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -295,6 +490,21 @@ export function PlacePicker({ settings }: { settings: Settings }) {
         )}
       </div>
     </div>
+  );
+}
+
+function PlaceChips({ places, current, choose }: { places: PlaceOption[]; current?: string; choose: (p: PlaceOption) => void }) {
+  if (!places.length) return null;
+  return (
+    <ul className="mt-2 flex flex-wrap gap-2">
+      {places.map((p) => (
+        <li key={p.label}>
+          <button type="button" className={`chip ${TALL}`} aria-pressed={current === p.label} onClick={() => choose(p)}>
+            {p.label}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -343,7 +553,7 @@ function WebChannels({ app }: { app: AppState }) {
     const data = (await res?.json().catch(() => null)) as { status?: string; error?: string } | null;
     if (res?.ok && data?.status) {
       update((s) => ({ ...s, email, emailStatus: data.status === "verified" ? "verified" : "pending" }));
-      setEmailMsg(data.status === "verified" ? "এই ইমেইল আগেই যাচাই করা হয়েছে।" : "যাচাই লিংক পাঠানো হয়েছে — ইনবক্স (বা স্প্যাম) দেখুন।");
+      setEmailMsg(data.status === "verified" ? "এই ইমেইল আগেই যাচাই করা হয়েছে।" : "যাচাই লিংক পাঠানো হয়েছে। ইনবক্স (বা স্প্যাম) দেখুন।");
     } else setEmailMsg(data?.error ?? "পাঠানো যায়নি, আবার চেষ্টা করুন।");
     setBusy(null);
   };
@@ -363,7 +573,7 @@ function WebChannels({ app }: { app: AppState }) {
     const data = (await res?.json().catch(() => null)) as { push?: number; email?: boolean; error?: string } | null;
     setTestMsg(
       res?.ok
-        ? `পাঠানো হয়েছে — নোটিফিকেশন: ${bn(data?.push ?? 0)}টি ডিভাইসে${data?.email ? ", ইমেইল: ১টি" : ""}।`
+        ? `পাঠানো হয়েছে। নোটিফিকেশন: ${bn(data?.push ?? 0)}টি ডিভাইসে${data?.email ? ", ইমেইল: ১টি" : ""}।`
         : data?.error ?? "পাঠানো যায়নি।",
     );
     setBusy(null);

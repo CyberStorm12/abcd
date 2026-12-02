@@ -5,8 +5,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
@@ -15,6 +17,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
@@ -28,10 +31,11 @@ import org.json.JSONObject;
  * A reminder's audio as it comes, each part only if the user turned it on in the app: the
  * recitation of its ayahs (Mishary Rashid al-Afasy, from the servers in src/lib/recitation.ts), then
  * its Bengali text read aloud — an ayah's translation or a hadith (BengaliVoice). A foreground
- * service, so it plays to the end with the screen off or with the reminder shown only as a
- * notification; its notification has "থামান", and "বুঝেছি" on the full-screen reminder stops it too.
- * It stays silent when the phone is on silent, vibrate or Do Not Disturb, and during a call.
- * Main thread only.
+ * service holding a wake lock, so it plays to the end with the screen off or with the reminder shown
+ * only as a notification; its notification has "থামান", and "বুঝেছি" on the full-screen reminder
+ * stops it too. It stays silent when the phone is on silent, vibrate or Do Not Disturb, and during a
+ * call; it stops if any of that comes while it plays, or when headphones are taken out. Another app's
+ * short sound (navigation, a notification) makes it quieter for a moment. Main thread only.
  */
 public class RecitationService extends Service {
 
@@ -40,6 +44,10 @@ public class RecitationService extends Service {
     private static final int NOTIFICATION_ID = 4250;
     /** Lets the reminder's own notification sound finish first. */
     private static final long START_DELAY_MS = 1_200L;
+    /** The longest a reminder's audio keeps the phone awake: a safety net, it lets go as soon as the audio ends. */
+    private static final long AWAKE_MS = 10 * 60_000L;
+    /** The recitation's level while another app's short sound plays over it. */
+    private static final float DUCKED = 0.2f;
     private static final AudioAttributes ATTRIBUTES = new AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -51,15 +59,25 @@ public class RecitationService extends Service {
     /** The id of the reminder being recited, 0 for none (the full-screen view shows "থামান" for it). */
     private static int reciting;
     private static final List<Runnable> watchers = new ArrayList<>();
+    /** Keeps the CPU running from the reminder's alarm to the end of its audio (screen off, Doze). */
+    private static PowerManager.WakeLock awake;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final AudioManager.OnAudioFocusChangeListener onFocus = this::focusChanged;
+    /** The phone silenced, or headphones taken out (the sound would go to the loudspeaker): stop. */
+    private final BroadcastReceiver interruptions = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction()) || !soundAllowed(context)) stop(context);
+        }
+    };
     private AyahPlayer player;
     private BengaliVoice voice;
     /** startForeground has been called: only then may it stop itself (Android crashes the app otherwise). */
     private boolean foreground;
     private String current;
     private Runnable starting;
-    /** AudioFocusRequest (Android 8+). */
+    /** The audio focus held: an AudioFocusRequest on Android 8+, the listener before; null for none. */
     private Object focus;
 
     /**
@@ -67,11 +85,13 @@ public class RecitationService extends Service {
      * it stops any audio: a newer reminder, without any, has come.
      */
     static void play(Context context, String json) {
-        if ((ayahsOf(json).isEmpty() && speechOf(json) == null) || !soundAllowed(context)) {
+        if (!hasAudio(context, json)) {
             stop(context);
             return;
         }
         wanted = json;
+        // from the alarm on: the CPU may otherwise sleep before the service has even started
+        keepAwake(context);
         if (instance != null) {
             instance.sync();
             return;
@@ -81,12 +101,18 @@ public class RecitationService extends Service {
         } catch (RuntimeException e) {
             // Android didn't allow it from the background just now: this reminder stays silent
             wanted = null;
+            letSleep();
         }
     }
 
     static void stop(Context context) {
         wanted = null;
         if (instance != null) instance.sync();
+    }
+
+    /** Whether {@code json} brings audio that may play now: its ayahs or its Bengali reading, with sound allowed. */
+    static boolean hasAudio(Context context, String json) {
+        return (!ayahsOf(json).isEmpty() || speechOf(json) != null) && soundAllowed(context);
     }
 
     /** Whether the reminder with this id is being recited. */
@@ -146,8 +172,15 @@ public class RecitationService extends Service {
     public void onCreate() {
         super.onCreate();
         instance = this;
-        player = new AyahPlayer(ATTRIBUTES);
+        player = new AyahPlayer(this, ATTRIBUTES);
         voice = new BengaliVoice(this, ATTRIBUTES);
+        // nothing moves audio focus for these: they have to be listened for (Do Not Disturb's goes
+        // only to receivers registered like this). Only the system sends them, so being reachable
+        // from outside the app exposes nothing.
+        IntentFilter filter = new IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION);
+        filter.addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED);
+        filter.addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        ContextCompat.registerReceiver(this, interruptions, filter, ContextCompat.RECEIVER_EXPORTED);
     }
 
     @Override
@@ -163,20 +196,37 @@ public class RecitationService extends Service {
             wanted = null;
             if (instance == this) instance = null;
             stopSelf();
+            letSleep();
             return START_NOT_STICKY;
         }
+        // Android keeps one of this service: a start reaching it after a stop that came before the
+        // foreground (halt) makes it the one that plays again, so a later stop reaches it
+        instance = this;
         sync();
         return START_NOT_STICKY;
     }
 
     @Override
     public void onDestroy() {
-        if (instance == this) instance = null;
+        if (instance == this) {
+            // ended by Android rather than by halt(): nothing will play what was wanted
+            instance = null;
+            wanted = null;
+        }
         main.removeCallbacksAndMessages(null);
+        try {
+            unregisterReceiver(interruptions);
+        } catch (IllegalArgumentException ignored) {
+            // not registered
+        }
         player.stop();
         voice.shutdown();
         abandonFocus();
-        setReciting(0);
+        // a newer reminder may already be starting a new service: leave its state alone
+        if (instance == null) {
+            setReciting(0);
+            if (wanted == null) letSleep();
+        }
         super.onDestroy();
     }
 
@@ -209,7 +259,12 @@ public class RecitationService extends Service {
             halt();
             return;
         }
+        keepAwake(this);
+        duck(false);
         int id = idOf(json);
+        String text = speechOf(json);
+        // finds the phone's Bengali voice meanwhile, so the reading follows without a wait
+        if (text != null) voice.prepare();
         Runnable done = () -> {
             if (!json.equals(current)) return; // replaced meanwhile
             if (json.equals(wanted)) wanted = null;
@@ -219,13 +274,23 @@ public class RecitationService extends Service {
         // then the Bengali, if that is on (whether or not the recitation could be played)
         Runnable bengali = () -> {
             if (!json.equals(current)) return;
-            String text = speechOf(json);
             if (text == null) {
                 done.run();
                 return;
             }
-            setReciting(id);
-            voice.speak(text, spoken -> done.run());
+            keepAwake(this); // the wake lock's time counts again from here, after a long recitation
+            voice.speak(text, new BengaliVoice.Listener() {
+                @Override
+                public void onStart() {
+                    // only now: with no Bengali voice on the phone, "অডিও থামান" never shows
+                    if (json.equals(current)) setReciting(id);
+                }
+
+                @Override
+                public void onDone(boolean spoken) {
+                    done.run();
+                }
+            });
         };
         List<List<String>> ayahs = ayahsOf(json);
         starting = ayahs.isEmpty() ? bengali : () -> player.play(ayahs, new AyahPlayer.Listener() {
@@ -257,36 +322,96 @@ public class RecitationService extends Service {
         abandonFocus();
         current = null;
         setReciting(0);
+        letSleep();
         // asked to stop before it reached the foreground: onStartCommand, still to come, will stop it
         if (!foreground) return;
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
 
-    /** Other sound pauses while the ayahs are recited (and carries on after); losing it to a call or another player stops them. */
+    /**
+     * Other sound pauses while the reminder plays (and carries on after); losing it to a call or
+     * another player stops it. Android lowers no speech by itself, so the service is told when
+     * another app's short sound comes, and lowers or pauses its own.
+     */
     private boolean requestFocus() {
-        if (Build.VERSION.SDK_INT < 26) return true;
         AudioManager audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (audio == null) return true;
         abandonFocus();
-        AudioFocusRequest request = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-            .setAudioAttributes(ATTRIBUTES)
-            .setOnAudioFocusChangeListener(change -> {
-                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                    wanted = null;
-                    sync();
-                }
-            }, main)
-            .build();
-        focus = request;
-        return audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        if (Build.VERSION.SDK_INT >= 26) {
+            AudioFocusRequest request = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(ATTRIBUTES)
+                .setWillPauseWhenDucked(true)
+                .setOnAudioFocusChangeListener(onFocus, main)
+                .build();
+            focus = request;
+            return audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        }
+        focus = onFocus;
+        return requestFocusBefore26(audio) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
     }
 
+    @SuppressWarnings("deprecation")
+    private int requestFocusBefore26(AudioManager audio) {
+        return audio.requestAudioFocus(onFocus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+    }
+
+    @SuppressWarnings("deprecation")
     private void abandonFocus() {
-        if (Build.VERSION.SDK_INT < 26 || focus == null) return;
+        if (focus == null) return;
         AudioManager audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        if (audio != null) audio.abandonAudioFocusRequest((AudioFocusRequest) focus);
+        if (audio != null) {
+            if (Build.VERSION.SDK_INT >= 26) audio.abandonAudioFocusRequest((AudioFocusRequest) focus);
+            else audio.abandonAudioFocus(onFocus);
+        }
         focus = null;
+    }
+
+    private void focusChanged(int change) {
+        if (focus == null) return; // given up already
+        switch (change) {
+            case AudioManager.AUDIOFOCUS_LOSS:
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+                wanted = null;
+                sync();
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
+                duck(true);
+                break;
+            case AudioManager.AUDIOFOCUS_GAIN:
+                duck(false);
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** Another app's short sound over this one (navigation, a notification): quieter recitation, the reading waits. */
+    private void duck(boolean on) {
+        player.setVolume(on ? DUCKED : 1f);
+        voice.duck(on);
+    }
+
+    private static void keepAwake(Context context) {
+        try {
+            if (awake == null) {
+                PowerManager power = (PowerManager) context.getApplicationContext().getSystemService(Context.POWER_SERVICE);
+                if (power == null) return;
+                awake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tazkirah:recitation");
+                awake.setReferenceCounted(false);
+            }
+            awake.acquire(AWAKE_MS);
+        } catch (RuntimeException ignored) {
+            // no wake lock: it plays all the same
+        }
+    }
+
+    private static void letSleep() {
+        try {
+            if (awake != null && awake.isHeld()) awake.release();
+        } catch (RuntimeException ignored) {
+            // already released
+        }
     }
 
     private Notification notification(String json) {

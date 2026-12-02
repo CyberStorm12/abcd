@@ -3,8 +3,9 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { sanitizeSettings, type Settings } from "@/lib/settings";
+import { config } from "./config";
 
-const APP_DB = process.env.APP_DB ?? path.join(process.cwd(), "data", "app.db");
+const APP_DB = config.appDb;
 
 let handle: Database.Database | null = null;
 export function appdb(): Database.Database {
@@ -51,9 +52,28 @@ export function appdb(): Database.Database {
       title TEXT NOT NULL, url TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS inbox_profile ON inbox(profile_id, at DESC);
+    CREATE TABLE IF NOT EXISTS attempt (
+      profile_id TEXT NOT NULL, slot TEXT NOT NULL, channel TEXT NOT NULL,
+      tries INTEGER NOT NULL, next_at INTEGER NOT NULL,
+      PRIMARY KEY (profile_id, slot, channel)
+    );
   `);
+  // added after 1.0.9: failed sends in a row, and since when
+  addColumn(handle, "push_sub", "fails", "INTEGER NOT NULL DEFAULT 0");
+  addColumn(handle, "push_sub", "failing_since", "INTEGER");
   handle.pragma("foreign_keys = ON");
   return handle;
+}
+
+function addColumn(db: Database.Database, table: string, column: string, type: string) {
+  const has = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column);
+  if (has) return;
+  try {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  } catch (err) {
+    // another process (the worker, or the web app) may have just added it
+    if (!/duplicate column/i.test((err as Error).message)) throw err;
+  }
 }
 
 export const isProfileId = (id: unknown): id is string =>
@@ -69,7 +89,18 @@ export type ProfileRow = {
 };
 
 type RawProfile = Omit<ProfileRow, "settings"> & { settings: string };
-const toProfile = (r: RawProfile): ProfileRow => ({ ...r, settings: sanitizeSettings(JSON.parse(r.settings)) });
+function toProfile(r: RawProfile): ProfileRow {
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(r.settings);
+  } catch {
+    console.error("[appdb] profile", r.id, "has unreadable settings");
+  }
+  return { ...r, settings: sanitizeSettings(raw) };
+}
+
+/** Settings as the API stores them are a few kB; anything larger was written before the size limit. */
+const MAX_SETTINGS_JSON = 16 * 1024;
 
 export function upsertProfile(id: string, settings: Settings) {
   const now = Date.now();
@@ -89,12 +120,12 @@ export function getProfile(id: string): ProfileRow | null {
 export function deleteProfile(id: string) {
   const db = appdb();
   db.transaction(() => {
-    for (const t of ["push_sub", "track", "sent", "rotation", "inbox"]) db.prepare(`DELETE FROM ${t} WHERE profile_id = ?`).run(id);
+    for (const t of ["push_sub", "track", "sent", "rotation", "inbox", "attempt"]) db.prepare(`DELETE FROM ${t} WHERE profile_id = ?`).run(id);
     db.prepare(`DELETE FROM profile WHERE id = ?`).run(id);
   })();
 }
 
-/** Profiles that can actually receive something. */
+/** Profiles that can actually receive something. A row that can't be read is logged and left out. */
 export function deliverableProfiles(): ProfileRow[] {
   const rows = appdb()
     .prepare(
@@ -102,22 +133,54 @@ export function deliverableProfiles(): ProfileRow[] {
        WHERE p.email_status = 'verified' OR EXISTS (SELECT 1 FROM push_sub s WHERE s.profile_id = p.id)`,
     )
     .all() as RawProfile[];
-  return rows.map(toProfile);
+  const out: ProfileRow[] = [];
+  for (const r of rows) {
+    try {
+      out.push(toProfile(r));
+    } catch (err) {
+      console.error("[appdb] profile", r.id, (err as Error).message);
+    }
+  }
+  return out;
 }
 
 // ───────────── push ─────────────
 export type PushSubRow = { endpoint: string; p256dh: string; auth: string };
+/** Devices a profile keeps; a new one beyond this replaces the one registered longest ago. */
+export const MAX_PUSH_SUBS = 5;
+/** Adds a device, or registers it again: a fresh row (the newest rowid), with no failures. */
 export function addPushSub(profileId: string, sub: PushSubRow) {
-  appdb()
-    .prepare(
-      `INSERT INTO push_sub (endpoint, profile_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(endpoint) DO UPDATE SET profile_id = excluded.profile_id, p256dh = excluded.p256dh, auth = excluded.auth`,
-    )
-    .run(sub.endpoint, profileId, sub.p256dh, sub.auth, Date.now());
+  const db = appdb();
+  db.transaction(() => {
+    db.prepare(`INSERT OR REPLACE INTO push_sub (endpoint, profile_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)`).run(
+      sub.endpoint,
+      profileId,
+      sub.p256dh,
+      sub.auth,
+      Date.now(),
+    );
+    db.prepare(
+      `DELETE FROM push_sub WHERE profile_id = ? AND endpoint NOT IN
+         (SELECT endpoint FROM push_sub WHERE profile_id = ? ORDER BY rowid DESC LIMIT ?)`,
+    ).run(profileId, profileId, MAX_PUSH_SUBS);
+  })();
 }
 export const removePushSub = (endpoint: string) => appdb().prepare(`DELETE FROM push_sub WHERE endpoint = ?`).run(endpoint);
 export const pushSubsFor = (profileId: string) =>
   appdb().prepare(`SELECT endpoint, p256dh, auth FROM push_sub WHERE profile_id = ?`).all(profileId) as PushSubRow[];
+export const pushSubOwner = (endpoint: string) =>
+  (appdb().prepare(`SELECT profile_id FROM push_sub WHERE endpoint = ?`).get(endpoint) as { profile_id: string } | undefined)?.profile_id ?? null;
+/** A delivered push: the device is fine again. */
+export function pushSubOk(endpoint: string) {
+  appdb().prepare(`UPDATE push_sub SET fails = 0, failing_since = NULL WHERE endpoint = ? AND fails > 0`).run(endpoint);
+}
+/** A failed push: how many in a row now, and since when (null if the device is gone). */
+export function pushSubFailed(endpoint: string, now = Date.now()): { fails: number; since: number } | null {
+  const r = appdb()
+    .prepare(`UPDATE push_sub SET fails = fails + 1, failing_since = COALESCE(failing_since, ?) WHERE endpoint = ? RETURNING fails, failing_since`)
+    .get(now, endpoint) as { fails: number; failing_since: number } | undefined;
+  return r ? { fails: r.fails, since: r.failing_since } : null;
+}
 
 // ───────────── email ─────────────
 export function setPendingEmail(profileId: string, email: string): string {
@@ -137,6 +200,14 @@ export function verifyEmailToken(token: string): ProfileRow | null {
 export function unsubscribeEmailToken(token: string): boolean {
   return appdb().prepare(`UPDATE profile SET email_status = 'none' WHERE email_token = ?`).run(token).changes > 0;
 }
+/** The address and status an email link's token belongs to, without changing anything. */
+export function emailOfToken(token: string): { email: string | null; status: ProfileRow["email_status"] } | null {
+  if (!token) return null;
+  const r = appdb().prepare(`SELECT email, email_status FROM profile WHERE email_token = ?`).get(token) as
+    | { email: string | null; email_status: ProfileRow["email_status"] }
+    | undefined;
+  return r ? { email: r.email, status: r.email_status } : null;
+}
 export function clearEmail(profileId: string) {
   appdb().prepare(`UPDATE profile SET email_status = 'none' WHERE id = ?`).run(profileId);
 }
@@ -153,6 +224,39 @@ export const isTracked = (profileId: string, day: string, item: string) =>
 /** Returns false if this slot was already sent (so each reminder goes out once). */
 export function claimSlot(profileId: string, slot: string): boolean {
   return appdb().prepare(`INSERT OR IGNORE INTO sent VALUES (?, ?, ?)`).run(profileId, slot, Date.now()).changes > 0;
+}
+export const wasSent = (profileId: string, slot: string) =>
+  Boolean(appdb().prepare(`SELECT 1 FROM sent WHERE profile_id = ? AND slot = ?`).get(profileId, slot));
+
+// A reminder's channels still being tried ("email", "push:<endpoint hash>"): one row each, from the first
+// attempt until it is delivered or given up. `next_at` is when it may be tried next; while a pass is sending,
+// it is that pass's lease, so after a crash another pass picks the channel up once the lease runs out.
+
+/** The first attempt at these channels, leased to the caller until `until`. */
+export function startAttempts(profileId: string, slot: string, channels: string[], until: number) {
+  const db = appdb();
+  const add = db.prepare(`INSERT OR REPLACE INTO attempt (profile_id, slot, channel, tries, next_at) VALUES (?, ?, ?, 1, ?)`);
+  db.transaction(() => channels.forEach((c) => add.run(profileId, slot, c, until)))();
+}
+/** Channels of a reminder that are due another try, taken (leased until `until`) so no other pass takes them too. */
+export function takeAttempts(profileId: string, slot: string, now: number, until: number, maxTries: number): { channel: string; tries: number }[] {
+  return appdb()
+    .prepare(`UPDATE attempt SET tries = tries + 1, next_at = ? WHERE profile_id = ? AND slot = ? AND next_at <= ? AND tries < ? RETURNING channel, tries`)
+    .all(until, profileId, slot, now, maxTries) as { channel: string; tries: number }[];
+}
+/** Try this channel again at `at`; false (and forgotten) once it has had `maxTries` tries. */
+export function retryAttempt(profileId: string, slot: string, channel: string, at: number, maxTries: number): boolean {
+  const db = appdb();
+  if (db.prepare(`UPDATE attempt SET next_at = ? WHERE profile_id = ? AND slot = ? AND channel = ? AND tries < ?`).run(at, profileId, slot, channel, maxTries).changes) return true;
+  endAttempt(profileId, slot, channel);
+  return false;
+}
+/** Delivered, or failed for good. */
+export function endAttempt(profileId: string, slot: string, channel: string) {
+  appdb().prepare(`DELETE FROM attempt WHERE profile_id = ? AND slot = ? AND channel = ?`).run(profileId, slot, channel);
+}
+export function dropAttempts(profileId: string, slot: string) {
+  appdb().prepare(`DELETE FROM attempt WHERE profile_id = ? AND slot = ?`).run(profileId, slot);
 }
 
 export function nextRotation(profileId: string, deed: string): number {
@@ -171,11 +275,18 @@ export const inboxFor = (profileId: string, limit = 30) =>
     at: number; deed: string; ref: string; title: string; url: string;
   }[];
 
-/** Housekeeping: keep logs bounded. */
+/** Housekeeping: keep logs bounded, and rewrite settings stored before the API checked them (too large, or not JSON). */
 export function prune() {
-  const cutoff = Date.now() - 40 * 86_400_000;
+  const now = Date.now();
+  const cutoff = now - 40 * 86_400_000;
   const db = appdb();
   db.prepare(`DELETE FROM sent WHERE at < ?`).run(cutoff);
   db.prepare(`DELETE FROM inbox WHERE at < ?`).run(cutoff);
-  db.prepare(`DELETE FROM track WHERE at < ?`).run(Date.now() - 120 * 86_400_000);
+  db.prepare(`DELETE FROM track WHERE at < ?`).run(now - 120 * 86_400_000);
+  db.prepare(`DELETE FROM attempt WHERE next_at < ?`).run(now - 86_400_000);
+  const bad = db
+    .prepare(`SELECT id, settings, email, email_status, email_token, email_sent_at FROM profile WHERE length(settings) > ? OR NOT json_valid(settings)`)
+    .all(MAX_SETTINGS_JSON) as RawProfile[];
+  const rewrite = db.prepare(`UPDATE profile SET settings = ? WHERE id = ?`);
+  for (const r of bad) rewrite.run(JSON.stringify(toProfile(r).settings), r.id);
 }

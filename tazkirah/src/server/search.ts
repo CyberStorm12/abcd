@@ -1,32 +1,49 @@
+import Database from "better-sqlite3";
 import { corpus, type Ayah, type Hadith } from "./corpus";
-import { normalizeArabic } from "@/lib/arabic";
-import { detectScript, variantIndex, type Script } from "@/lib/search-shared";
+import { SHORT_FORM, formLength, restOk, splitQuery, variantsFor, detectScript, type Script } from "@/lib/search-shared";
 
 export { detectScript, parseJump } from "@/lib/search-shared";
 import type { GradeClass } from "@/lib/grades";
 
 const quote = (t: string) => `"${t.replace(/"/g, "")}"`;
+const MULTI = /[\s\-'‘’ʼ`]+/;
 
-/** Turns a user query into a safe FTS5 expression. */
-export function buildFtsQuery(q: string, script: Script): string | null {
-  let text = q.normalize("NFC");
-  if (script === "ar") text = normalizeArabic(text);
-  const words = text
-    .toLowerCase()
-    .split(/[\s,.;:!?'"“”‘’()\[\]{}\-–—।]+/u)
-    .filter(Boolean)
-    .slice(0, 8);
-  if (!words.length) return null;
-  const parts = words.map((w) => {
-    const forms = variantIndex.get(w) ?? [w];
-    const terms = forms.map((f) => {
-      const pieces = f.toLowerCase().split(/[\s\-'‘’]+/).filter(Boolean);
-      if (pieces.length > 1) return quote(pieces.join(" ")); // multi-token variant → phrase
-      return f.length <= 2 ? quote(f) : `${quote(f)}*`;
-    });
-    return terms.length > 1 ? `(${terms.join(" OR ")})` : terms[0];
+/** The index tokens a short form stands for ("সুদ" → সুদ, সুদের, সুদখোর…, not সুদূর); null if unknown. */
+export type Expand = (form: string) => string[] | null;
+
+/**
+ * Each query word's spellings: its variants, folded like the app folds them, plus the word
+ * as typed when folding changed it ("আল্লাহ্‌র"), since the index keeps that spelling.
+ */
+function wordForms(q: string, script: Script): string[][] {
+  return splitQuery(q, script).map(({ raw, word }) => {
+    const forms = script === "ar" ? [word] : variantsFor(word);
+    return raw !== word && !forms.includes(raw) ? [...forms, raw] : forms;
   });
-  return parts.join(" AND ");
+}
+
+function ftsTerms(f: string, script: Script, expand?: Expand): string[] {
+  const pieces = f.split(MULTI).filter(Boolean);
+  if (!pieces.length) return [];
+  if (pieces.length > 1) return [quote(pieces.join(" ")) + (pieces[pieces.length - 1].length > 2 ? "*" : "")]; // phrase
+  if (script !== "ar" && formLength(f) <= SHORT_FORM && expand) {
+    const tokens = expand(f);
+    if (tokens) return tokens.length ? tokens.map(quote) : [quote(f)];
+  }
+  return [f.length <= 2 ? quote(f) : `${quote(f)}*`];
+}
+
+/**
+ * Turns a user query into a safe FTS5 expression: every word, each by any of its spellings.
+ * With `expand`, a short form matches only its own word and endings; without, any word it starts.
+ */
+export function buildFtsQuery(q: string, script: Script, expand?: Expand): string | null {
+  const parts: string[] = [];
+  for (const forms of wordForms(q, script)) {
+    const terms = [...new Set(forms.flatMap((f) => ftsTerms(f, script, expand)))];
+    if (terms.length) parts.push(terms.length > 1 ? `(${terms.join(" OR ")})` : terms[0]);
+  }
+  return parts.length ? parts.join(" AND ") : null;
 }
 
 /**
@@ -34,19 +51,48 @@ export function buildFtsQuery(q: string, script: Script): string | null {
  * rank passages where the words occur close together above scattered matches.
  */
 export function buildNearQuery(q: string, script: Script): string | null {
-  let text = q.normalize("NFC");
-  if (script === "ar") text = normalizeArabic(text);
-  const words = text
-    .toLowerCase()
-    .split(/[\s,.;:!?'"“”‘’()\[\]{}\-–—।]+/u)
-    .filter(Boolean);
+  const words = wordForms(q, script);
   if (words.length < 2 || words.length > 4) return null;
-  const options = words.map((w) =>
-    (variantIndex.get(w) ?? [w]).filter((f) => !/[\s\-'‘’]/.test(f)).map((f) => (f.length <= 2 ? quote(f) : `${quote(f)}*`)),
-  );
+  const options = words.map((forms) => {
+    // a form another form already covers as a prefix adds nothing ("নামাজের" next to "নামাজ")
+    const own = forms.filter((f) => !MULTI.test(f) && !forms.some((g) => g !== f && formLength(g) > SHORT_FORM && f.startsWith(g)));
+    return [...new Set(own.map((f) => (f.length <= 2 ? quote(f) : `${quote(f)}*`)))];
+  });
+  if (options.some((o) => !o.length)) return null;
   let combos: string[][] = [[]];
   for (const opts of options) combos = combos.flatMap((c) => opts.map((o) => [...c, o])).slice(0, 16);
   return combos.map((c) => `NEAR(${c.join(" ")}, 8)`).join(" OR ");
+}
+
+/**
+ * The index's own word lists (fts5vocab), read through a second read-only connection: the
+ * shared one is query_only, which also forbids the temp tables fts5vocab needs.
+ */
+let vocabDb: Database.Database | null | undefined;
+const vocabStmt: Partial<Record<"quran" | "hadith", Database.Statement>> = {};
+const expanded = new Map<string, string[]>();
+function vocabExpand(table: "quran" | "hadith"): Expand {
+  return (f) => {
+    const key = `${table}\n${f}`;
+    const known = expanded.get(key);
+    if (known) return known;
+    if (vocabDb === undefined) {
+      try {
+        const db = new Database(corpus().name, { readonly: true, fileMustExist: true });
+        db.exec(`CREATE VIRTUAL TABLE temp.quran_vocab USING fts5vocab(main, 'quran_fts', 'row');
+                 CREATE VIRTUAL TABLE temp.hadith_vocab USING fts5vocab(main, 'hadith_fts', 'row');`);
+        vocabDb = db;
+      } catch {
+        vocabDb = null;
+      }
+    }
+    if (!vocabDb) return null;
+    const stmt = (vocabStmt[table] ??= vocabDb.prepare(`SELECT term FROM temp.${table}_vocab WHERE term >= ? AND term < ?`));
+    const tokens = (stmt.all(f, `${f}\u{10FFFF}`) as { term: string }[]).map((r) => r.term).filter((t) => restOk(f, t.slice(f.length)));
+    if (expanded.size > 5000) expanded.clear();
+    expanded.set(key, tokens);
+    return tokens;
+  };
 }
 
 export type AyahHit = Pick<Ayah, "id" | "surah" | "ayah" | "ar"> & { snippet: string; text: string };
@@ -61,7 +107,7 @@ const MARK_CLOSE = "\u0002";
 
 export function searchQuran(q: string, limit = 20, offset = 0): { total: number; hits: AyahHit[] } {
   const script = detectScript(q);
-  const fts = buildFtsQuery(q, script);
+  const fts = buildFtsQuery(q, script, vocabExpand("quran"));
   if (!fts) return { total: 0, hits: [] };
   const col =
     script === "bn" ? "{bn_zakaria bn_taisirul bn_muhiuddin}" : script === "ar" ? "ar_plain" : "en_sahih";
@@ -80,7 +126,8 @@ export function searchQuran(q: string, limit = 20, offset = 0): { total: number;
          FROM quran_fts JOIN ayah a ON a.id = quran_fts.rowid
          WHERE quran_fts MATCH ? ORDER BY ${closeness} rank LIMIT ? OFFSET ?`,
       )
-      .all(...(near ? [`${col} : (${near})`] : []), match, limit, offset) as AyahHit[];
+      // in the order the placeholders appear: WHERE, then the ORDER BY subquery
+      .all(match, ...(near ? [`${col} : (${near})`] : []), limit, offset) as AyahHit[];
     return { total, hits };
   } catch {
     return { total: 0, hits: [] };
@@ -93,7 +140,7 @@ export function searchHadith(
 ): { total: number; hits: HadithHit[] } {
   const { limit = 20, offset = 0, collection, acceptedOnly } = opts;
   const script = detectScript(q);
-  const fts = buildFtsQuery(q, script);
+  const fts = buildFtsQuery(q, script, vocabExpand("hadith"));
   if (!fts) return { total: 0, hits: [] };
   const col = script === "bn" ? "bn" : script === "ar" ? "ar_plain" : "en";
   const snippetCol = script === "bn" ? 0 : script === "ar" ? 2 : 1;

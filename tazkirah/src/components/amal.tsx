@@ -6,19 +6,41 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { DEED_BY_ID } from "@/content/deeds";
 import { update, updateSettings, useAppState, type AppState } from "@/lib/store";
 import { TRANSLATIONS, type Translation } from "@/lib/settings";
-import { bn } from "@/lib/bn";
+import { hijriLabel, hijriOf } from "@/lib/hijri";
+import { zoneFormat } from "@/lib/time";
+import { bn, bnClock } from "@/lib/bn";
 import { Channels, DeedPicker, PlacePicker, TonePicker, type ToneExample } from "./settings-parts";
 import dynamic from "next/dynamic";
 import { IS_APP } from "@/lib/target";
 import { Credit } from "./credit";
+import { IconChevron } from "./icons";
 
 const UpcomingReminders = dynamic(() => import("./app-notify-ui").then((m) => m.UpcomingReminders), { ssr: false });
 
 type InboxItem = { at: number; deed: string; ref: string; title: string; url: string };
 
+/** What "delete all my data" deletes: in the app everything is on the phone; the website also keeps reminder settings on its server. */
+export const WIPE_TEXT = {
+  app: "এই ফোনে রাখা সব তথ্য মুছে যাবে: বাছাই করা আমল, সময়, এলাকা, নামাজের হিসাব, বুকমার্ক আর সাজানো রিমাইন্ডার। এটি আর ফেরানো যাবে না।",
+  web: "এই ডিভাইসের সব তথ্য আর সার্ভারে রাখা রিমাইন্ডার সেটিংস মুছে যাবে। এটি আর ফেরানো যাবে না।",
+};
+
+/** The moon-sighting adjustment's choices; Bangladesh usually begins the months a day after Umm al-Qura. */
+export function hijriAdjustLabel(n: number): string {
+  if (n === 0) return "কোনো সমন্বয় নেই (উম্মুল কুরা)";
+  return `${n > 0 ? "+" : "−"}${bn(Math.abs(n))} দিন${n === -1 ? " (বাংলাদেশে সাধারণত)" : ""}`;
+}
+
+const THEMES: { id: AppState["theme"]; label: string }[] = [
+  { id: "system", label: "ফোনের মতো" },
+  { id: "light", label: "আলো" },
+  { id: "dark", label: "অন্ধকার" },
+];
+
 function Section({ id, title, sub, children }: { id: string; title: string; sub?: string; children: React.ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-20">
+    // a jump here stops under the header by itself (globals.css: html's scroll-padding-top)
+    <section id={id} aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`} className="display text-[1.4rem] text-ink">
         {title}
       </h2>
@@ -33,12 +55,14 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
   const params = useSearchParams();
   const router = useRouter();
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [wiping, setWiping] = useState(false);
 
   // pick up email verification state from the server (link opened in the mail app)
   useEffect(() => {
     if (!app || IS_APP) return;
     const flag = params.get("email");
-    if (flag === "verified") setNotice("ইমেইল যাচাই সম্পন্ন — এখন থেকে রিমাইন্ডার ইমেইলেও আসবে।");
+    if (flag === "verified") setNotice("ইমেইল যাচাই হয়েছে। এখন থেকে রিমাইন্ডার ইমেইলেও আসবে।");
     if (flag === "invalid") setNotice("যাচাই লিংকটি আর কার্যকর নয়। নতুন লিংক পাঠান।");
     fetch(`/api/profile?id=${app.id}`)
       .then((r) => r.json())
@@ -63,15 +87,28 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
     );
   }
   const s = app.settings;
+  const tz = s.place?.tz;
 
+  // asked for in the page itself: the WebView's own confirm() has English buttons
   const wipe = async () => {
-    if (!confirm("এই ডিভাইসের সব তথ্য ও সার্ভারে থাকা রিমাইন্ডার সেটিংস মুছে ফেলা হবে। নিশ্চিত?")) return;
-    if (IS_APP) await import("@capacitor/local-notifications").then(async ({ LocalNotifications }) => {
-      const { notifications } = await LocalNotifications.getPending();
-      if (notifications.length) await LocalNotifications.cancel({ notifications: notifications.map((n) => ({ id: n.id })) });
-    }).catch(() => {});
-    else await fetch("/api/profile", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: app.id }) }).catch(() => {});
-    localStorage.removeItem("tazkirah:v1");
+    setWiping(true);
+    if (IS_APP) {
+      // the phone's own reminders (ReminderStore), then what version 1.0.9 left with LocalNotifications
+      await import("@/lib/overlay").then(({ ReminderOverlay }) => ReminderOverlay.clear()).catch(() => {});
+      await import("@capacitor/local-notifications")
+        .then(async ({ LocalNotifications }) => {
+          const { notifications } = await LocalNotifications.getPending();
+          if (notifications.length) await LocalNotifications.cancel({ notifications: notifications.map((n) => ({ id: n.id })) });
+        })
+        .catch(() => {});
+    } else {
+      await fetch("/api/profile", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: app.id }) }).catch(() => {});
+    }
+    try {
+      localStorage.removeItem("tazkirah:v1");
+    } catch {
+      /* storage unavailable: nothing was kept */
+    }
     router.push("/");
     location.reload();
   };
@@ -90,7 +127,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
             ["#reading", "পড়ার সেটিংস"],
             ["#history", IS_APP ? "আগামী রিমাইন্ডার" : "পাঠানো রিমাইন্ডার"],
           ].map(([h, l]) => (
-            <a key={h} href={h} className="chip !min-h-8">
+            <a key={h} href={h} className="chip relative !min-h-9 after:absolute after:inset-x-0 after:-inset-y-1">
               {l}
             </a>
           ))}
@@ -105,17 +142,6 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
 
       <Section id="tone" title="রিমাইন্ডারের ধরন">
         <TonePicker tone={s.tone} examples={examples} />
-        <label className="mt-4 flex items-start gap-3 rounded-xl bg-paper-sunk p-4">
-          <input
-            type="checkbox"
-            className="mt-1 size-4 accent-[var(--green)]"
-            checked={s.followUp}
-            onChange={(e) => updateSettings({ followUp: e.target.checked })}
-          />
-          <span className="text-[0.92rem] leading-6 text-ink-2">
-            নামাজে টিক না দিলে ওয়াক্ত শেষ হওয়ার {bn(20)} মিনিট আগে আরেকবার মনে করাবে
-          </span>
-        </label>
       </Section>
 
       <Section id="location" title="এলাকা ও নামাজের সময়">
@@ -125,11 +151,16 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
           <select className="field" value={s.hijriAdjust} onChange={(e) => updateSettings({ hijriAdjust: Number(e.target.value) })}>
             {[-2, -1, 0, 1, 2].map((n) => (
               <option key={n} value={n}>
-                {n === 0 ? "কোনো সমন্বয় নেই (উম্মুল কুরা)" : `${n > 0 ? "+" : "−"}${bn(Math.abs(n))} দিন`}
+                {hijriAdjustLabel(n)}
               </option>
             ))}
           </select>
         </label>
+        {tz && (
+          <p className="mt-1.5 text-[0.85rem] text-ink-3">
+            এই হিসাবে আজ {hijriLabel(hijriOf(new Date(), tz, s.hijriAdjust))}। রমজানের রিমাইন্ডারও এই তারিখ ধরে আসে।
+          </p>
+        )}
       </Section>
 
       <Section id="channels" title={IS_APP ? "নোটিফিকেশন" : "নোটিফিকেশন ও ইমেইল"}>
@@ -140,13 +171,15 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
         <div className="space-y-5">
           <label className="block">
             <span className="eyebrow mb-1 block">কুরআনের বাংলা অনুবাদ</span>
+            {/* the translator only: with the publisher too, the choice was cut off on a phone */}
             <select className="field" value={s.translation} onChange={(e) => updateSettings({ translation: e.target.value as Translation })}>
               {(Object.keys(TRANSLATIONS) as Translation[]).map((t) => (
                 <option key={t} value={t}>
-                  {TRANSLATIONS[t].label} — {TRANSLATIONS[t].by}
+                  {TRANSLATIONS[t].label}
                 </option>
               ))}
             </select>
+            <span className="mt-1 block text-[0.82rem] text-ink-3">{TRANSLATIONS[s.translation]?.by}</span>
           </label>
           <label className="block">
             <span className="eyebrow mb-1 flex justify-between">
@@ -171,45 +204,89 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
             role="switch"
             aria-checked={s.showEnglish}
             onClick={() => updateSettings({ showEnglish: !s.showEnglish })}
-            className="flex w-full items-center justify-between gap-4 text-left"
+            className="flex min-h-11 w-full items-center justify-between gap-4 text-left"
           >
             <span>
               <span className="block font-medium text-ink">ইংরেজি অনুবাদও দেখান</span>
               <span className="text-[0.85rem] text-ink-3">কুরআন: Saheeh International · হাদিস: sunnah.com</span>
             </span>
-            <span className="switch" aria-checked={s.showEnglish} />
+            <span className="switch shrink-0" aria-checked={s.showEnglish} />
           </button>
+          <div>
+            <p id="theme-l" className="eyebrow mb-1.5">
+              থিম
+            </p>
+            {/* the header's button switches between light and dark; following the phone again is chosen here */}
+            <div role="group" aria-labelledby="theme-l" className="flex flex-wrap gap-2">
+              {THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={app.theme === t.id}
+                  onClick={() => update((st) => ({ ...st, theme: t.id }))}
+                  className="chip relative after:absolute after:inset-x-0 after:-inset-y-1"
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </Section>
 
       <Section id="history" title={IS_APP ? "আগামী রিমাইন্ডার" : "পাঠানো রিমাইন্ডার"}>
-        {IS_APP ? <UpcomingReminders /> : <Inbox id={app.id} />}
+        {IS_APP ? <UpcomingReminders /> : <Inbox id={app.id} tz={tz} />}
       </Section>
 
-      <section className="border-t border-rule pt-8 pb-6 text-[0.9rem] text-ink-3">
+      <section className="space-y-4 border-t border-rule pt-8 pb-6 text-[0.9rem] text-ink-3">
+        <Link href="/about" className="leaf flex min-h-14 items-center justify-between gap-4 p-4 !shadow-none hover:bg-paper-sunk/60">
+          <span>
+            <span className="block font-semibold text-ink">নীতিমালা ও উৎস</span>
+            <span className="block text-[0.85rem] text-ink-3">উদ্ধৃতির উৎস, হাদিসের মান ও গোপনীয়তা</span>
+          </span>
+          <IconChevron size={18} className="shrink-0 text-ink-3" />
+        </Link>
         <p>
           {IS_APP
-            ? "সব তথ্য শুধু এই ফোনেই থাকে — কোনো সার্ভারে যায় না। নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না।"
-            : "এই ডিভাইসের পরিচয়: একটি এলোমেলো কোড। নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না।"}{" "}
-          <Link href="/about" className="link">
-            নীতিমালা ও উৎস
-          </Link>
+            ? "সব তথ্য শুধু এই ফোনেই থাকে, কোনো সার্ভারে যায় না। নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না।"
+            : "এই ডিভাইসের পরিচয়: একটি এলোমেলো কোড। নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না।"}
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1">
-          <Link href="/start" className="btn btn-text !px-0">
+        <div className="flex flex-wrap items-center gap-x-6">
+          <Link href="/start" className="btn btn-text !min-h-11 !px-0">
             শুরুর সেটআপ আবার করুন
           </Link>
-          <button type="button" onClick={wipe} className="btn btn-text !px-0 !text-madder">
-            আমার সব তথ্য মুছে ফেলুন
-          </button>
+          {!confirming && (
+            <button type="button" onClick={() => setConfirming(true)} className="btn btn-text !min-h-11 !px-0 !text-madder">
+              আমার সব তথ্য মুছে ফেলুন
+            </button>
+          )}
         </div>
+        {confirming && (
+          <div className="rounded-xl bg-madder-wash p-4 text-[0.92rem] leading-7 text-madder" role="group" aria-labelledby="wipe-q">
+            <p id="wipe-q">{IS_APP ? WIPE_TEXT.app : WIPE_TEXT.web}</p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <button type="button" className="btn !bg-madder !text-on-green hover:opacity-90" onClick={() => void wipe()} disabled={wiping}>
+                {wiping ? "মোছা হচ্ছে…" : "হ্যাঁ, মুছে ফেলুন"}
+              </button>
+              {/* focus comes here, the safe choice, when the question opens */}
+              <button type="button" className="btn btn-quiet" onClick={() => setConfirming(false)} disabled={wiping} autoFocus>
+                বাতিল
+              </button>
+            </div>
+          </div>
+        )}
         <Credit className="mt-12" />
       </section>
     </div>
   );
 }
 
-function Inbox({ id }: { id: string }) {
+/** "২ ডিসে, রাত ৮:৩০": when a reminder was sent, where the user lives (no AM/PM). */
+export function sentAt(at: Date, tz?: string): string {
+  return `${bn(zoneFormat("bn-BD", tz, { day: "numeric", month: "short" }).format(at))}, ${bnClock(at, tz)}`;
+}
+
+function Inbox({ id, tz }: { id: string; tz?: string }) {
   const [items, setItems] = useState<InboxItem[] | null>(null);
   useEffect(() => {
     fetch(`/api/inbox?id=${id}`)
@@ -219,7 +296,6 @@ function Inbox({ id }: { id: string }) {
   }, [id]);
   if (!items) return <p className="text-ink-3">…</p>;
   if (!items.length) return <p className="sunk px-4 py-5 text-[0.92rem] text-ink-3">এখনো কোনো রিমাইন্ডার পাঠানো হয়নি।</p>;
-  const fmt = new Intl.DateTimeFormat("bn-BD", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   return (
     <ul className="leaf divide-y divide-rule !shadow-none">
       {items.map((it) => (
@@ -229,7 +305,7 @@ function Inbox({ id }: { id: string }) {
               <span className="block font-medium text-ink">{it.title}</span>
               <span className="text-[0.82rem] text-ink-3">{DEED_BY_ID[it.deed]?.title}</span>
             </span>
-            <span className="shrink-0 text-[0.8rem] text-ink-3">{fmt.format(new Date(it.at))}</span>
+            <span className="shrink-0 text-[0.8rem] text-ink-3">{sentAt(new Date(it.at), tz)}</span>
           </Link>
         </li>
       ))}

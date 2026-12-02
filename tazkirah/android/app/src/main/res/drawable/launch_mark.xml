@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's mark, the khatam star (src/components/ornament.tsx), in the launch screen's colors -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="90dp"
+    android:height="90dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="1.35"
+        android:scaleY="1.35">
+        <path
+            android:fillColor="@color/launch_mark"
+            android:pathData="M156,146H356A10,10 0,0 1,366 156V356A10,10 0,0 1,356 366H156A10,10 0,0 1,146 356V156A10,10 0,0 1,156 146Z" />
+        <group
+            android:pivotX="256"
+            android:pivotY="256"
+            android:rotation="45">
+            <path
+                android:fillColor="@color/launch_mark"
+                android:pathData="M156,146H356A10,10 0,0 1,366 156V356A10,10 0,0 1,356 366H156A10,10 0,0 1,146 356V156A10,10 0,0 1,156 146Z" />
+        </group>
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M196,196H316V316H196Z"
+            android:strokeColor="@color/launch_mark_cut"
+            android:strokeLineJoin="round"
+            android:strokeWidth="12" />
+        <group
+            android:pivotX="256"
+            android:pivotY="256"
+            android:rotation="45">
+            <path
+                android:fillColor="#00000000"
+                android:pathData="M196,196H316V316H196Z"
+                android:strokeColor="@color/launch_mark_cut"
+                android:strokeLineJoin="round"
+                android:strokeWidth="12" />
+        </group>
+        <path
+            android:fillColor="@color/launch_mark_cut"
+            android:pathData="M234,256A22,22 0,1 0,278 256A22,22 0,1 0,234 256Z" />
+    </group>
+</vector>

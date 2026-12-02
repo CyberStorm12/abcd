@@ -1,8 +1,7 @@
-import { DEED_BY_ID } from "@/content/deeds";
 import type { LibraryPassage } from "@/content/library-types";
-import { PRAYER_BN_OF, type Settings } from "./settings";
+import { PRAYER_BN, PRAYER_BN_OF, type Settings } from "./settings";
 import { bn } from "./bn";
-import { FOLLOW_UP_MIN, type Occurrence } from "./schedule";
+import { deedOf, FOLLOW_UP_MIN, type Occurrence } from "./schedule";
 import { IS_APP } from "./target";
 
 /** Bengali text of a passage in the user's chosen Quran translation. */
@@ -38,12 +37,14 @@ export function fullQuote(p: LibraryPassage, translation: Settings["translation"
 
 /** Notification title — describes the moment, never a religious claim. */
 export function reminderTitle(o: Pick<Occurrence, "deedId" | "prayer" | "kind">): string {
-  const deed = DEED_BY_ID[o.deedId];
+  const deed = deedOf(o.deedId);
   const p = o.prayer;
   if (o.deedId === "salah" && p) {
-    return o.kind === "followup"
-      ? `${PRAYER_BN_OF[p]} ওয়াক্ত শেষ হতে ${bn(FOLLOW_UP_MIN)} মিনিট বাকি`
-      : `${PRAYER_BN_OF[p]} সময় হয়েছে`;
+    if (o.kind !== "followup") return `${PRAYER_BN_OF[p]} সময় হয়েছে`;
+    // Isha's follow-up comes before half the night; not every school ends Isha's time there, so say only that
+    return p === "isha"
+      ? `${PRAYER_BN[p]} — রাতের অর্ধেক হতে ${bn(FOLLOW_UP_MIN)} মিনিট বাকি`
+      : `${PRAYER_BN_OF[p]} ওয়াক্ত শেষ হতে ${bn(FOLLOW_UP_MIN)} মিনিট বাকি`;
   }
   if (o.deedId === "jamaah" && p) return `মসজিদে ${PRAYER_BN_OF[p]} জামাত`;
   if (o.deedId === "jumuah") return "আজ জুমার দিন";
@@ -53,9 +54,14 @@ export function reminderTitle(o: Pick<Occurrence, "deedId" | "prayer" | "kind">)
   return deed?.title ?? "তাযকিরাহ";
 }
 
-export function reminderUrl(o: Pick<Occurrence, "deedId" | "prayer" | "kind">, ref: string): string {
+/**
+ * The reminder page for an occurrence. A prayer's link carries the day it belongs to (`day=YYYY-MM-DD`,
+ * Occurrence.day), so "prayed" marks that day even when Isha or its follow-up comes after midnight.
+ */
+export function reminderUrl(o: Pick<Occurrence, "deedId" | "prayer" | "kind"> & { day?: string }, ref: string): string {
   const q = new URLSearchParams({ d: o.deedId, ref });
   if (o.prayer) q.set("p", o.prayer);
   if (o.kind === "followup") q.set("k", "followup");
+  if (o.prayer && o.day) q.set("day", o.day);
   return `/r${IS_APP ? "/" : ""}?${q.toString()}`;
 }

@@ -1,15 +1,22 @@
 package app.tazkirah;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
+import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Plays ayahs one after another with Android's media player. Each ayah comes with the same file on
- * several servers (src/lib/recitation.ts): if one fails or stalls the next is tried, and the one that
- * worked is tried first for the following ayahs. Main thread only.
+ * several servers (src/lib/recitation.ts): if one fails or stalls the next is tried. The server that
+ * last played (by its host) is tried first for every ayah — by the reminders and the Quran reader
+ * alike, and still after the app was closed — so a server that hangs costs its wait only once.
+ * Main thread only.
  */
 final class AyahPlayer {
 
@@ -26,20 +33,31 @@ final class AyahPlayer {
 
     /** A server that hasn't started playing in this time is passed over for the next. */
     private static final long PREPARE_TIMEOUT_MS = 15_000L;
+    /** The app's audio settings on the phone: this server, and BengaliVoice's text-to-speech engine. */
+    static final String PREFS = "tazkirah_audio";
+    private static final String KEY_HOST = "host";
 
+    /** The host of the server that last played (null: none yet); loaded from PREFS once. */
+    private static String host;
+    private static boolean hostLoaded;
+
+    private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AudioAttributes attributes;
     private MediaPlayer player;
     /** Gives up on the server being prepared (only that: other posted work stays queued). */
     private Runnable stall;
     private List<List<String>> ayahs;
+    /** The current ayah's servers in the order they are tried. */
+    private List<String> order;
     private Listener listener;
     private int ayah;
-    private int server;
     private int tries;
     private boolean started;
+    private float volume = 1f;
 
-    AyahPlayer(AudioAttributes attributes) {
+    AyahPlayer(Context context, AudioAttributes attributes) {
+        this.context = context.getApplicationContext();
         this.attributes = attributes;
     }
 
@@ -51,7 +69,6 @@ final class AyahPlayer {
         ayah = 0;
         tries = 0;
         started = false;
-        server = Math.max(0, server); // keep the server that worked last time
         next();
     }
 
@@ -61,6 +78,18 @@ final class AyahPlayer {
         listener = null;
     }
 
+    /** 1 for full; lower while another app speaks over it for a moment (navigation, a notification). Kept for the ayahs after. */
+    void setVolume(float level) {
+        volume = level;
+        MediaPlayer p = player;
+        if (p == null) return;
+        try {
+            p.setVolume(level, level);
+        } catch (IllegalStateException ignored) {
+            // in an error state: the next server starts at this level
+        }
+    }
+
     private void next() {
         release();
         if (ayahs == null) return;
@@ -68,12 +97,12 @@ final class AyahPlayer {
             finish(true);
             return;
         }
-        List<String> urls = ayahs.get(ayah);
-        if (urls.isEmpty() || tries >= urls.size()) {
+        if (tries == 0) order = byHost(ayahs.get(ayah), lastHost());
+        if (tries >= order.size()) {
             finish(false);
             return;
         }
-        String url = urls.get(server % urls.size());
+        String url = order.get(tries);
         MediaPlayer p = new MediaPlayer();
         player = p;
         Runnable stalled = () -> {
@@ -81,9 +110,11 @@ final class AyahPlayer {
         };
         stall = stalled;
         p.setAudioAttributes(attributes);
+        setVolume(volume);
         p.setOnPreparedListener(mp -> {
             if (player != mp) return;
             main.removeCallbacks(stalled);
+            remember(url);
             mp.start();
             if (!started) {
                 started = true;
@@ -118,8 +149,49 @@ final class AyahPlayer {
     /** This server didn't work for this ayah: the next one. */
     private void failed() {
         tries++;
-        server++;
         next();
+    }
+
+    /** {@code urls} with the one on {@code host} first, the others after it in their own order. */
+    static List<String> byHost(List<String> urls, String host) {
+        List<String> out = new ArrayList<>(urls);
+        if (host == null) return out;
+        for (int i = 0; i < out.size(); i++) {
+            if (host.equals(hostOf(out.get(i)))) {
+                out.add(0, out.remove(i));
+                break;
+            }
+        }
+        return out;
+    }
+
+    static String hostOf(String url) {
+        try {
+            String h = new URI(url).getHost();
+            return h == null ? null : h.toLowerCase(Locale.ROOT);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String lastHost() {
+        if (!hostLoaded) {
+            hostLoaded = true;
+            host = prefs().getString(KEY_HOST, null);
+        }
+        return host;
+    }
+
+    /** This server played: try it first from now on. */
+    private void remember(String url) {
+        String h = hostOf(url);
+        if (h == null || h.equals(lastHost())) return;
+        host = h;
+        prefs().edit().putString(KEY_HOST, h).apply();
+    }
+
+    private SharedPreferences prefs() {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     private void finish(boolean ok) {

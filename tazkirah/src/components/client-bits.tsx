@@ -1,18 +1,88 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PrayerName } from "@/content/deeds";
-import { toggleTrack, useAppState } from "@/lib/store";
-import { ymdIn, ymdKey } from "@/lib/time";
-import { PRAYER_BN } from "@/lib/settings";
+import { toggleTrack, useAppState, type AppState } from "@/lib/store";
+import { dayTimes } from "@/lib/prayer";
+import { addDays, parseYmd, ymdIn, ymdKey, type YMD } from "@/lib/time";
+import { bn } from "@/lib/bn";
+import { PRAYER_BN, PRAYER_BN_OF, TRANSLATIONS, type Settings, type Translation } from "@/lib/settings";
+import { IS_APP } from "@/lib/target";
 import { IconCheck, IconCopy, IconShare } from "./icons";
 
-export function MarkPrayed({ prayer }: { prayer: PrayerName }) {
+const zoneOf = (s: Settings) => s.place?.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+const timesOf = (s: Settings, ymd: YMD) =>
+  dayTimes({ method: s.method, madhab: s.madhab, place: s.place!, hijriAdjust: s.hijriAdjust }, ymd);
+
+/** A reminder link's `day=YYYY-MM-DD` if it names a real calendar day, else null. */
+export function dayParam(v: string | null | undefined): string | null {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  return ymdKey(addDays(parseYmd(v), 0)) === v ? v : null; // "2027-02-30" is no day
+}
+
+/**
+ * The day "prayed" on a reminder page marks (contract C1): the reminder's own `day`. A link without one
+ * (from version 1.0.9) marks today, or yesterday for Isha before today's Fajr, since Isha's time lasts
+ * until Fajr. null when the reminder is for a day still to come: there is nothing to mark yet.
+ */
+export function markDay(prayer: PrayerName, param: string | null | undefined, settings: Settings, now: Date): string | null {
+  const today = ymdIn(now, zoneOf(settings));
+  const given = dayParam(param);
+  if (given) return given <= ymdKey(today) ? given : null;
+  if (prayer === "isha" && settings.place && now < timesOf(settings, today).fajr) return ymdKey(addDays(today, -1));
+  return ymdKey(today);
+}
+
+/** "" when `day` is the prayer's current day, else the words that name it ("গতকালের ", "৩ ডিসেম্বর তারিখের "). */
+export function markDayWords(prayer: PrayerName, day: string, settings: Settings, now: Date): string {
+  const current = markDay(prayer, null, settings, now)!;
+  if (day >= current) return "";
+  if (day === ymdKey(addDays(parseYmd(current), -1))) return "গতকালের ";
+  const { y, m, d } = parseYmd(day);
+  const date = new Intl.DateTimeFormat("bn-BD", { day: "numeric", month: "long", timeZone: "UTC" }).format(Date.UTC(y, m - 1, d));
+  return `${date} তারিখের `;
+}
+
+/**
+ * What "prayed" on a reminder page can do now: the day it marks (markDay), whether that prayer is
+ * ticked there, and `early` while its time hasn't come (a reminder opened ahead of it, or a sample).
+ * A tick already made can always be taken back.
+ */
+export function markState(prayer: PrayerName, param: string | null | undefined, app: Pick<AppState, "settings" | "tracks">, now: Date) {
+  const s = app.settings;
+  const day = markDay(prayer, param, s, now);
+  const start = day !== null && s.place ? timesOf(s, parseYmd(day))[prayer] : null;
+  const done = day !== null && (app.tracks[day] ?? []).includes(prayer);
+  const early = day === null || (!done && start !== null && now < start);
+  return { day, start, done, early };
+}
+
+/** "Prayed" on a salah reminder: marks the reminder's own day (markDay), and only once that prayer's time has come. */
+export function MarkPrayed({ prayer, day }: { prayer: PrayerName; day?: string }) {
   const app = useAppState();
   if (!app) return null;
-  const tz = app.settings.place?.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const day = ymdKey(ymdIn(new Date(), tz));
-  const done = (app.tracks[day] ?? []).includes(prayer);
+  return <MarkPrayedButton app={app} prayer={prayer} param={day} />;
+}
+
+function MarkPrayedButton({ app, prayer, param }: { app: AppState; prayer: PrayerName; param?: string }) {
+  const [now, setNow] = useState(() => new Date());
+  const { day, start, done, early } = markState(prayer, param, app, now);
+  const startMs = start?.getTime() ?? NaN;
+  useEffect(() => {
+    // look again when the prayer's time comes (to the second), else every half minute (the day can change)
+    const wait = startMs - Date.now();
+    const t = setTimeout(() => setNow(new Date()), wait > 0 && wait < 30_000 ? wait + 250 : 30_000);
+    return () => clearTimeout(t);
+  }, [now, startMs]);
+
+  if (day === null || early) {
+    return (
+      <button type="button" disabled className="btn btn-quiet w-full !text-ink-3 !opacity-100">
+        এখনো {PRAYER_BN_OF[prayer]} সময় হয়নি
+      </button>
+    );
+  }
+  const which = markDayWords(prayer, day, app.settings, now);
   return (
     <button
       type="button"
@@ -22,10 +92,10 @@ export function MarkPrayed({ prayer }: { prayer: PrayerName }) {
     >
       {done ? (
         <>
-          <IconCheck size={18} strokeWidth={2.2} /> {PRAYER_BN[prayer]} আদায় হয়েছে
+          <IconCheck size={18} strokeWidth={2.2} /> {`${which}${PRAYER_BN[prayer]} আদায় হয়েছে`}
         </>
       ) : (
-        `${PRAYER_BN[prayer]} আদায় করেছি`
+        `${which}${PRAYER_BN[prayer]} আদায় করেছি`
       )}
     </button>
   );
@@ -36,22 +106,27 @@ type AyahText = { n: number; ar: string; zakaria: string; taisirul: string; muhi
 /** Quran ayahs in the reader's chosen translation. */
 export function AyahTexts({ ayahs, surah }: { ayahs: AyahText[]; surah: number }) {
   const app = useAppState();
-  const t = app?.settings.translation ?? "zakaria";
+  const chosen = app?.settings.translation;
+  // a value saved by an older version that isn't a translation reads as the default
+  const t: Translation = chosen === "taisirul" || chosen === "muhiuddin" ? chosen : "zakaria";
   const en = app?.settings.showEnglish ?? false;
   return (
-    <div className="space-y-6" style={{ ["--ar-scale" as string]: app?.settings.arScale ?? 1 }}>
+    <div className="space-y-6">
       {ayahs.map((a) => (
         <div key={a.n} className="space-y-2">
           <p className="ar-quran" lang="ar">
             {a.ar} <span className="font-sans text-[0.9rem] text-gold">﴿{a.n.toLocaleString("ar-EG")}﴾</span>
           </p>
           <p className="bn-quote">
-            <span className="mr-1 align-top text-[0.75rem] text-ink-3">{surah}:{a.n}</span>
+            <span className="mr-1 align-top text-[0.75rem] text-ink-3">
+              {bn(surah)}:{bn(a.n)}
+            </span>
             {t === "taisirul" ? a.taisirul : t === "muhiuddin" ? a.muhiuddin : a.zakaria}
           </p>
           {en && <p className="en-text">{a.en}</p>}
         </div>
       ))}
+      <p className="text-[0.78rem] text-ink-3">অনুবাদ: {TRANSLATIONS[t].label}</p>
     </div>
   );
 }
@@ -62,12 +137,15 @@ export function EnglishToggleText({ text }: { text: string | null }) {
   return <p className="en-text mt-4 border-t border-rule pt-4">{text}</p>;
 }
 
+/** A small text button, 44px tall so it is easy to tap. */
+const PILL = "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[0.82rem] text-ink-3 transition hover:bg-paper-sunk hover:text-ink";
+
 export function CopyButton({ text, label = "কপি" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
       type="button"
-      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.82rem] text-ink-3 transition hover:bg-paper-sunk hover:text-ink"
+      className={PILL}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
@@ -84,22 +162,40 @@ export function CopyButton({ text, label = "কপি" }: { text: string; label?
   );
 }
 
-/** Native share sheet where available (mobile), otherwise copies the text. */
+/**
+ * The share sheet. In the app it is Android's own, with the text alone: the app has no public address
+ * to link to. On the web, the browser's, with the page's link; where there is none, it copies.
+ */
 export function ShareButton({ text, path }: { text: string; path: string }) {
   const [copied, setCopied] = useState(false);
+  const copy = async (t: string) => {
+    try {
+      await navigator.clipboard.writeText(t);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* clipboard blocked */
+    }
+  };
   return (
     <button
       type="button"
-      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.82rem] text-ink-3 transition hover:bg-paper-sunk hover:text-ink"
+      className={PILL}
       onClick={async () => {
-        const url = new URL(path, location.origin).href;
-        try {
-          if (navigator.share) await navigator.share({ text: `${text}\n\n${url}` });
-          else {
-            await navigator.clipboard.writeText(`${text}\n\n${url}`);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1600);
+        if (IS_APP) {
+          try {
+            const { Share } = await import("@capacitor/share");
+            await Share.share({ text, dialogTitle: "শেয়ার করুন" });
+          } catch (e) {
+            // closing the sheet rejects too ("Share canceled"); copy only when there was no sheet
+            if (!/cancel|in progress/i.test(e instanceof Error ? e.message : String(e))) await copy(text);
           }
+          return;
+        }
+        const withLink = `${text}\n\n${new URL(path, location.origin).href}`;
+        try {
+          if (navigator.share) await navigator.share({ text: withLink });
+          else await copy(withLink);
         } catch {
           /* dismissed */
         }
@@ -108,5 +204,17 @@ export function ShareButton({ text, path }: { text: string; path: string }) {
       <IconShare size={15} />
       {copied ? "কপি হয়েছে" : "শেয়ার"}
     </button>
+  );
+}
+
+/** কপি and শেয়ার for a reminder's passage, in the translation the page shows (`texts`: one per Quran translation). */
+export function PassageShare({ texts, citation, path }: { texts: Record<Translation, string>; citation: string; path: string }) {
+  const t = useAppState()?.settings.translation;
+  const text = t === "taisirul" ? texts.taisirul : t === "muhiuddin" ? texts.muhiuddin : texts.zakaria;
+  return (
+    <>
+      <CopyButton text={`${text}\n— ${citation}`} />
+      <ShareButton text={`“${text}”\n— ${citation}`} path={path} />
+    </>
   );
 }

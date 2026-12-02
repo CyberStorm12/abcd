@@ -42,6 +42,22 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
+/* The browser replaced its push subscription: subscribe again with the same key, and let the server swap the old address for the new one. */
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const old = event.oldSubscription;
+      const sub = event.newSubscription || (old && old.options ? await self.registration.pushManager.subscribe(old.options) : null);
+      if (!sub || !old) return;
+      await fetch("/api/push/subscribe", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ oldEndpoint: old.endpoint, subscription: sub.toJSON() }),
+      });
+    })().catch(() => {}),
+  );
+});
+
 /* ── Offline reading: static assets cache-first, visited pages network-first ── */
 const STATIC_CACHE = "tazkirah-static-v1";
 const PAGE_CACHE = "tazkirah-pages-v1";

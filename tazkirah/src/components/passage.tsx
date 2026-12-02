@@ -1,12 +1,13 @@
 import type { PassageTone } from "@/content/deeds";
 import { TONE_LABEL } from "@/lib/tone";
 import Link from "next/link";
-import { GRADE_CLASS_BN, gradeBn, graderBn, type Grade, type GradeClass } from "@/lib/grades";
+import { GRADE_CLASS_BN, gradeBn, gradeDisagreement, graderBn, realGrades, type Grade, type GradeClass } from "@/lib/grades";
 import { COLLECTION_BY_SLUG } from "@/content/collections";
 import { IconArrowUpRight } from "./icons";
 
 export function GradeBadge({ cls, grades, collection }: { cls: GradeClass; grades: Grade[]; collection: string }) {
   const meta = COLLECTION_BY_SLUG[collection];
+  const real = realGrades(grades);
   const tone =
     cls === "sahih" || cls === "hasan"
       ? "bg-green-wash text-green"
@@ -15,11 +16,13 @@ export function GradeBadge({ cls, grades, collection }: { cls: GradeClass; grade
         : "bg-paper-sunk text-ink-3";
   const title = meta?.sahihByDefault
     ? `${meta.bn}: সকল হাদিস সহীহ হিসেবে গৃহীত`
-    : grades.length
-      ? grades.map((g) => `${graderBn(g.name)}: ${gradeBn(g.grade)}`).join(" · ")
-      : "এই গ্রন্থের জন্য মান-নির্ণয় তথ্য আমাদের উৎসে নেই";
+    : real.length
+      ? real.map((g) => `${graderBn(g.name)}: ${gradeBn(g.grade)}`).join(" · ")
+      : grades.length
+        ? "এই হাদিসের মান আমাদের উৎসে উল্লেখ নেই"
+        : "এই গ্রন্থের জন্য মান-নির্ণয় তথ্য আমাদের উৎসে নেই";
   return (
-    <span title={title} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.74rem] font-semibold ${tone}`}>
+    <span title={title} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.78rem] font-semibold ${tone}`}>
       {GRADE_CLASS_BN[cls]}
     </span>
   );
@@ -30,28 +33,50 @@ export function GradeDetails({ grades, collection }: { grades: Grade[]; collecti
   if (meta?.sahihByDefault) {
     return <p className="text-[0.82rem] text-ink-3">{meta.bn}-এর সকল হাদিস সহীহ হিসেবে উম্মাহর নিকট গৃহীত।</p>;
   }
-  if (!grades.length) return <p className="text-[0.82rem] text-ink-3">এই গ্রন্থের জন্য মুহাদ্দিসদের মান-নির্ণয় আমাদের উৎসে অন্তর্ভুক্ত নেই।</p>;
+  const real = realGrades(grades);
+  if (!real.length) {
+    return (
+      <p className="text-[0.82rem] text-ink-3">
+        {grades.length ? "এই হাদিসের মান মুহাদ্দিসগণ আমাদের উৎসে উল্লেখ করেননি।" : "এই গ্রন্থের জন্য মুহাদ্দিসদের মান-নির্ণয় আমাদের উৎসে অন্তর্ভুক্ত নেই।"}
+      </p>
+    );
+  }
+  const split = gradeDisagreement(real);
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[0.82rem]">
-      {grades.map((g) => (
-        <div key={g.name} className="contents">
-          <dt className="text-ink-3">{graderBn(g.name)}</dt>
-          <dd className="font-medium text-ink-2">{gradeBn(g.grade)}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="space-y-1">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[0.82rem]">
+        {real.map((g) => (
+          <div key={g.name} className="contents">
+            <dt className="text-ink-3">{graderBn(g.name)}</dt>
+            <dd className="font-medium text-ink-2">{gradeBn(g.grade)}</dd>
+          </div>
+        ))}
+      </dl>
+      {split && <p className="text-[0.82rem] text-ink-3">{split}</p>}
+    </div>
   );
+}
+
+/**
+ * The narrator chain at the start of a Bengali hadith text, which the editions shorten with
+ * "..." / "....." (e.g. "কুতায়বা (রহঃ) ..."), or null. Not when the text before the dots already
+ * has a sentence end, a quotation or a verb of narrating: then the dots elide a later chain and
+ * the statement itself comes first (bukhari 865).
+ */
+export function chainPrefix(text: string): string | null {
+  const m = /^(.{0,220}?\.{3,}\s*)/.exec(text);
+  if (!m || /[।?!“]|‘‘|বর্ণিত|বলেছেন|ইরশাদ|শুনেছি|বললেন/.test(m[1])) return null;
+  return m[1];
 }
 
 /** Splits the Bengali hadith text so the chain of narrators reads quieter than the statement. */
 export function HadithBn({ text, className = "" }: { text: string; className?: string }) {
-  // Bengali editions mark the elided chain with "..." / "....." — dim everything up to it.
-  const m = /^(.{0,220}?\.{3,}\s*)/.exec(text);
-  if (m) {
+  const chain = chainPrefix(text);
+  if (chain) {
     return (
       <p className={`bn-text ${className}`}>
-        <span className="text-ink-3">{m[1]}</span>
-        {text.slice(m[1].length)}
+        <span className="text-ink-3">{chain}</span>
+        {text.slice(chain.length)}
       </p>
     );
   }

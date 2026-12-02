@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 import { CATEGORY_LABELS, DEEDS, type DeedCategory } from "@/content/deeds";
 import { getLibrary } from "@/server/library";
 import { refHref } from "@/lib/citation";
@@ -7,14 +8,21 @@ import { bn } from "@/lib/bn";
 import { Divider } from "@/components/ornament";
 import { MakerCard } from "@/components/credit";
 import { IconChevron } from "@/components/icons";
+import { IS_APP } from "@/lib/target";
 
 export const metadata: Metadata = { title: "নীতিমালা ও উৎস" };
+
+/** The Android app keeps everything on the phone; the website keeps reminder settings on its server. */
+const PRIVACY_APP =
+  "নাম, ফোন নম্বর, ইমেইল বা অ্যাকাউন্ট লাগে না। আপনার সব বাছাই ও তথ্য শুধু এই ফোনেই থাকে, কোনো সার্ভারে যায় না। এলাকা লাগে শুধু নামাজের সময় হিসাবের জন্য, আর ইন্টারনেট লাগে শুধু তিলাওয়াতের অডিও আনতে। “আমল” পাতা থেকে সব তথ্য মুছে ফেলা যায়।";
+const PRIVACY_WEB =
+  "নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না। ডিভাইসটি একটি এলোমেলো কোড দিয়ে চেনা হয়। এলাকা শুধু নামাজের সময় হিসাবের জন্য, আর ইমেইল শুধু যাচাইয়ের পর রিমাইন্ডার পাঠাতে ব্যবহৃত হয়। “আমল” পাতা থেকে সব তথ্য মুছে ফেলা যায়।";
 
 const SOURCES = [
   { name: "কুরআনের আরবি পাঠ (উসমানি) ও অনুবাদ", detail: "Quran.com API — ড. আবু বকর মুহাম্মাদ যাকারিয়া, তাইসীরুল কুরআন (তাওহীদ পাবলিকেশন্স), Saheeh International", href: "https://quran.com" },
   { name: "মাওলানা মুহিউদ্দীন খানের অনুবাদ", detail: "fawazahmed0/quran-api", href: "https://github.com/fawazahmed0/quran-api" },
   { name: "হাদিস: আরবি, বাংলা, ইংরেজি ও মান-নির্ণয়", detail: "fawazahmed0/hadith-api — বুখারী, মুসলিম, আবু দাউদ, তিরমিযী, নাসাঈ, ইবনে মাজাহ, মুয়াত্তা ও চল্লিশ হাদিস", href: "https://github.com/fawazahmed0/hadith-api" },
-  { name: "অন্যান্য হাদিস গ্রন্থ (আরবি ও ইংরেজি)", detail: "AhmedBaset/hadith-json (sunnah.com থেকে সংকলিত) — মুসনাদে আহমাদ, দারিমী, রিয়াদুস সালেহীন, আদাবুল মুফরাদ, বুলুগুল মারাম, মিশকাত, শামায়েল", href: "https://github.com/AhmedBaset/hadith-json" },
+  { name: "অন্যান্য হাদিস গ্রন্থ (আরবি ও ইংরেজি)", detail: "AhmedBaset/hadith-json (sunnah.com থেকে সংকলিত) — মুসনাদে আহমাদ, রিয়াদুস সালেহীন, আদাবুল মুফরাদ, বুলুগুল মারাম, মিশকাত, শামায়েল; দারিমী শুধু আরবি", href: "https://github.com/AhmedBaset/hadith-json" },
   { name: "তিলাওয়াত", detail: "মিশারি রাশিদ আল-আফাসি — everyayah.com; না পেলে একই রেকর্ডিং cdn.islamic.network, verses.quran.com বা quranicaudio.com থেকে", href: "https://everyayah.com" },
   { name: "নামাজের সময়ের হিসাব", detail: "adhan-js (জ্যোতির্বিজ্ঞানভিত্তিক হিসাব)", href: "https://github.com/batoulapps/adhan-js" },
 ];
@@ -30,12 +38,12 @@ export default function AboutPage() {
       <section className="mt-8 space-y-6">
         {[
           ["শুধু কুরআন ও হাদিস", "অ্যাপে দেখানো প্রতিটি ধর্মীয় বক্তব্য কুরআনের আয়াত বা হাদিসের মূল পাঠ থেকে হুবহু নেওয়া, রেফারেন্সসহ। আমরা নিজেরা কোনো ধর্মীয় কথা, সারাংশ, ব্যাখ্যা বা ফতোয়া লিখি না; কোনো এআই দিয়েও লেখানো হয় না। অ্যাপের নিজের লেখা অংশ (যেমন “আসরের সময় হয়েছে”) শুধু সময় বা অ্যাপের কাজ বোঝায়।"],
-          ["রিমাইন্ডারে শুধু সহীহ ও হাসান হাদিস", "সহীহ বুখারী ও সহীহ মুসলিমের হাদিস সহীহ হিসেবে গৃহীত। অন্যান্য গ্রন্থের ক্ষেত্রে উৎসে থাকা মুহাদ্দিসদের মান-নির্ণয় (প্রধানত শায়খ আলবানী) দেখানো হয়। যঈফ, মাওযূ বা মুনকার কোনো হাদিস রিমাইন্ডারে পাঠানো হয় না — বিল্ডের সময় স্বয়ংক্রিয়ভাবে যাচাই হয়।"],
-          ["হুবহু উদ্ধৃতি, যন্ত্রে যাচাই করা", "নোটিফিকেশনের ছোট জায়গায় হাদিসের মূল বক্তব্যের অংশটুকু দেখানো হয়। সেই অংশ উৎসের বাংলা পাঠের হুবহু অংশ কি না, তা প্রতিবার বিল্ডের সময় প্রোগ্রাম মিলিয়ে দেখে; না মিললে অ্যাপ তৈরিই হয় না। পূর্ণ হাদিস সবসময় এক চাপ দূরে।"],
+          ["রিমাইন্ডারে শুধু সহীহ ও হাসান হাদিস", "সহীহ বুখারী ও সহীহ মুসলিমের হাদিস সহীহ হিসেবে গৃহীত। অন্যান্য গ্রন্থের ক্ষেত্রে উৎসে থাকা মুহাদ্দিসদের মান-নির্ণয় (প্রধানত শায়খ আলবানীর) দেখানো হয়। রিমাইন্ডারে আসে শুধু সেই হাদিস, যাকে তাঁদের অধিকাংশ সহীহ বা হাসান বলেছেন এবং কেউ খুবই যঈফ, মাওযূ বা মুনকার বলেননি। কারও ভিন্নমত থাকলে তা-ও হাদিসের নিচে দেখানো হয়। রিমাইন্ডারের প্রতিটি হাদিস এভাবে যাচাই করা হয়েছে।"],
+          ["হুবহু উদ্ধৃতি", "নোটিফিকেশনের ছোট জায়গায় হাদিসের মূল বক্তব্যের অংশটুকু দেখানো হয়। প্রতিটি অংশ উৎসের বাংলা পাঠের সাথে হুবহু মিলিয়ে দেখা হয়েছে। পূর্ণ হাদিস এক চাপেই খোলা যায়।"],
           ["একই উদ্ধৃতি বারবার নয়", "প্রতিটি আমলের উদ্ধৃতিগুলো একটি নির্দিষ্ট ক্রমে ঘুরে আসে: পুরো তালিকা দেখানো শেষ না হলে কোনোটি আবার আসে না, আর তালিকা যথেষ্ট বড় হলে এক মাসের মধ্যে কোনো পুনরাবৃত্তি হয় না। কোনো নির্দিষ্ট ওয়াক্তের হাদিস (যেমন আসর-সংক্রান্ত) শুধু সেই ওয়াক্তেই আসে।"],
-          ["অনুবাদ", "কুরআনের অনুবাদগুলো পরিচিত আলেমদের করা; অনুবাদকের টীকা-চিহ্ন (ব্যাখ্যা) বাদ দেওয়া হয়েছে। অনুবাদ মূল আরবির অর্থ বোঝার সহায়ক — মূল সবসময় পাশে দেওয়া থাকে।"],
-          ["“হাদিসে উদ্ধৃত আয়াত”", "কোনো হাদিসের আরবি পাঠে একটি আয়াতের শব্দাবলি হুবহু থাকলে প্রোগ্রাম তা মিলিয়ে দেখায়। এটি তাফসির বা ব্যাখ্যা নয় — শুধু দুই মূল পাঠের শাব্দিক মিল।"],
-          ["গোপনীয়তা", "নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না। ডিভাইসটি একটি এলোমেলো কোড দিয়ে চেনা হয়। এলাকা শুধু নামাজের সময় হিসাবের জন্য, আর ইমেইল শুধু যাচাইয়ের পর রিমাইন্ডার পাঠাতে ব্যবহৃত হয়। “আমল” পাতা থেকে সব তথ্য মুছে ফেলা যায়।"],
+          ["অনুবাদ", "কুরআনের অনুবাদগুলো পরিচিত আলেমদের করা; অনুবাদকের টীকা-চিহ্ন (ব্যাখ্যা) বাদ দেওয়া হয়েছে। কুরআন ও হাদিসের উৎস-অনুবাদে কয়েকটি টাইপের ভুল ছিল, যেমন “শান্তি” আর “শাস্তি” গুলিয়ে যাওয়া বা ভাঙা অক্ষর। এমন প্রতিটি ভুল আরবি মূলের সাথে মিলিয়ে ঠিক করা হয়েছে; এর বাইরে একটি শব্দও বদলানো হয়নি। রিমাইন্ডারের হাদিসে উৎস-ওয়েবসাইটের বানানের টীকা, যেমন “সালাত (নামায/নামাজ)”-এর বন্ধনীর অংশ, রাখা হয় না। অনুবাদ মূল আরবির অর্থ বোঝার সহায়ক; মূল সবসময় পাশে দেওয়া থাকে।"],
+          ["“হাদিসে উদ্ধৃত আয়াত”", "কোনো হাদিসের আরবি পাঠে একটি আয়াতের শব্দাবলি হুবহু থাকলে প্রোগ্রাম তা মিলিয়ে দেখায়। এটি তাফসির বা ব্যাখ্যা নয়, শুধু দুই মূল পাঠের শাব্দিক মিল।"],
+          ["গোপনীয়তা", IS_APP ? PRIVACY_APP : PRIVACY_WEB],
         ].map(([t, d]) => (
           <div key={t}>
             <h2 className="font-semibold text-ink">{t}</h2>
@@ -43,7 +51,7 @@ export default function AboutPage() {
           </div>
         ))}
         <p className="rounded-xl bg-madder-wash px-4 py-3 text-[0.92rem] leading-7 text-madder">
-          রিমাইন্ডারের জন্য উদ্ধৃতিগুলো আমরা বেছে নিয়েছি ও মূল পাঠের সাথে মিলিয়েছি; তবু কোনো ভুল চোখে পড়লে জানাবেন। মাসআলা বা ফতোয়ার জন্য বিজ্ঞ আলেমের শরণাপন্ন হোন।
+          রিমাইন্ডারের জন্য উদ্ধৃতিগুলো আমরা বেছে নিয়েছি ও মূল পাঠের সাথে মিলিয়েছি। মাসআলা বা ফতোয়ার জন্য বিজ্ঞ আলেমের শরণাপন্ন হোন।
         </p>
       </section>
 
@@ -72,7 +80,7 @@ export default function AboutPage() {
           রিমাইন্ডারে যা পাঠানো হয়
         </h2>
         <p className="mt-1 mb-6 text-[0.92rem] text-ink-3">
-          {bn(DEEDS.length)}টি আমলের জন্য মোট {bn(totalPassages)}টি যাচাই করা উদ্ধৃতি — আমলে চাপ দিয়ে তালিকা খুলুন, যেকোনো উদ্ধৃতিতে চাপ দিয়ে মূল পাঠ দেখুন।
+          {bn(DEEDS.length)}টি আমলের জন্য মোট {bn(totalPassages)}টি যাচাই করা উদ্ধৃতি। আমলে চাপ দিয়ে তালিকা খুলুন, যেকোনো উদ্ধৃতিতে চাপ দিয়ে মূল পাঠ দেখুন।
         </p>
         <div className="space-y-8">
           {cats.map((c) => (
@@ -82,15 +90,27 @@ export default function AboutPage() {
                 {DEEDS.filter((d) => d.category === c).map((d) => {
                   const list = lib.deeds[d.id] ?? [];
                   const count = (t: string) => list.filter((p) => p.tone === t).length;
+                  // the counts go under the title: beside it they push narrow phones sideways
+                  const parts = [
+                    <>{bn(list.length)}টি</>,
+                    count("warning") > 0 && <span className="text-madder">{bn(count("warning"))} সতর্কবাণী</span>,
+                    count("virtue") > 0 && <span className="text-green">{bn(count("virtue"))} ফজিলত</span>,
+                    count("guidance") > 0 && <>{bn(count("guidance"))} নির্দেশনা</>,
+                  ].filter(Boolean);
                   return (
                     <details key={d.id} className="group">
-                      <summary className="flex cursor-pointer list-none items-baseline gap-3 py-3 [&::-webkit-details-marker]:hidden">
-                        <IconChevron size={15} className="shrink-0 self-center text-ink-3 transition-transform group-open:rotate-90" />
-                        <span className="font-semibold text-ink">{d.title}</span>
-                        <span className="ml-auto shrink-0 text-[0.8rem] text-ink-3">
-                          {bn(list.length)}টি · <span className="text-madder">{bn(count("warning"))} সতর্কবাণী</span> ·{" "}
-                          <span className="text-green">{bn(count("virtue"))} ফজিলত</span>
-                          {count("guidance") > 0 && <> · {bn(count("guidance"))} নির্দেশনা</>}
+                      <summary className="flex cursor-pointer list-none items-start gap-3 py-3 [&::-webkit-details-marker]:hidden">
+                        <IconChevron size={15} className="mt-1.5 shrink-0 text-ink-3 transition-transform group-open:rotate-90" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-semibold text-ink">{d.title}</span>
+                          <span className="block text-[0.8rem] text-ink-3">
+                            {parts.map((part, i) => (
+                              <Fragment key={i}>
+                                {i > 0 && " · "}
+                                {part}
+                              </Fragment>
+                            ))}
+                          </span>
                         </span>
                       </summary>
                       <div className="flex flex-wrap gap-1.5 pb-4 pl-7">

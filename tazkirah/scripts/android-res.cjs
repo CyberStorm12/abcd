@@ -1,6 +1,7 @@
 /**
- * Generates Android launcher icons, the notification icon and splash screens
- * into android/app/src/main/res from the app's khatam-star mark.
+ * Generates Android launcher icons and the notification icon into
+ * android/app/src/main/res from the app's khatam-star mark. The launch screen is a vector
+ * (res/drawable/splash.xml with launch_mark.xml), so it needs no images.
  *   node scripts/android-res.cjs   (needs the playwright package on NODE_PATH)
  */
 const { chromium } = require("playwright");
@@ -29,23 +30,13 @@ for (const [d, f] of Object.entries(DENS)) {
   jobs.push([`mipmap-${d}/ic_launcher_foreground.png`, F, F, star(PAPER, GREEN, 0.62)]);
   jobs.push([`drawable-${d}/ic_stat_tazkirah.png`, N, N, statIcon]);
 }
-for (const dir of fs.readdirSync(RES).filter((x) => x.startsWith("drawable"))) {
-  const file = path.join(RES, dir, "splash.png");
-  if (!fs.existsSync(file)) continue;
-  const buf = fs.readFileSync(file);
-  const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20); // PNG IHDR
-  jobs.push([`${dir}/splash.png`, w, h, null]);
-}
 
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage();
   for (const [rel, w, h, body] of jobs) {
     await page.setViewportSize({ width: w, height: h });
-    const s = Math.min(w, h) * 0.26;
-    const html = body
-      ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="${w}" height="${h}">${body}</svg>`
-      : `<div style="width:${w}px;height:${h}px;background:${PAPER};display:grid;place-items:center"><svg viewBox="0 0 512 512" width="${s}" height="${s}">${star(GREEN, PAPER, 1.35)}</svg></div>`;
+    const html = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="${w}" height="${h}">${body}</svg>`;
     await page.setContent(`<html><body style="margin:0;background:transparent">${html}</body></html>`);
     fs.mkdirSync(path.join(RES, path.dirname(rel)), { recursive: true });
     await page.screenshot({ path: path.join(RES, rel), omitBackground: true, clip: { x: 0, y: 0, width: w, height: h } });

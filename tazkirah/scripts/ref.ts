@@ -38,7 +38,8 @@ if (args[0] === "--search" || args[0] === "--quran") {
     } else {
       const h = r.hadith;
       const grades = h.grades.map((g) => `${g.name}: ${g.grade}`).join("; ");
-      console.log(`■ ${key} — ${r.collectionName} [${h.grade_class}] ${grades}`);
+      const merged = h.alias ? ` (merged into ${h.ref} in the source)` : h.merged ? ` (holds ${h.merged.join(", ")})` : "";
+      console.log(`■ ${key}${merged} — ${r.collectionName} [${h.grade_class}] ${grades}`);
       console.log(`  BN: ${cut(h.bn, LEN)}`);
       if (process.env.EN || !h.bn) console.log(`  EN: ${cut(h.en, LEN)}`);
     }

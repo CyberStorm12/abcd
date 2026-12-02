@@ -1,9 +1,13 @@
-import type { PrayerName } from "@/content/deeds";
+import { DEED_BY_ID, type PrayerName } from "@/content/deeds";
 
 export type Tone = "warning" | "virtue" | "both";
 export type Translation = "zakaria" | "taisirul" | "muhiuddin";
 
 export type Place = { lat: number; lng: number; label: string; tz: string };
+
+/** Prayer-time calculation methods (their names and parameters are in prayer.ts). */
+export const METHOD_IDS = ["karachi", "mwl", "ummalqura", "egyptian", "dubai", "qatar", "kuwait", "singapore", "isna", "moonsighting", "turkey"] as const;
+export type MethodId = (typeof METHOD_IDS)[number];
 
 /** Everything the reminder engine needs — mirrored to the server. */
 export type Settings = {
@@ -61,19 +65,25 @@ export const PRAYER_BN_OF: Record<PrayerName, string> = {
 };
 export const PRAYERS: PrayerName[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 
-/** Basic shape validation for settings arriving from the client. */
+/**
+ * Validation for settings arriving from the client (and for every profile read back from the server's
+ * database). Deeds and methods must be real ones: a name like "constructor" or "__proto__" would
+ * otherwise reach a lookup table's prototype and break the scheduler.
+ */
 export function sanitizeSettings(input: unknown): Settings {
   const s = (input && typeof input === "object" ? input : {}) as Partial<Settings>;
   const str = (v: unknown, max = 64) => (typeof v === "string" ? v.slice(0, max) : "");
   const time = (v: unknown) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+  // hasOwnProperty, not Object.hasOwn: the app also runs in old Android WebViews
+  const isDeed = (k: unknown): k is string => typeof k === "string" && Object.prototype.hasOwnProperty.call(DEED_BY_ID, k);
   const prayers: Record<string, PrayerName[]> = {};
   for (const [k, v] of Object.entries(s.prayers ?? {})) {
-    if (Array.isArray(v)) prayers[str(k, 32)] = v.filter((p): p is PrayerName => PRAYERS.includes(p as PrayerName));
+    if (isDeed(k) && Array.isArray(v)) prayers[k] = [...new Set(v.filter((p): p is PrayerName => PRAYERS.includes(p as PrayerName)))];
   }
   const times: Record<string, string> = {};
   for (const [k, v] of Object.entries(s.times ?? {})) {
     const t = time(v);
-    if (t) times[str(k, 32)] = t;
+    if (isDeed(k) && t) times[k] = t;
   }
   const place = s.place;
   const validPlace =
@@ -87,18 +97,18 @@ export function sanitizeSettings(input: unknown): Settings {
       ? { lat: place.lat, lng: place.lng, label: str(place.label, 80), tz: place.tz }
       : null;
   return {
-    deeds: Array.isArray(s.deeds) ? s.deeds.map((d) => str(d, 32)).filter(Boolean).slice(0, 50) : [],
+    deeds: Array.isArray(s.deeds) ? [...new Set(s.deeds.filter(isDeed))] : [],
     prayers,
     times,
     tone: s.tone === "virtue" || s.tone === "both" ? s.tone : "warning",
     followUp: s.followUp !== false,
     place: validPlace,
-    method: str(s.method, 24) || "karachi",
+    method: (METHOD_IDS as readonly unknown[]).includes(s.method) ? (s.method as MethodId) : "karachi",
     madhab: s.madhab === "shafi" ? "shafi" : "hanafi",
     hijriAdjust: Number.isInteger(s.hijriAdjust) ? Math.max(-2, Math.min(2, s.hijriAdjust as number)) : 0,
     translation: s.translation === "taisirul" || s.translation === "muhiuddin" ? s.translation : "zakaria",
     showEnglish: Boolean(s.showEnglish),
-    arScale: typeof s.arScale === "number" ? Math.max(0.8, Math.min(1.6, s.arScale)) : 1,
+    arScale: typeof s.arScale === "number" && Number.isFinite(s.arScale) ? Math.max(0.8, Math.min(1.6, s.arScale)) : 1,
   };
 }
 

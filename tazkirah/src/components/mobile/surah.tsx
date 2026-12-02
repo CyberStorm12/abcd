@@ -18,14 +18,9 @@ export function MobileSurah({ surah }: { surah: SurahMeta }) {
       .catch(() => setAyahs([]));
   }, [surah.id]);
 
-  // content arrives after the browser's own #ayah jump, so scroll once it's there
-  useEffect(() => {
-    if (!ayahs?.length || !location.hash) return;
-    document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({ block: "start" });
-  }, [ayahs]);
-
+  // ReaderProvider goes to the link's #ayah once the ayahs are on the page (observeKey)
   return (
-    <ReaderProvider surah={surah.id} total={surah.ayah_count} observeKey={ayahs?.length ?? 0}>
+    <ReaderProvider key={surah.id} surah={surah.id} total={surah.ayah_count} observeKey={ayahs?.length ?? 0}>
       <article className="mx-auto max-w-3xl px-4 pt-6 sm:px-6">
         <SurahHeader surah={surah} />
         {ayahs ? <AyahItems ayahs={ayahs} /> : <div className="min-h-[60vh]" aria-busy />}

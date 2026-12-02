@@ -40,7 +40,7 @@ export default function HadithIndex() {
                       <span className="min-w-0 flex-1">
                         <span className="block font-semibold text-ink group-hover:text-green">{c.name_bn}</span>
                         <span className="mt-0.5 block text-[0.8rem] text-ink-3">
-                          {bn(c.total.toLocaleString("en-US"))} হাদিস · {c.has_bn ? "বাংলা অনুবাদসহ" : "আরবি ও ইংরেজি"}
+                          {bn(c.total.toLocaleString("en-US"))} হাদিস · {c.has_bn ? "বাংলা অনুবাদসহ" : c.has_en ? "আরবি ও ইংরেজি" : "শুধু আরবি"}
                         </span>
                       </span>
                       <span className="font-arabic text-[1.25rem] text-ink-2" lang="ar" dir="rtl">

@@ -9,7 +9,10 @@ export function HadithCard({ h, standalone = false }: { h: Hadith; standalone?: 
     <HadithItem
       collection={h.collection}
       standalone={standalone}
-      h={{ ref: h.ref, n: h.in_chapter, chapter: h.chapter, ar: h.ar, bn: h.bn, en: h.en, g: h.grade_class, gr: h.grades, q }}
+      h={{
+        ref: h.ref, n: h.in_chapter, chapter: h.chapter, ar: h.ar, bn: h.bn, en: h.en,
+        g: h.grade_class, gr: h.grades, q, alias: h.alias, merged: h.merged,
+      }}
     />
   );
 }

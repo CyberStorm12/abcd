@@ -53,11 +53,11 @@ final class ReminderWindow {
 
     private ReminderWindow() {}
 
-    /** Puts a reminder over the screen, or replaces the one already there. */
-    static void show(Context context, String json, int seconds) {
+    /** Puts a reminder over the screen, or replaces the one already there. Whether a reminder is on screen (or its full-screen notification posted). */
+    static boolean show(Context context, String json, int seconds) {
         if (view != null) {
             if (view.bind(json, seconds)) keepAwake();
-            return;
+            return true;
         }
         app = context.getApplicationContext();
         ReminderView v = new ReminderView(app, new ReminderView.Host() {
@@ -74,15 +74,14 @@ final class ReminderWindow {
                 hide();
             }
         });
-        if (!v.bind(json, seconds)) return;
+        if (!v.bind(json, seconds)) return false;
         params = layout(v);
         try {
             windows().addView(v, params);
         } catch (RuntimeException e) {
             // the permission was withdrawn meanwhile: a full-screen notification is what's left
             params = null;
-            ReminderActivity.notifyFullScreen(app, json);
-            return;
+            return ReminderAlarmReceiver.notifyFullScreen(app, json);
         }
         view = v;
         added = true;
@@ -95,6 +94,7 @@ final class ReminderWindow {
         }
         watch();
         keepAwake();
+        return true;
     }
 
     static void hide() {
@@ -179,12 +179,13 @@ final class ReminderWindow {
         }
     }
 
-    /** A call has started: off the screen now, back (with a fresh countdown) once the call is over. */
+    /** A call has started: off the screen now, back (with a fresh countdown) once the call is over, even a long one. */
     private static void stepAsideForCall() {
         if (view == null) return;
         String json = view.json();
+        RecitationService.stop(app); // no reminder audio under a call, even where Android doesn't stop it
         hide();
-        ReminderStore.armRetry(app, json);
+        ReminderStore.armRetryShown(app, json);
     }
 
     /* ─────────────── window ─────────────── */

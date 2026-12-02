@@ -4,7 +4,7 @@ import { SURAH_NAMES_BN } from "@/content/surah-names";
 import { toArabicDigits } from "@/lib/arabic";
 import { quranHref } from "@/lib/hrefs";
 import { bn } from "@/lib/bn";
-import { AyahActions, AyahTr, PlaySurah } from "./quran-reader";
+import { AyahActions, AyahTr, PlaySurah, ReadingSettings, ReadLink, TranslationCredit } from "./quran-reader";
 import { AyahNumber, Divider } from "./ornament";
 import { IconBack, IconChevron } from "./icons";
 
@@ -16,10 +16,13 @@ export type AyahRow = { id: number; ayah: number; ar: string; bn: string; links:
 export function SurahHeader({ surah }: { surah: SurahMeta }) {
   return (
     <>
-      <Link href="/quran" className="inline-flex items-center gap-1 text-[0.88rem] text-ink-3 hover:text-ink">
-        <IconBack size={16} /> সূরার তালিকা
-      </Link>
-      <header className="rise mt-6 mb-10 text-center">
+      <div className="flex items-center justify-between gap-3">
+        <Link href="/quran" className="inline-flex min-h-11 items-center gap-1 text-[0.88rem] text-ink-3 hover:text-ink">
+          <IconBack size={16} /> সূরার তালিকা
+        </Link>
+        <ReadingSettings />
+      </div>
+      <header className="rise mt-3 mb-10 text-center">
         <p className="font-quran text-[3rem] leading-tight text-ink" lang="ar" dir="rtl">
           {surah.name_ar}
         </p>
@@ -45,8 +48,8 @@ export function AyahItems({ ayahs }: { ayahs: AyahRow[] }) {
   return (
     <ol className="divide-y divide-rule">
       {ayahs.map((a) => (
-        <li key={a.id} id={String(a.ayah)} data-ayah={a.ayah} className="scroll-mt-20 py-7">
-          <AyahActions n={a.ayah} id={a.id} arabic={a.ar} linkCount={a.links} lead={<AyahNumber n={a.ayah} />} />
+        <li key={a.id} id={String(a.ayah)} data-ayah={a.ayah} className="py-7">
+          <AyahActions n={a.ayah} id={a.id} arabic={a.ar} tr={a.bn} linkCount={a.links} lead={<AyahNumber n={a.ayah} />} />
           <p className="ar-quran" lang="ar">
             {a.ar}
             <span className="mx-1 inline-block">{"۝" + toArabicDigits(a.ayah)}</span>
@@ -65,28 +68,28 @@ export function SurahNav({ id }: { id: number }) {
     <>
       <nav className="mt-10 grid grid-cols-2 gap-3 border-t border-rule pt-6" aria-label="সূরা নেভিগেশন">
         {id > 1 ? (
-          <Link href={quranHref(id - 1)} className="leaf flex items-center gap-2 p-4 !shadow-none hover:!border-rule-strong">
+          <ReadLink surah={id - 1} href={quranHref(id - 1)} className="leaf flex items-center gap-2 p-4 !shadow-none hover:!border-rule-strong">
             <IconBack size={18} className="text-ink-3" />
             <span>
               <span className="eyebrow block">আগের সূরা</span>
               <span className="font-semibold">{SURAH_NAMES_BN[id - 2]}</span>
             </span>
-          </Link>
+          </ReadLink>
         ) : (
           <span />
         )}
         {id < 114 && (
-          <Link href={quranHref(id + 1)} className="leaf flex items-center justify-end gap-2 p-4 text-right !shadow-none hover:!border-rule-strong">
+          <ReadLink surah={id + 1} href={quranHref(id + 1)} className="leaf flex items-center justify-end gap-2 p-4 text-right !shadow-none hover:!border-rule-strong">
             <span>
               <span className="eyebrow block">পরের সূরা</span>
               <span className="font-semibold">{SURAH_NAMES_BN[id]}</span>
             </span>
             <IconChevron size={18} className="text-ink-3" />
-          </Link>
+          </ReadLink>
         )}
       </nav>
       <p className="mt-6 text-center text-[0.78rem] text-ink-3">
-        অনুবাদ: ড. আবু বকর মুহাম্মাদ যাকারিয়া (ডিফল্ট) · তিলাওয়াত: মিশারি রাশিদ আল-আফাসি (everyayah.com ও বিকল্প সার্ভার)
+        <TranslationCredit /> · তিলাওয়াত: মিশারি রাশিদ আল-আফাসি
       </p>
     </>
   );

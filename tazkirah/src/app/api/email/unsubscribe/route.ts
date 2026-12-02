@@ -1,23 +1,22 @@
-import { unsubscribeEmailToken } from "@/server/appdb";
+import { emailOfToken, unsubscribeEmailToken } from "@/server/appdb";
+import { linkPage } from "@/server/mailer";
 
-function page(message: string) {
-  return new Response(
-    `<!doctype html><html lang="bn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>তাযকিরাহ</title>
-<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#f3ede2;color:#1e1b15;font-family:'Noto Sans Bengali',sans-serif">
-<main style="max-width:420px;padding:32px;text-align:center"><p style="color:#1d4f3e;font-weight:600">◆ তাযকিরাহ</p><h1 style="font-size:22px;line-height:1.6">${message}</h1>
-<p><a href="/amal" style="color:#2b6a53">সেটিংসে যান</a></p></main></body></html>`,
-    { headers: { "content-type": "text/html; charset=utf-8" } },
-  );
-}
+const tokenOf = (req: Request) => new URL(req.url).searchParams.get("token") ?? "";
 
+/** The link in every reminder email. It only asks: mail scanners open links (HEAD comes here too). */
 export async function GET(req: Request) {
-  const token = new URL(req.url).searchParams.get("token") ?? "";
-  return page(unsubscribeEmailToken(token) ? "ইমেইল রিমাইন্ডার বন্ধ করা হয়েছে।" : "লিংকটি আর কার্যকর নয়।");
+  const token = tokenOf(req);
+  const found = emailOfToken(token);
+  if (!found) return linkPage("লিংকটি আর কার্যকর নয়।");
+  if (found.status === "none") return linkPage("ইমেইল রিমাইন্ডার বন্ধ আছে।");
+  return linkPage("ইমেইল রিমাইন্ডার বন্ধ করবেন?", {
+    action: `/api/email/unsubscribe?token=${encodeURIComponent(token)}`,
+    label: "হ্যাঁ, বন্ধ করুন",
+    fields: { "List-Unsubscribe": "One-Click" },
+  });
 }
 
-/** RFC 8058 one-click unsubscribe from mail clients. */
+/** The button above, and RFC 8058 one-click unsubscribe from mail clients: a page, never a redirect. */
 export async function POST(req: Request) {
-  const token = new URL(req.url).searchParams.get("token") ?? "";
-  unsubscribeEmailToken(token);
-  return new Response(null, { status: 204 });
+  return linkPage(unsubscribeEmailToken(tokenOf(req)) ? "ইমেইল রিমাইন্ডার বন্ধ করা হয়েছে।" : "লিংকটি আর কার্যকর নয়।");
 }

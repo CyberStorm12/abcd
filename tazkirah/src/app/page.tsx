@@ -1,22 +1,21 @@
-import { Today } from "@/components/today";
+import { WebHome } from "@/components/today";
 import { passageOfTheDay } from "@/server/library";
 import { resolveRef } from "@/server/corpus";
 import { citeBn, refHref } from "@/lib/citation";
+import { dhakaDayIndex } from "@/lib/daily";
 import { DEED_BY_ID } from "@/content/deeds";
 
 export const revalidate = 3600;
 
 export default function HomePage() {
-  const dayIndex = Math.floor((Date.now() + 6 * 3600_000) / 86_400_000); // Asia/Dhaka calendar day
-  const pick = passageOfTheDay(dayIndex);
-  const daily = pick
-    ? {
-        deedTitle: DEED_BY_ID[pick.deedId]?.title ?? "",
-        passage: pick.passage,
-        citation: citeBn(pick.passage.ref),
-        href: refHref(pick.passage.ref),
-      }
-    : null;
+  // the reader's own day (WebHome picks it) is at most one day either side of Dhaka's, even with the 1 h ISR lag
+  const base = dhakaDayIndex();
+  const dailies = [base - 1, base, base + 1].flatMap((day) => {
+    const pick = passageOfTheDay(day);
+    return pick
+      ? [{ day, deedTitle: DEED_BY_ID[pick.deedId]?.title ?? "", passage: pick.passage, citation: citeBn(pick.passage.ref), href: refHref(pick.passage.ref) }]
+      : [];
+  });
 
   // 73:19 — the word تَذْكِرَة (tadhkirah) that gives the app its name
   const EPIGRAPH = "q:73:19";
@@ -26,5 +25,5 @@ export default function HomePage() {
       ? { ar: ep.ayahs[0].ar, bn: ep.ayahs[0].bn_zakaria, citation: citeBn(EPIGRAPH), href: refHref(EPIGRAPH) }
       : null;
 
-  return <Today daily={daily} epigraph={epigraph} />;
+  return <WebHome dailies={dailies} epigraph={epigraph} />;
 }

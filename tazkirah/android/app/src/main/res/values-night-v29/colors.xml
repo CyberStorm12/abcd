@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The launch screen in the phone's dark theme, as the page draws itself then (src/app/globals.css).
+         Android 10+ only: the web view takes a dark theme from the phone only from then on. -->
+    <color name="launch_background">#10130F</color>
+    <color name="launch_mark">#93C4AA</color>
+    <color name="launch_mark_cut">#10130F</color>
+</resources>

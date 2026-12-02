@@ -1,26 +1,59 @@
+import { bn } from "./bn";
+
 export type Grade = { name: string; grade: string };
 /** sahih/hasan = acceptable; mauquf = statement of a Companion/Successor, not the Prophet ﷺ. */
 export type GradeClass = "sahih" | "hasan" | "daif" | "mauquf" | "unknown";
 
+/** Gradings that rule a narration out, whoever else accepts it. */
+const SEVERE = /very\s*da['’]?if|mawdu|fabricat|munkar|ba+til/i;
+
 export function classifyGrade(grade: string): GradeClass {
   const g = grade.toLowerCase();
-  if (/(mawdu|munkar|da['’]?if|shadh|malool|very da)/.test(g)) return "daif";
-  if (/(maqtu|mauquf|muquf|mursal)/.test(g)) return "mauquf";
+  // a mursal is attributed to the Prophet ﷺ, but the Companion is missing from its chain
+  if (/(mawdu|munkar|da['’]?if|shadh|malool|very da|ba+til|mursal)/.test(g)) return "daif";
+  if (/(maqtu|mauquf|muquf)/.test(g)) return "mauquf";
   if (g.includes("hasan")) return "hasan";
   if (g.includes("sahih")) return "sahih";
   return "unknown";
 }
 
+/** Gradings that say something: the sources write "-" where a grader gave none. */
+export function realGrades(grades: Grade[]): Grade[] {
+  return grades.filter((g) => g.grade.trim() !== "" && g.grade.trim() !== "-");
+}
+
 /**
- * One summary class per narration. Al-Albani's verdict is preferred because it is
- * the one most commonly cited alongside these editions; if any grader calls the
- * narration weak or fabricated we never mark it acceptable.
+ * One summary class per narration:
+ *  - daif if any grader calls it very weak, fabricated, munkar or batil;
+ *  - daif if weak gradings outnumber the sound ones (sahih, hasan and mauquf together);
+ *  - otherwise Al-Albani's verdict, the one most often cited with these editions,
+ *    else the first grader's. A narration can be sahih or hasan with one weak grading;
+ *    GradeDetails shows every grading.
  */
 export function summarizeGrades(grades: Grade[], sahihByDefault = false): GradeClass {
   if (sahihByDefault) return "sahih";
-  if (!grades.length) return "unknown";
-  const primary = grades.find((g) => g.name === "Al-Albani") ?? grades[0];
-  return classifyGrade(primary.grade);
+  const real = realGrades(grades);
+  if (!real.length) return "unknown";
+  if (real.some((g) => SEVERE.test(g.grade))) return "daif";
+  const classes = real.map((g) => classifyGrade(g.grade));
+  const weak = classes.filter((c) => c === "daif").length;
+  const sound = classes.filter((c) => c === "sahih" || c === "hasan" || c === "mauquf").length;
+  if (weak > sound) return "daif";
+  const albani = real.find((g) => g.name === "Al-Albani");
+  const primary = [albani, ...real].find((g) => g && classifyGrade(g.grade) !== "unknown");
+  return primary ? classifyGrade(primary.grade) : "unknown";
+}
+
+/** One short line when some graders call a narration weak and others sahih or hasan, else null. */
+export function gradeDisagreement(grades: Grade[]): string | null {
+  const classes = realGrades(grades).map((g) => classifyGrade(g.grade));
+  const weak = classes.filter((c) => c === "daif").length;
+  const accepted = classes.filter((c) => c === "sahih" || c === "hasan").length;
+  if (!weak || !accepted) return null;
+  // "most" is more than half of all the gradings shown
+  if (weak * 2 > classes.length) return "অধিকাংশ মুহাদ্দিস একে যঈফ বলেছেন।";
+  if (accepted * 2 > classes.length) return "অধিকাংশ মুহাদ্দিস একে সহীহ বা হাসান বলেছেন।";
+  return "এর মান নিয়ে মুহাদ্দিসদের মতভেদ আছে।";
 }
 
 const GRADER_BN: Record<string, string> = {
@@ -32,9 +65,22 @@ const GRADER_BN: Record<string, string> = {
   "Bashar Awad Maarouf": "বাশশার আওয়াদ মারূফ",
   "Muhammad Muhyi Al-Din Abdul Hamid": "মুহিউদ্দীন আবদুল হামীদ",
   "Muhammad Fouad Abd al-Baqi": "ফুয়াদ আবদুল বাকী",
+  "Salim al-Hilali": "সালিম আল-হিলালী",
 };
 
 const TERM_BN: [RegExp, string][] = [
+  // Zubair Ali Zai's references: "Sahih Muslim (274 After 421)", "(1891 Mukhtasar)", "Agreed Upon"
+  [/(\d+)\s+after\s+(\d+)/gi, "$1, $2-এর পরে"],
+  [/\bafter\b/gi, "পরে"],
+  [/\bthrough last\b/gi, "শেষ সূত্রে"],
+  [/\bmukhtasar\b/gi, "সংক্ষেপে"],
+  [/\bwitness\b/gi, "শাহিদ"],
+  [/agreed upon/gi, "মুত্তাফাকুন আলাইহি"],
+  [/\bbukhari\b/gi, "বুখারী"],
+  [/\bmuslim\b/gi, "মুসলিম"],
+  [/\band\b/gi, "ও"],
+  [/\bba+til\b/gi, "বাতিল"],
+  [/،/g, ","],
   [/very da['’]?if/gi, "খুবই যঈফ"],
   [/da['’]?if/gi, "যঈফ"],
   [/hasan/gi, "হাসান"],
@@ -60,7 +106,7 @@ export function graderBn(name: string) {
 export function gradeBn(grade: string) {
   let out = grade.trim();
   for (const [re, bnText] of TERM_BN) out = out.replace(re, bnText);
-  return out;
+  return bn(out.replace(/\s{2,}/g, " "));
 }
 
 export const GRADE_CLASS_BN: Record<GradeClass, string> = {

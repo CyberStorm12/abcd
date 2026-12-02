@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { parseJump, searchHadith, searchQuran, splitSnippet } from "@/server/search";
+import { TOPICS, detectScript, splitQuery, type Script } from "@/lib/search-shared";
 import { COLLECTION_BY_SLUG } from "@/content/collections";
 import { SURAH_NAMES_BN } from "@/content/surah-names";
 import { GRADE_CLASS_BN } from "@/lib/grades";
@@ -10,15 +11,12 @@ import { IconArrowUpRight, IconSearch } from "@/components/icons";
 
 export const metadata: Metadata = { title: "খুঁজুন" };
 
-const TOPICS = [
-  "নামাজ", "রোজা", "যাকাত", "হজ", "পিতামাতা", "ধৈর্য", "তাওবা", "দান", "গীবত", "মিথ্যা",
-  "সুদ", "প্রতিবেশী", "জান্নাত", "জাহান্নাম", "কবর", "কিয়ামত", "দোয়া", "অহংকার", "ইয়াতীম", "শোকর",
-];
 const PER = 15;
+const TEXT_CLASS: Record<Script, string> = { bn: "bn-text", en: "en-text", ar: "ar-hadith" };
 
-function Snippet({ text, className = "" }: { text: string; className?: string }) {
+function Snippet({ text, script, className = "" }: { text: string; script: Script; className?: string }) {
   return (
-    <span className={className}>
+    <span className={`${TEXT_CLASS[script]} ${className}`} lang={script === "bn" ? undefined : script} dir={script === "ar" ? "rtl" : undefined}>
       {splitSnippet(text).map((seg, i) =>
         seg.hit ? (
           <mark key={i} className="hit">
@@ -32,18 +30,25 @@ function Snippet({ text, className = "" }: { text: string; className?: string })
   );
 }
 
-type Search = Promise<{ q?: string; tab?: string; page?: string; sahih?: string }>;
+/** A repeated parameter (?q=a&q=b) arrives as an array: take the first. */
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+
+type Search = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function SearchPage({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
-  const q = (sp.q ?? "").trim().slice(0, 120);
-  const tab = sp.tab === "quran" || sp.tab === "hadith" ? sp.tab : "all";
-  const page = Math.max(1, Number(sp.page) || 1);
-  const acceptedOnly = sp.sahih === "1";
+  const q = first(sp.q).trim().slice(0, 120);
+  const tabParam = first(sp.tab);
+  const tab = tabParam === "quran" || tabParam === "hadith" ? tabParam : "all";
+  const page = Math.max(1, Math.floor(Number(first(sp.page))) || 1);
+  const acceptedOnly = first(sp.sahih) === "1";
   const jump = q ? parseJump(q) : null;
+  const script = detectScript(q);
+  const words = q ? [...new Set(splitQuery(q, script).map((w) => w.raw))] : [];
 
-  const quran = q && tab !== "hadith" ? searchQuran(q, tab === "quran" ? PER : 6, tab === "quran" ? (page - 1) * PER : 0) : null;
-  const hadith = q && tab !== "quran" ? searchHadith(q, { limit: tab === "hadith" ? PER : 8, offset: tab === "hadith" ? (page - 1) * PER : 0, acceptedOnly }) : null;
+  const quran = words.length && tab !== "hadith" ? searchQuran(q, tab === "quran" ? PER : 6, tab === "quran" ? (page - 1) * PER : 0) : null;
+  const hadith = words.length && tab !== "quran" ? searchHadith(q, { limit: tab === "hadith" ? PER : 8, offset: tab === "hadith" ? (page - 1) * PER : 0, acceptedOnly }) : null;
+  const nothing = tab === "all" && words.length > 1 && quran?.total === 0 && hadith?.total === 0 && !acceptedOnly;
   const href = (o: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
     const merged = { q, tab, sahih: acceptedOnly ? "1" : undefined, ...o };
@@ -54,7 +59,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
   return (
     <div className="rise mx-auto max-w-3xl px-4 pt-8 sm:px-6">
       <h1 className="display text-[2rem] text-ink">খুঁজুন</h1>
-      <p className="mt-1 text-[0.92rem] text-ink-3">কুরআন ও হাদিসে — বাংলা, ইংরেজি বা আরবিতে। শুধু মূল পাঠ দেখানো হয়, কোনো ব্যাখ্যা নয়।</p>
+      <p className="mt-1 text-[0.92rem] text-ink-3">বাংলা, ইংরেজি বা আরবিতে লিখে কুরআন ও হাদিসে খুঁজুন। শুধু মূল পাঠ দেখানো হয়, কোনো ব্যাখ্যা নয়।</p>
 
       <form action="/search" className="relative mt-6" role="search">
         <IconSearch size={20} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-3" />
@@ -67,6 +72,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
           aria-label="খোঁজার শব্দ"
         />
         {tab !== "all" && <input type="hidden" name="tab" value={tab} />}
+        {acceptedOnly && <input type="hidden" name="sahih" value="1" />}
       </form>
 
       {!q && (
@@ -81,23 +87,25 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
           </div>
           <p className="mt-8 text-[0.88rem] leading-7 text-ink-3">
             সরাসরি যেতে লিখুন: <span className="font-medium text-ink-2">২:২৫৫</span> (সূরা:আয়াত), <span className="font-medium text-ink-2">বুখারী ৫২৭</span>,{" "}
-            <span className="font-medium text-ink-2">muslim 82a</span>, <span className="font-medium text-ink-2">তিরমিযী ২৬২১</span>
+            <span className="font-medium text-ink-2">মুসলিম ৮২ক</span>, <span className="font-medium text-ink-2">তিরমিযী ২৬২১</span>
           </p>
         </section>
       )}
 
-      {q && (
-        <>
-          {jump && (
-            <Link href={jump.href} className="leaf mt-6 flex items-center justify-between p-4 !shadow-none hover:!border-rule-strong">
-              <span>
-                <span className="eyebrow block">সরাসরি যান</span>
-                <span className="font-semibold text-ink">{jump.label}</span>
-              </span>
-              <IconArrowUpRight className="text-green-2" />
-            </Link>
-          )}
+      {q && jump && (
+        <Link href={jump.href} className="leaf mt-6 flex items-center justify-between p-4 !shadow-none hover:!border-rule-strong">
+          <span>
+            <span className="eyebrow block">সরাসরি যান</span>
+            <span className="font-semibold text-ink">{jump.label}</span>
+          </span>
+          <IconArrowUpRight className="text-green-2" />
+        </Link>
+      )}
 
+      {q && !words.length && !jump && <p className="mt-6 text-ink-3">খোঁজার মতো কোনো শব্দ পাওয়া যায়নি। একটি শব্দ লিখে আবার খুঁজুন।</p>}
+
+      {words.length > 0 && (
+        <>
           <div className="mt-6 flex flex-wrap items-center gap-2 border-b border-rule pb-4">
             {(["all", "quran", "hadith"] as const).map((t) => (
               <Link key={t} href={href({ tab: t, page: undefined })} className="chip" aria-current={tab === t ? "page" : undefined}>
@@ -110,6 +118,19 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
               </Link>
             )}
           </div>
+
+          {nothing && (
+            <div className="mt-6">
+              <p className="text-ink-3">সব শব্দ একসাথে কোথাও মেলেনি। আলাদা করে খুঁজে দেখুন:</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {words.map((w) => (
+                  <Link key={w} href={`/search?q=${encodeURIComponent(w)}`} className="chip">
+                    {w}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
 
           {quran && (
             <section className="mt-6" aria-labelledby="rq">
@@ -126,7 +147,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
                       <span className="text-[0.82rem] font-semibold text-green-2">
                         সূরা {SURAH_NAMES_BN[a.surah - 1]} {bn(a.surah)}:{bn(a.ayah)}
                       </span>
-                      <Snippet text={a.snippet} className="bn-text mt-1 block group-hover:text-ink" />
+                      <Snippet text={a.snippet} script={script} className="mt-1 block group-hover:text-ink" />
                     </Link>
                   </li>
                 ))}
@@ -146,7 +167,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
                   হাদিস <span className="text-[0.9rem] text-ink-3">· {bn(hadith.total)}টি</span>
                 </h2>
               )}
-              {hadith.total === 0 && <p className="py-4 text-ink-3">হাদিসে মেলেনি।</p>}
+              {hadith.total === 0 && <p className="py-4 text-ink-3">{acceptedOnly ? "সহীহ বা হাসান হাদিসে মেলেনি।" : "হাদিসে মেলেনি।"}</p>}
               <ul className="divide-y divide-rule">
                 {hadith.hits.map((h) => (
                   <li key={h.id}>
@@ -156,14 +177,14 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
                           {COLLECTION_BY_SLUG[h.collection]?.bn} {bnHadithNumber(h.ref)}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${
+                          className={`rounded-full px-2 py-0.5 text-[0.78rem] font-semibold ${
                             h.grade_class === "sahih" || h.grade_class === "hasan" ? "bg-green-wash text-green" : h.grade_class === "daif" ? "bg-madder-wash text-madder" : "bg-paper-sunk text-ink-3"
                           }`}
                         >
                           {GRADE_CLASS_BN[h.grade_class]}
                         </span>
                       </span>
-                      <Snippet text={h.snippet} className={`mt-1 block ${h.has_bn ? "bn-text" : "en-text"}`} />
+                      <Snippet text={h.snippet} script={script} className="mt-1 block" />
                     </Link>
                   </li>
                 ))}

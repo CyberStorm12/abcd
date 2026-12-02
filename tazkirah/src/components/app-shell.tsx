@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { IS_APP } from "@/lib/target";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { IconAmal, IconMoon, IconMushaf, IconScroll, IconSearch, IconSun, IconToday } from "./icons";
 import { Mark } from "./ornament";
 import { applyTheme, needsSetup, update, useAppState } from "@/lib/store";
@@ -20,46 +20,187 @@ function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" || pathname.startsWith("/r") : pathname.startsWith(href);
 }
 
+/** A reminder's page: open even while the Android app's setup is still to be done. */
+export function isReminderPath(path: string) {
+  return path === "/r" || path.startsWith("/r/") || path.startsWith("/r?");
+}
+
+/**
+ * Where the Android app goes once its state is known: the page a WebView reload left (`resume`,
+ * see page.mobile.tsx), unless the setup is still to be done; then only the setup or a reminder.
+ * null: stay where it is.
+ */
+export function landing(path: string, resume: string | null, gated: boolean): string | null {
+  const allowed = (p: string) => !gated || p.startsWith("/start") || isReminderPath(p);
+  if (resume && allowed(resume)) return resume;
+  return allowed(path) ? null : "/start";
+}
+
+/** The page's background (globals.css --paper), light and dark: the browser's bar colour on the web. */
+const PAPER = { light: "#f3ede2", dark: "#10130f" };
+
+/** Web: the browser's bar colour follows the theme picked here; null: the phone's (each tag's media). */
+function setThemeColor(dark: boolean | null) {
+  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+    const own = m.media.includes("dark") ? PAPER.dark : PAPER.light;
+    m.content = dark === null ? own : dark ? PAPER.dark : PAPER.light;
+  });
+}
+
+/**
+ * Android 15+ (WebView 140+), where the page is drawn under the status and navigation bars: light bar
+ * icons over a dark page, dark ones over a light page. Always an explicit style, as Capacitor re-applies
+ * the last one on a configuration change. Where the page isn't under the bars they keep their own
+ * colour, set when the app started, and Capacitor's style for it is left alone.
+ */
+let barsStyle = "";
+function setBars(pageDark: boolean) {
+  const style = pageDark ? "DARK" : "LIGHT";
+  if (style === barsStyle) return;
+  barsStyle = style;
+  import("@capacitor/core")
+    .then(({ SystemBars, SystemBarsStyle }) =>
+      SystemBars.setStyle({ style: style === "DARK" ? SystemBarsStyle.Dark : SystemBarsStyle.Light }),
+    )
+    .catch(() => {
+      barsStyle = "";
+    });
+}
+
+/** Calls `fn` when the phone's light/dark theme changes (older Safari has only addListener). */
+function onPhoneTheme(mq: MediaQueryList, fn: () => void): () => void {
+  if ("addEventListener" in mq) {
+    mq.addEventListener("change", fn);
+    return () => mq.removeEventListener("change", fn);
+  }
+  (mq as MediaQueryList).addListener(fn);
+  return () => (mq as MediaQueryList).removeListener(fn);
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const app = useAppState();
   const onStart = pathname.startsWith("/start");
-  // Android app: until the setup is done, the setup is all there is (no tabs, no other page)
+  const onReminder = isReminderPath(pathname);
+  // Android app: until the setup is done, the setup is all there is (no tabs, no other page but a reminder's)
   const gated = app !== null && needsSetup(app);
   const bare = onStart || gated;
   const router = useRouter();
+  const resumed = useRef(false);
+  // Android: an invisible box the size of the safe-area insets, which are not 0 once the page is under the bars
+  const insets = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (IS_APP) {
       // offline app: reminders are local notifications scheduled on the phone
       void import("@/lib/local-notify").then((m) => m.startLocalReminders((url) => router.push(url)));
-      try {
-        const resume = sessionStorage.getItem("tz:resume");
-        if (resume) {
-          sessionStorage.removeItem("tz:resume");
-          router.replace(resume);
-        }
-      } catch {
-        /* storage unavailable */
-      }
       return;
     }
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
+    // web push: once per load, check that reminders can still arrive (permission, subscription, server key)
+    void import("@/lib/push").then((m) => m.checkPush()).catch(() => {});
   }, [router]);
 
+  // Android's back button: back through the pages, and out of the app (to the background) from the first one.
+  // The setup handles it itself (onboarding.tsx); every listener hears each press.
   useEffect(() => {
-    if (app) applyTheme(app.theme);
+    if (!IS_APP) return;
+    let handle: { remove: () => Promise<void> } | undefined;
+    let gone = false;
+    import("@capacitor/app")
+      .then(async ({ App }) => {
+        const h = await App.addListener("backButton", ({ canGoBack }) => {
+          if (window.location.pathname.startsWith("/start")) return;
+          // an open sheet closes first, as Esc closes it
+          const sheet = document.querySelector<HTMLDialogElement>("dialog[open]");
+          if (sheet) {
+            sheet.close();
+            return;
+          }
+          if (canGoBack) window.history.back();
+          else void App.minimizeApp();
+        });
+        if (gone) void h.remove();
+        else handle = h;
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+      void handle?.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!app) return;
+    const theme = app.theme;
+    applyTheme(theme);
+    const phone = window.matchMedia("(prefers-color-scheme: dark)");
+    const probe = insets.current;
+    const sync = () => {
+      const dark = theme === "dark" || (theme !== "light" && phone.matches);
+      if (!IS_APP) setThemeColor(theme === "light" || theme === "dark" ? dark : null);
+      else if (probe && probe.offsetWidth + probe.offsetHeight > 0) setBars(dark);
+    };
+    sync();
+    const stop = onPhoneTheme(phone, sync);
+    if (!IS_APP) return stop;
+    // the page goes under the bars once Capacitor passes their insets through, and the phone's theme may
+    // have changed while the app was away
+    const sized = typeof ResizeObserver === "function" && probe ? new ResizeObserver(sync) : null;
+    if (sized && probe) sized.observe(probe, { box: "border-box" });
+    const back = () => {
+      if (document.visibilityState === "visible") sync();
+    };
+    window.addEventListener("resize", sync);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      stop();
+      sized?.disconnect();
+      window.removeEventListener("resize", sync);
+      document.removeEventListener("visibilitychange", back);
+    };
   }, [app?.theme]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the Arabic text size on every page (the root layout's script sets it before the first paint)
+  useEffect(() => {
+    const scale = app?.settings.arScale;
+    if (typeof scale === "number" && scale >= 0.8 && scale <= 1.6) document.documentElement.style.setProperty("--ar-scale", String(scale));
+    else if (app) document.documentElement.style.removeProperty("--ar-scale");
+  }, [app?.settings.arScale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!IS_APP || app === null) return;
     // set before first paint by the root layout's script; cleared once the setup is complete
     if (gated) document.documentElement.setAttribute("data-setup", "pending");
     else document.documentElement.removeAttribute("data-setup");
-    if (gated && !onStart) router.replace("/start");
-  }, [app === null, gated, onStart, router]); // eslint-disable-line react-hooks/exhaustive-deps
+    // once: the page a WebView reload left (page.mobile.tsx)
+    let resume: string | null = null;
+    if (!resumed.current) {
+      resumed.current = true;
+      try {
+        resume = sessionStorage.getItem("tz:resume");
+        sessionStorage.removeItem("tz:resume");
+      } catch {
+        /* storage unavailable */
+      }
+    }
+    const to = landing(pathname, resume, gated);
+    if (to === "/start") {
+      // the page the gate stands in front of opens once the setup is done (onboarding.tsx's finish)
+      const held = resume ?? window.location.pathname + window.location.search + window.location.hash;
+      const page = held.split(/[?#]/)[0];
+      if (page !== "/" && !page.startsWith("/start") && !isReminderPath(page)) {
+        try {
+          sessionStorage.setItem("tz:after-setup", held);
+        } catch {
+          /* storage unavailable */
+        }
+      }
+    }
+    if (to) router.replace(to);
+  }, [app === null, gated, pathname, router]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nextTheme = () => {
     const dark =
@@ -99,7 +240,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={nextTheme}
-            className="grid size-10 place-items-center rounded-full text-ink-2 transition hover:bg-paper-sunk hover:text-ink"
+            className="grid size-11 shrink-0 place-items-center rounded-full text-ink-2 transition hover:bg-paper-sunk hover:text-ink"
             aria-label="আলো/অন্ধকার থিম"
           >
             <IconSun size={20} className="theme-sun" />
@@ -108,7 +249,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className={bare ? "" : "pb-nav"}>{gated && !onStart ? null : children}</main>
+      <main className={gated && onReminder ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]" : bare ? "" : "pb-nav"}>
+        {gated && !onStart && !onReminder ? null : children}
+      </main>
+
+      {IS_APP && (
+        <div
+          ref={insets}
+          aria-hidden
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            visibility: "hidden",
+            pointerEvents: "none",
+            padding: "env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)",
+          }}
+        />
+      )}
+
+      {/* a reminder tapped while the setup is still to be done */}
+      {gated && onReminder && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+          <div className="mx-auto flex max-w-2xl justify-end px-4 py-3 sm:px-6">
+            <Link href="/start" replace className="btn btn-primary px-8">
+              সেটআপ শেষ করুন
+            </Link>
+          </div>
+        </div>
+      )}
 
       {!bare && (
         <nav
@@ -123,7 +292,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Link
                     href={href}
                     aria-current={active ? "page" : undefined}
-                    className={`relative flex h-full flex-col items-center justify-center gap-0.5 text-[0.74rem] font-medium transition ${
+                    className={`relative flex h-full flex-col items-center justify-center gap-0.5 text-[0.8rem] font-medium transition ${
                       active ? "text-green" : "text-ink-3 hover:text-ink-2"
                     }`}
                   >

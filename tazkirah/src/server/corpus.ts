@@ -51,6 +51,10 @@ export type Hadith = {
   en: string | null;
   grades: Grade[];
   grade_class: GradeClass;
+  /** The number that was asked for, when the source merged it into this record (bukhari 299 → 301). */
+  alias?: string;
+  /** Every number this record holds, in order, when the source merged several (["299", "300", "301"]). */
+  merged?: string[];
 };
 
 export type Collection = {
@@ -60,9 +64,13 @@ export type Collection = {
   name_ar: string;
   total: number;
   has_bn: number;
+  has_en: number;
   graded: number;
   grp: "sihah" | "other" | "forty";
 };
+
+/** Narrations per page on the web chapter pages (book/[num]). */
+export const CHAPTER_PAGE_SIZE = 25;
 
 export type Chapter = {
   collection: string;
@@ -141,23 +149,77 @@ export function getChapter(collection: string, num: number): Chapter | undefined
 }
 
 export function chapterHadiths(collection: string, num: number, offset = 0, limit = 30): Hadith[] {
-  return (
-    corpus()
-      .prepare(`SELECT ${HADITH_COLS} FROM hadith WHERE collection = ? AND chapter = ? ORDER BY seq LIMIT ? OFFSET ?`)
-      .all(collection, num, limit, offset) as HadithRow[]
-  ).map(toHadith);
+  return withMerged(
+    collection,
+    (
+      corpus()
+        .prepare(`SELECT ${HADITH_COLS} FROM hadith WHERE collection = ? AND chapter = ? ORDER BY seq, id LIMIT ? OFFSET ?`)
+        .all(collection, num, limit, offset) as HadithRow[]
+    ).map(toHadith),
+  );
 }
 
+let aliasTable: boolean | null = null;
+/** hadith_alias exists in databases built since merged numbers were recorded. */
+function hasAliases(): boolean {
+  aliasTable ??= Boolean(corpus().prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'hadith_alias'`).get());
+  return aliasTable;
+}
+
+/** Fills `merged` for records the source holds under several numbers (one collection). */
+function withMerged(collection: string, list: Hadith[]): Hadith[] {
+  if (!list.length || !hasAliases()) return list;
+  const rows = corpus()
+    .prepare(
+      `SELECT a.canonical, a.ref, a.seq, h.seq AS canonical_seq FROM hadith_alias a
+       JOIN hadith h ON h.collection = a.collection AND h.ref = a.canonical
+       WHERE a.collection = ? AND a.canonical IN (${list.map(() => "?").join(",")})`,
+    )
+    .all(collection, ...list.map((h) => h.ref)) as { canonical: string; ref: string; seq: number; canonical_seq: number }[];
+  if (!rows.length) return list;
+  const byCanonical = new Map<string, { ref: string; seq: number }[]>();
+  for (const r of rows) {
+    const refs = byCanonical.get(r.canonical) ?? [{ ref: r.canonical, seq: r.canonical_seq }];
+    refs.push({ ref: r.ref, seq: r.seq });
+    byCanonical.set(r.canonical, refs);
+  }
+  return list.map((h) => {
+    const refs = byCanonical.get(h.ref);
+    return refs ? { ...h, merged: refs.sort((a, b) => a.seq - b.seq).map((r) => r.ref) } : h;
+  });
+}
+
+/**
+ * A narration by its cited number. A number the source merged into another record
+ * (bukhari 2172 → 2173) returns that record, with `alias` set to the number asked for.
+ */
 export function getHadith(collection: string, ref: string): Hadith | undefined {
-  const row = corpus()
-    .prepare(`SELECT ${HADITH_COLS} FROM hadith WHERE collection = ? AND ref = ?`)
-    .get(collection, ref) as HadithRow | undefined;
-  return row && toHadith(row);
+  const db = corpus();
+  const byRef = db.prepare(`SELECT ${HADITH_COLS} FROM hadith WHERE collection = ? AND ref = ?`);
+  const row = byRef.get(collection, ref) as HadithRow | undefined;
+  if (row) return withMerged(collection, [toHadith(row)])[0];
+  if (!hasAliases()) return undefined;
+  const alias = db.prepare(`SELECT canonical FROM hadith_alias WHERE collection = ? AND ref = ?`).get(collection, ref) as
+    | { canonical: string }
+    | undefined;
+  const canonical = alias && (byRef.get(collection, alias.canonical) as HadithRow | undefined);
+  return canonical ? { ...withMerged(collection, [toHadith(canonical)])[0], alias: ref } : undefined;
 }
 
 export function getHadithById(id: number): Hadith | undefined {
   const row = corpus().prepare(`SELECT ${HADITH_COLS} FROM hadith WHERE id = ?`).get(id) as HadithRow | undefined;
-  return row && toHadith(row);
+  return row && withMerged(row.collection, [toHadith(row)])[0];
+}
+
+/** 1-based position of a narration in its chapter, in the order the chapter pages list them. */
+export function chapterPosition(h: Pick<Hadith, "id" | "collection" | "chapter">): number {
+  const r = corpus()
+    .prepare(
+      `SELECT COUNT(*) AS n FROM hadith x, (SELECT seq FROM hadith WHERE id = ?) me
+       WHERE x.collection = ? AND x.chapter = ? AND (x.seq < me.seq OR (x.seq = me.seq AND x.id <= ?))`,
+    )
+    .get(h.id, h.collection, h.chapter, h.id) as { n: number };
+  return Math.max(1, r.n);
 }
 
 /** Neighbouring narrations for prev/next navigation. */
@@ -184,6 +246,11 @@ export function hadithsQuotingAyah(ayahId: number, limit = 40): LinkedHadith[] {
       )
       .all(ayahId, limit) as (HadithRow & { coverage: number })[]
   ).map((r) => ({ ...toHadith(r), coverage: r.coverage }));
+}
+
+/** The ayah's Arabic as normalised words (see lib/arabic.ts), as used to find quotations. */
+export function getAyahPlain(id: number): string | undefined {
+  return (corpus().prepare(`SELECT ar_plain FROM ayah WHERE id = ?`).get(id) as { ar_plain: string } | undefined)?.ar_plain;
 }
 
 export function ayahsQuotedInHadith(hadithId: number): (Ayah & { coverage: number })[] {

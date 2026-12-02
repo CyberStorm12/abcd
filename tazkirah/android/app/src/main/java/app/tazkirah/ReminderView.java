@@ -3,6 +3,7 @@ package app.tazkirah;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -71,6 +72,11 @@ final class ReminderView extends FrameLayout {
     private final Runnable recitationChanged = this::showSilence;
     private String json;
     private JSONObject current;
+    /**
+     * The reminder brings audio: room for "অডিও থামান" is kept all the while it is shown, so the
+     * passage doesn't move when the audio starts or stops.
+     */
+    private boolean audible;
     /** Seconds still to wait, as shown on the button; 0 once it can be closed. */
     private int secondsLeft;
     /** An OnBackInvokedCallback on Android 13+ (typed loosely: the class doesn't exist before). */
@@ -87,17 +93,20 @@ final class ReminderView extends FrameLayout {
         silence = text(14, INK_2, true);
         silence.setText("অডিও থামান");
         silence.setGravity(Gravity.CENTER);
-        silence.setPadding(dp(16), dp(8), dp(16), dp(8));
+        // a touch target of 48dp at least; the pill is drawn 6dp inside it, around the text at any font size
+        silence.setPadding(dp(16), dp(10), dp(16), dp(10));
+        silence.setMinHeight(dp(48));
+        silence.setMinWidth(dp(48));
         GradientDrawable pill = new GradientDrawable();
         pill.setColor(0x00000000);
         pill.setStroke(dp(1), RULE);
         pill.setCornerRadius(dp(20));
-        silence.setBackground(pill);
+        silence.setBackground(new InsetDrawable(pill, 0, dp(6), 0, dp(6)));
         silence.setVisibility(View.GONE);
         silence.setOnClickListener(v -> RecitationService.stop(getContext()));
         LinearLayout.LayoutParams silenceAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         silenceAt.gravity = Gravity.END;
-        silenceAt.setMargins(0, dp(12), pad, 0);
+        silenceAt.setMargins(0, dp(6), pad, 0);
         column.addView(silence, silenceAt);
 
         ScrollView scroll = new ScrollView(context);
@@ -168,6 +177,7 @@ final class ReminderView extends FrameLayout {
         quote.setText("“" + r.optString("text") + "”");
         citation.setText("— " + r.optString("citation"));
         open.setVisibility(r.optString("url").isEmpty() ? View.GONE : View.VISIBLE);
+        audible = RecitationService.hasAudio(getContext(), json);
         showSilence();
         handler.removeCallbacksAndMessages(null);
         secondsLeft = Math.max(0, Math.min(seconds, READ_SECONDS));
@@ -200,7 +210,7 @@ final class ReminderView extends FrameLayout {
 
     private void showSilence() {
         boolean on = current != null && RecitationService.isReciting(current.optInt("id"));
-        silence.setVisibility(on ? View.VISIBLE : View.GONE);
+        silence.setVisibility(on ? View.VISIBLE : audible ? View.INVISIBLE : View.GONE);
     }
 
     private boolean isRead() {

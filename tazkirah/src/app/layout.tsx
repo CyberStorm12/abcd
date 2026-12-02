@@ -32,13 +32,15 @@ export const viewport: Viewport = {
 };
 
 /**
- * Before first paint (no flash): the saved theme, and — in the Android app — whether the setup is
- * still to be done, which hides the app's tabs until it is (see needsSetup in lib/store.ts).
+ * Before first paint (no flash): the saved theme and Arabic text size (as AppShell sets them), and —
+ * in the Android app — whether the setup is still to be done, which hides the app's tabs until it is
+ * (see needsSetup in lib/store.ts).
  */
 const setupCheck = IS_APP
   ? `if(!(s.onboarded&&s.setup>=${SETUP_VERSION}))document.documentElement.setAttribute("data-setup","pending");`
   : "";
-const themeScript = `(function(){try{var s=JSON.parse(localStorage.getItem("tazkirah:v1")||"{}"),t=s.theme;if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);${setupCheck}}catch(e){}})()`;
+const arScale = `var a=s.settings&&s.settings.arScale;if(typeof a==="number"&&a>=0.8&&a<=1.6)document.documentElement.style.setProperty("--ar-scale",String(a));`;
+const themeScript = `(function(){try{var s=JSON.parse(localStorage.getItem("tazkirah:v1")||"{}"),t=s.theme;if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);${arScale}${setupCheck}}catch(e){}})()`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -16,9 +16,19 @@
     </style>
 
 
+    <!-- The launch screen, light or dark as the phone is (colors.xml, values-night-v29) -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
-        <item name="windowSplashScreenBackground">#F3EDE2</item>
+        <item name="windowSplashScreenBackground">@color/launch_background</item>
+    </style>
+
+    <!-- ...or as the theme picked in the app, when that differs (Android 13+, see MainActivity; values-v33 too) -->
+    <style name="AppTheme.NoActionBarLaunch.Light">
+        <item name="windowSplashScreenBackground">@color/launch_background_light</item>
+    </style>
+
+    <style name="AppTheme.NoActionBarLaunch.Dark">
+        <item name="windowSplashScreenBackground">@color/launch_background_dark</item>
     </style>
 
     <!-- Full-screen reminder: translucent, so Android can blur whatever is behind it -->

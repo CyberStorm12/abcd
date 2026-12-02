@@ -6,9 +6,10 @@
  * corpus and writes the library the app reads:
  *  1. Every passage is a Quran ayah (range) or a hadith in the corpus.
  *  2. Hadith must be graded sahih or hasan (Bukhari/Muslim are sahih).
- *  3. `excerpt` must be an exact substring of the Bengali source text (Abu Bakr
- *     Zakaria translation for Quran; corpus Bengali for hadith). It is what a
- *     lock-screen notification shows; the full text is one tap away.
+ *  3. `excerpt` must be an exact substring of the Bengali text as reminders show it
+ *     (Abu Bakr Zakaria translation for Quran; corpus Bengali for hadith), with the
+ *     reviewed corrections of scripts/data/errata.ts. It is what a lock-screen
+ *     notification shows; the full text is one tap away.
  *
  * tone — judged on the text the user sees (the excerpt, or the ayah):
  *   "warning"  = it states a consequence of neglecting the deed (or of the sin):
@@ -79,7 +80,7 @@ export const DEEDS: Deed[] = [
   {
     id: "jumuah",
     title: "জুমার নামাজ",
-    blurb: "শুক্রবার জোহরের দুই ঘণ্টা আগে",
+    blurb: "শুক্রবার যোহরের দুই ঘণ্টা আগে",
     category: "fard",
     schedule: { type: "prayer", prayers: ["dhuhr"], offsetMin: -120, days: [5] },
   },
@@ -130,7 +131,7 @@ export const DEEDS: Deed[] = [
   {
     id: "salawat",
     title: "দরুদ পাঠ",
-    blurb: "প্রতিদিন, শুক্রবারে বিশেষ করে",
+    blurb: "প্রতিদিন দুপুরে",
     category: "habit",
     schedule: { type: "time", time: "13:00" },
   },
@@ -231,4 +232,5 @@ export const DEEDS: Deed[] = [
   },
 ];
 
-export const DEED_BY_ID = Object.fromEntries(DEEDS.map((d) => [d.id, d]));
+// no prototype: an id taken from a link (/r?d=constructor) finds nothing rather than Object's own members
+export const DEED_BY_ID: Record<string, Deed> = Object.assign(Object.create(null) as Record<string, Deed>, Object.fromEntries(DEEDS.map((d) => [d.id, d])));

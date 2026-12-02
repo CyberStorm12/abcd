@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -10,6 +10,7 @@ const tmp = mkdtempSync(path.join(os.tmpdir(), "tazkirah-test-"));
 process.env.APP_DB = path.join(tmp, "app.db");
 process.env.SCHEDULER = "off";
 process.env.SMTP_URL = "";
+after(() => rmSync(tmp, { recursive: true, force: true }));
 const outbox = path.join(process.cwd(), ".mail-outbox");
 const mailsSince = (t: number) => {
   try {
@@ -77,6 +78,64 @@ test("reminder engine: due reminders go out once, follow-ups respect the tracker
   assert.ok(unsubscribeEmailToken(getProfile(id)!.email_token!));
   const later = occurrencesOn(settings, { y: 2026, m: 12, d: 4 })[0];
   assert.equal(await tick(new Date(later.at.getTime() + 60_000)), 0, "nothing after unsubscribe");
+});
 
-  rmSync(tmp, { recursive: true, force: true });
+test("tahajjud goes out when the night's last third begins before midnight", async () => {
+  const { upsertProfile, setPendingEmail, verifyEmailToken, inboxFor, deleteProfile } = await import("@/server/appdb");
+  const { tick } = await import("@/server/scheduler");
+  const { occurrencesOn } = await import("@/lib/schedule");
+  const { DEFAULT_SETTINGS } = await import("@/lib/settings");
+  const { addDays, hhmmIn, parseYmd, ymdIn, ymdKey, zonedTime } = await import("@/lib/time");
+
+  // Harbin in June: the last third of the night that belongs to the next day begins before midnight
+  const tz = "Asia/Shanghai";
+  const settings = { ...DEFAULT_SETTINGS, deeds: ["tahajjud"], place: { lat: 45.8, lng: 126.53, label: "Harbin", tz } };
+  let o: ReturnType<typeof occurrencesOn>[number] | undefined;
+  for (let d = { y: 2027, m: 6, d: 1 }; !o && d.m === 6; d = addDays(d, 1)) {
+    const x = occurrencesOn(settings, d)[0];
+    if (x && ymdKey(ymdIn(x.at, tz)) !== x.day && hhmmIn(x.at, tz) < "23:40") o = x;
+  }
+  assert.ok(o, "a June night in Harbin whose last third begins before 23:40");
+
+  const id = randomUUID();
+  upsertProfile(id, settings);
+  verifyEmailToken(setPendingEmail(id, "night@example.com"));
+  assert.equal(await tick(new Date(o.at.getTime() + 60_000)), 1, "sent a minute after it begins");
+  assert.equal(await tick(zonedTime(parseYmd(o.day), "00:01", tz)), 0, "and not again after midnight");
+  const inbox = inboxFor(id);
+  assert.equal(inbox.length, 1);
+  assert.equal(inbox[0].deed, "tahajjud");
+  deleteProfile(id);
+});
+
+test("one profile's unusable settings don't stop the reminders of profiles after it", async () => {
+  const { appdb, upsertProfile, setPendingEmail, verifyEmailToken, inboxFor, deleteProfile } = await import("@/server/appdb");
+  const { tick } = await import("@/server/scheduler");
+  const { occurrencesOn } = await import("@/lib/schedule");
+  const { DEFAULT_SETTINGS } = await import("@/lib/settings");
+
+  const place = { lat: 23.8103, lng: 90.4125, label: "ঢাকা", tz: "Asia/Dhaka" };
+  // rows as an older server could have stored them, written before the profile they must not hold up
+  const bad = [
+    JSON.stringify({ ...DEFAULT_SETTINGS, deeds: ["salah"], method: "constructor", place }),
+    // as JSON text: in an object literal "__proto__" would set the prototype instead of a key
+    `{"deeds":["constructor","__proto__","toString"],"prayers":{"__proto__":["fajr"],"constructor":["isha"]},"method":"__proto__","place":${JSON.stringify(place)}}`,
+    "{not json",
+  ];
+  const badIds = bad.map((settings) => {
+    const id = randomUUID();
+    appdb()
+      .prepare(`INSERT INTO profile (id, settings, email, email_status, email_token, created_at, updated_at) VALUES (?, ?, ?, 'verified', ?, 0, 0)`)
+      .run(id, settings, `${id}@example.com`, randomUUID());
+    return id;
+  });
+  const victim = randomUUID();
+  const settings = { ...DEFAULT_SETTINGS, deeds: ["salah"], prayers: { salah: ["dhuhr" as const] }, place };
+  upsertProfile(victim, settings);
+  verifyEmailToken(setPendingEmail(victim, "victim@example.com"));
+
+  const dhuhr = occurrencesOn(settings, { y: 2027, m: 9, d: 1 }).find((x) => x.prayer === "dhuhr" && x.kind === "main")!;
+  assert.ok((await tick(new Date(dhuhr.at.getTime() + 60_000))) >= 1);
+  assert.equal(inboxFor(victim).length, 1, "the victim's Dhuhr reminder went out");
+  for (const id of [...badIds, victim]) deleteProfile(id);
 });

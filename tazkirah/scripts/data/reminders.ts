@@ -1,13 +1,20 @@
 /**
- * Validates the deed catalog against the corpus and writes the verbatim
- * reminder library to src/content/generated/library.json.
+ * Validates the deed catalog against the corpus and writes the reminder library to
+ * src/content/generated/library.json.
+ *
+ * The library holds the corpus text as reminders show it: with the reviewed corrections and mark
+ * repairs of scripts/data/errata.ts, and without the source site's spelling glosses
+ * ("সালাত (নামায/নামাজ)"), which the lock screen and the read-aloud would otherwise carry.
  *
  * Fails the build if any passage:
- *   - does not exist in the corpus,
+ *   - does not exist in the corpus, or cites a number the source merged into another record,
  *   - is a hadith not graded sahih/hasan, graded weak by as many scholars as sound (or very
  *     weak / fabricated by any), or has no Bengali translation,
- *   - has an excerpt that is not an exact substring of the Bengali source text
+ *   - has an excerpt that is not an exact substring of the Bengali text as shown
  *     (hadith always need one: it is what the lock screen shows),
+ *   - is a hadith whose Arabic does not give the words as the Prophet's ﷺ, and whose excerpt
+ *     does not name who is speaking (a companion's words must not read as the Prophet's),
+ *   - shows broken Bengali in any translation: signs out of order, encoding debris, another script,
  *   - repeats inside its deed: the same ref, another lettered chain of the same
  *     hadith (muslim:82a / muslim:82b) or an overlapping Quran range,
  *   - (full run) shows the same text as a passage of another deed, so someone who
@@ -28,7 +35,9 @@ import { DEEDS, type Passage } from "@/content/deeds";
 import { resolveRef } from "@/server/corpus";
 import { citeBn } from "@/lib/citation";
 import { normalizeArabic, toArabicDigits } from "@/lib/arabic";
+import { realGrades } from "@/lib/grades";
 import type { LibraryPassage, Library } from "@/content/library-types";
+import { applyBnErrata, repairBnMarks } from "./errata";
 
 const MIN_EXCERPT = 20;
 const MAX_EXCERPT = 320;
@@ -43,6 +52,49 @@ const notes: string[] = [];
 const library: Library = { generatedAt: new Date().toISOString(), deeds: {} };
 const full = process.env.REPORT === "full";
 const nfc = (s: string) => s.normalize("NFC");
+
+/** The source site's one-word spelling glosses in hadith text: "সালাত (নামায/নামাজ)", "ক্বিবলা (কিবলা/কেবলা)হমুখী". */
+const GLOSS = / ?\((?:[\u{980}-\u{9E5}\u{9F0}-\u{9FF}\u{200C}\u{200D}]+\/)+[\u{980}-\u{9E5}\u{9F0}-\u{9FF}\u{200C}\u{200D}]+\)/gu;
+/** Characters shown Bengali may hold: Bengali, danda, Latin and general punctuation (joiners, bidi marks), Arabic (quoted duas). */
+const ODD_CHAR = /[^\s\u{980}-\u{9FF}\u{964}\u{965}\u{20}-\u{7E}\u{A0}\u{AB}\u{BB}\u{2000}-\u{206F}\u{600}-\u{6FF}\u{750}-\u{77F}\u{8A0}-\u{8FF}\u{FB50}-\u{FDFF}\u{FE70}-\u{FEFF}]/gu;
+
+function textProblems(text: string): string[] {
+  const out: string[] = [];
+  if (/\d{3,5};|&#?\w+;/.test(text)) out.push("encoding debris (an HTML entity)");
+  const odd = [...new Set(text.match(ODD_CHAR) ?? [])];
+  if (odd.length) out.push(`characters of another script: ${odd.map((c) => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`).join(" ")}`);
+  const order = /\S*[\u{9BE}-\u{9CC}\u{9D7}][\u{9BE}-\u{9CD}\u{9D7}]\S*/u.exec(text);
+  if (order) out.push(`signs out of order in "${order[0]}"`);
+  const start = /(?:^|[\s(\[‘’“”"'\-–—])([\u{981}-\u{983}\u{9BC}\u{9BE}-\u{9CD}\u{9D7}]\S*)/u.exec(text);
+  if (start) out.push(`a word starts with a vowel sign: "${start[1]}"`);
+  return out;
+}
+
+/** A Bengali source text as reminders show it (key as in BN_ERRATA), checked for broken text. */
+function shownBn(where: string, key: string, text: string | null): string {
+  let out = repairBnMarks(nfc(text ?? ""));
+  try {
+    out = applyBnErrata(key, out);
+  } catch (err) {
+    errors.push(`${where}: ${(err as Error).message} (scripts/data/errata.ts)`);
+  }
+  out = out.replace(GLOSS, "");
+  for (const problem of textProblems(out)) errors.push(`${where}: ${problem}`);
+  return out;
+}
+
+function checkExcerpt(where: string, excerpt: string, shown: string, source: string) {
+  if (shown.includes(nfc(excerpt))) return;
+  const old = nfc(source).includes(nfc(excerpt));
+  errors.push(`${where} excerpt is not verbatim${old ? " — write it as the reminder shows it: corrected (scripts/data/errata.ts), without glosses" : ""}`);
+}
+
+/** The Arabic gives the words as the Prophet's ﷺ, or tells what he was asked (normalised text). */
+const PROPHET = /رسول الله|النبي|للنبي|نبي الله|نبيكم|اب[اوي] القاسم|خليلي/;
+/** An excerpt that names who is speaking: a companion's or a successor's honorific. */
+const SPEAKER_NAMED = /\((?:রাঃ|রাযিঃ|রাযি\.|রা\.|রাহঃ|রহঃ|রহ\.)\)/;
+/** Reviewed: the Arabic gives only the chain, and the text is the Prophet's ﷺ words. */
+const PROPHETS_WORDS = new Set(["muslim:1370b"]); // a chain of muslim:1370a
 
 const only = process.env.DEEDS ? new Set(process.env.DEEDS.split(",")) : null;
 const checkOnly = process.argv.includes("--check");
@@ -126,9 +178,20 @@ for (const deed of DEEDS) {
     let item: LibraryPassage;
     let me: Shown;
     if (r.kind === "quran") {
-      const bnText = r.ayahs.map((a) => a.bn_zakaria).join(" ");
-      if (p.excerpt && !nfc(bnText).includes(nfc(p.excerpt))) errors.push(`${where} excerpt is not verbatim`);
-      if (!p.excerpt && bnText.length > LONG_QURAN) errors.push(`${where} is ${bnText.length} characters; give it an excerpt`);
+      const bnAyahs = r.ayahs.map((a) => {
+        const of = (tr: string, label: string, text: string) => shownBn(`${where} (${label} ${a.surah}:${a.ayah})`, `${tr}:${a.surah}:${a.ayah}`, text);
+        return {
+          n: a.ayah,
+          ar: a.ar,
+          bn: of("zakaria", "Zakaria", a.bn_zakaria),
+          bnTaisirul: of("taisirul", "Taisirul", a.bn_taisirul),
+          bnMuhiuddin: of("muhiuddin", "Muhiuddin", a.bn_muhiuddin),
+          en: a.en_sahih,
+        };
+      });
+      const bnText = bnAyahs.map((a) => a.bn).join(" ");
+      if (p.excerpt) checkExcerpt(where, p.excerpt, bnText, r.ayahs.map((a) => a.bn_zakaria).join(" "));
+      else if (bnText.length > LONG_QURAN) errors.push(`${where} is ${bnText.length} characters; give it an excerpt`);
       item = {
         ref: p.ref,
         kind: "quran",
@@ -137,28 +200,37 @@ for (const deed of DEEDS) {
         citation: citeBn(p.ref),
         ar: r.ayahs.map((a) => `${a.ar} ۝${toArabicDigits(a.ayah)}`).join(" "),
         bn: bnText,
-        bnAyahs: r.ayahs.map((a) => ({ n: a.ayah, ar: a.ar, bn: a.bn_zakaria, bnTaisirul: a.bn_taisirul, bnMuhiuddin: a.bn_muhiuddin, en: a.en_sahih })),
+        bnAyahs,
         en: r.ayahs.map((a) => a.en_sahih).join(" "),
-        excerpt: p.excerpt ?? null,
+        excerpt: p.excerpt ? nfc(p.excerpt) : null,
         grade: null,
       };
       me = { deed: deed.id, ref: p.ref, ayahs: ayahKeys(p.ref), base: null, excerpt: p.excerpt ?? null, grams: null };
     } else {
       const h = r.hadith;
+      const collection = p.ref.split(":")[0];
+      if (h.alias) errors.push(`${where} is a number the source merged into ${collection}:${h.ref}; cite that number`);
+      const graded = realGrades(h.grades);
       if (!(h.grade_class === "sahih" || h.grade_class === "hasan")) {
         errors.push(`${where} is graded "${h.grade_class}" (${h.grades.map((g) => `${g.name}: ${g.grade}`).join("; ")})`);
-      } else if (h.grades.length) {
-        // a reminder states it as the Prophet's ﷺ words: the scholars who grade it sound must outnumber
-        // those who grade it weak, and none may call it very weak, fabricated or munkar
-        const severe = h.grades.filter((g) => SEVERE.test(g.grade));
-        const weak = h.grades.filter((g) => WEAK.test(g.grade) || SEVERE.test(g.grade)).length;
-        if (severe.length || weak >= h.grades.length - weak) {
-          errors.push(`${where} is graded weak by as many scholars as sound (${h.grades.map((g) => `${g.name}: ${g.grade}`).join("; ")}) — not used`);
+      } else if (graded.length) {
+        // a reminder presents it as a sound narration: the scholars who grade it sound must outnumber
+        // those who grade it weak, and none may call it very weak, fabricated or munkar ("-" is no grading)
+        const severe = graded.filter((g) => SEVERE.test(g.grade));
+        const weak = graded.filter((g) => WEAK.test(g.grade) || SEVERE.test(g.grade)).length;
+        if (severe.length || weak >= graded.length - weak) {
+          errors.push(`${where} is graded weak by as many scholars as sound (${graded.map((g) => `${g.name}: ${g.grade}`).join("; ")}) — not used`);
         }
       }
       if (!h.bn) errors.push(`${where} has no Bengali translation`);
+      const bn = shownBn(where, `${collection}:${h.ref}`, h.bn);
       if (!p.excerpt) errors.push(`${where} needs an excerpt (the sentence the notification shows)`);
-      else if (!nfc(h.bn ?? "").includes(nfc(p.excerpt))) errors.push(`${where} excerpt is not verbatim`);
+      else {
+        checkExcerpt(where, p.excerpt, bn, h.bn ?? "");
+        if (!PROPHET.test(normalizeArabic(h.ar ?? "")) && !SPEAKER_NAMED.test(p.excerpt) && !PROPHETS_WORDS.has(p.ref)) {
+          errors.push(`${where}: the Arabic does not give these as the Prophet's ﷺ words; start the excerpt where the speaker is named ("… (রাঃ) …")`);
+        }
+      }
       item = {
         ref: p.ref,
         kind: "hadith",
@@ -166,9 +238,9 @@ for (const deed of DEEDS) {
         prayers: p.prayers,
         citation: citeBn(p.ref),
         ar: h.ar ?? "",
-        bn: h.bn ?? "",
+        bn,
         en: h.en ?? "",
-        excerpt: p.excerpt ?? null,
+        excerpt: p.excerpt ? nfc(p.excerpt) : null,
         grade: { class: h.grade_class, by: h.grades },
       };
       me = { deed: deed.id, ref: p.ref, ayahs: [], base: hadithBase(p.ref), excerpt: p.excerpt ?? null, grams: matnGrams(h.ar ?? "") };

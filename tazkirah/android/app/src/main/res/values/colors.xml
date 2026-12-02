@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The launch screen in the page's colors (src/app/globals.css); values-night-v29 has the dark ones -->
+    <color name="launch_background">#F3EDE2</color>
+    <color name="launch_mark">#1D4F3E</color>
+    <color name="launch_mark_cut">#F3EDE2</color>
+    <!-- for a theme picked in the app rather than the phone's (MainActivity) -->
+    <color name="launch_background_light">#F3EDE2</color>
+    <color name="launch_background_dark">#10130F</color>
+</resources>

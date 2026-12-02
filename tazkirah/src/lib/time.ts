@@ -2,8 +2,25 @@
 
 export type YMD = { y: number; m: number; d: number };
 
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * An Intl formatter for `tz`, made once: they are slow to create and a 60-day schedule needs
+ * thousands. The device's own zone (no `tz`) is not cached, since it can change while the app runs.
+ */
+export function zoneFormat(locale: string, tz: string | undefined, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  if (!tz) return new Intl.DateTimeFormat(locale, opts);
+  const key = `${locale}|${tz}|${JSON.stringify(opts)}`;
+  let f = formats.get(key);
+  if (!f) {
+    if (formats.size >= 400) formats.clear(); // the server sees every user's zone
+    formats.set(key, (f = new Intl.DateTimeFormat(locale, { ...opts, timeZone: tz })));
+  }
+  return f;
+}
+
 export function ymdIn(date: Date, tz: string): YMD {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" })
+  const parts = zoneFormat("en-CA", tz, { year: "numeric", month: "2-digit", day: "2-digit" })
     .formatToParts(date)
     .reduce<Record<string, string>>((acc, p) => ((acc[p.type] = p.value), acc), {});
   return { y: Number(parts.year), m: Number(parts.month), d: Number(parts.day) };
@@ -24,10 +41,12 @@ export function addDays({ y, m, d }: YMD, n: number): YMD {
 /** 0 = Sunday */
 export const weekday = ({ y, m, d }: YMD) => new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 
+/** Days since 1970-01-01 for a local calendar date. */
+export const dayIndex = ({ y, m, d }: YMD) => Math.round(Date.UTC(y, m - 1, d) / 86_400_000);
+
 /** Offset (ms) of `tz` from UTC at instant `date`. */
 function tzOffset(date: Date, tz: string): number {
-  const p = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz,
+  const p = zoneFormat("en-US", tz, {
     hourCycle: "h23",
     year: "numeric",
     month: "numeric",
@@ -55,5 +74,5 @@ export function zonedTime(ymd: YMD, hhmm: string, tz: string): Date {
 export const adhanDate = ({ y, m, d }: YMD) => new Date(y, m - 1, d);
 
 export function hhmmIn(date: Date, tz: string): string {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+  return zoneFormat("en-GB", tz, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
 }

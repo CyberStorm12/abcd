@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCollection, listChapters } from "@/server/corpus";
 import { IconBack } from "@/components/icons";
 import { bn, fromBnDigits } from "@/lib/bn";
+import { parseHadithNumber } from "@/lib/citation";
 
 type Params = Promise<{ collection: string }>;
 
@@ -12,12 +13,19 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   return { title: c?.name_bn ?? "হাদিস" };
 }
 
-export default async function CollectionPage({ params, searchParams }: { params: Params; searchParams: Promise<{ n?: string }> }) {
+export default async function CollectionPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { collection } = await params;
   const c = getCollection(collection);
   if (!c) notFound();
-  const n = (await searchParams).n;
-  if (n) redirect(`/hadith/${collection}/${encodeURIComponent(fromBnDigits(n.trim()).toLowerCase())}`);
+  const sp = (await searchParams).n;
+  const n = (Array.isArray(sp) ? sp[0] : sp)?.trim(); // ?n=1&n=2 arrives as an array
+  if (n) redirect(`/hadith/${collection}/${encodeURIComponent(parseHadithNumber(n) ?? fromBnDigits(n).toLowerCase())}`);
   const chapters = listChapters(collection);
   return (
     <div className="rise mx-auto max-w-3xl px-4 pt-6 sm:px-6">
@@ -33,7 +41,13 @@ export default async function CollectionPage({ params, searchParams }: { params:
           {c.name_en} · {bn(c.total.toLocaleString("en-US"))} হাদিস · {bn(chapters.length)}টি অধ্যায়
         </p>
         <form className="mt-5 flex max-w-sm gap-2" action={`/hadith/${collection}`}>
-          <input name="n" className="field" placeholder="হাদিস নম্বর, যেমন ৫২৭" inputMode="numeric" aria-label="হাদিস নম্বর" />
+          <input
+            name="n"
+            className="field"
+            placeholder="হাদিস নম্বর, যেমন ৫২৭"
+            inputMode={collection === "muslim" ? "text" : "numeric"}
+            aria-label="হাদিস নম্বর"
+          />
           <button className="btn btn-quiet shrink-0" type="submit">
             যান
           </button>

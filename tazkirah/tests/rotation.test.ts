@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DEEDS, DEED_BY_ID, type PrayerName } from "@/content/deeds";
-import { chosenPrayers, daysPerWindow, MIN_TONED, occurrencesOn, passagesForDay, rotationOrder } from "@/lib/schedule";
+import { chosenPrayers, daysPerWindow, MIN_TONED, occurrenceIndex, occurrencesOn, passagesForDay, rotationOrder } from "@/lib/schedule";
 import { DEFAULT_SETTINGS, type Settings, type Tone } from "@/lib/settings";
 import { addDays } from "@/lib/time";
 import type { Library } from "@/content/library-types";
@@ -53,18 +53,23 @@ function byDeed(days: Shown[][]) {
   return out;
 }
 
-/** Smallest number of reminder days between two showings of the same passage. */
+/**
+ * Smallest number of reminder days between two showings of the same passage, counted on the deed's own
+ * calendar: a reminder day with no reminder (Monday/Thursday fasting in Ramadan or at an Eid) still counts,
+ * as it does for the rotation, so a passage never comes back sooner in real time.
+ */
 function minGap(days: Shown[][], kind?: Shown["kind"]) {
   const last = new Map<string, number>();
   let gap = Infinity;
-  days.forEach((list, k) => {
+  for (const list of days) {
+    const k = occurrenceIndex(DEED_BY_ID[list[0].deedId].schedule, addDays(START, list[0].day));
     for (const s of list) {
       if (kind && s.kind !== kind) continue;
       const prev = last.get(s.ref);
       if (prev !== undefined && prev !== k) gap = Math.min(gap, k - prev);
       last.set(s.ref, k);
     }
-  });
+  }
   return gap;
 }
 
@@ -124,6 +129,31 @@ test("a user who picks warnings (or virtues) gets only that kind, unless the dee
       const shown = days.flat();
       if (toned.length >= MIN_TONED) assert.ok(shown.every((s) => s.tone === tone), `${tone} ${deedId}: ${shown.find((s) => s.tone !== tone)?.ref} is not a ${tone}`);
     }
+  }
+});
+
+test("with too few of the picked kind, warnings are joined by virtues and virtues by guidance — never by warnings", () => {
+  const near = { warning: ["warning", "virtue"], virtue: ["virtue", "guidance"] } as const;
+  let fellBack = 0;
+  for (const tone of ["warning", "virtue"] as const) {
+    const settings = everything(tone);
+    for (const [deedId, days] of byDeed(run(settings))) {
+      const sc = DEED_BY_ID[deedId].schedule;
+      const prayers = sc.type === "prayer" ? chosenPrayers(settings, deedId) : null;
+      const eligible = lib.deeds[deedId].filter((p) => !prayers || !p.prayers?.length || p.prayers.some((x) => prayers.includes(x)));
+      if (eligible.filter((p) => p.tone === tone).length >= MIN_TONED) continue;
+      if (eligible.filter((p) => (near[tone] as readonly string[]).includes(p.tone)).length < MIN_TONED) continue;
+      fellBack++;
+      const shown = days.flat();
+      const odd = shown.find((s) => !(near[tone] as readonly string[]).includes(s.tone));
+      assert.ok(!odd, `${tone} ${deedId}: ${odd?.ref} is a ${odd?.tone}`);
+    }
+  }
+  assert.ok(fellBack > 0, "some deed has too few of a kind");
+  // the deeds the audit found: riba and neighbours have two virtues, tahajjud one warning, Monday/Thursday fasting none
+  for (const [tone, deedId, never] of [["virtue", "riba", "warning"], ["virtue", "neighbours", "warning"], ["warning", "tahajjud", "guidance"], ["warning", "fasting-sunnah", "guidance"]] as const) {
+    const shown = byDeed(run(everything(tone))).get(deedId)!.flat();
+    assert.ok(shown.length > 0 && shown.every((s) => s.tone !== never), `${tone} ${deedId} shows a ${never}`);
   }
 });
 

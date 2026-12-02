@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { chapterHadiths, getChapter, getCollection, listChapters } from "@/server/corpus";
+import { CHAPTER_PAGE_SIZE as PER_PAGE, chapterHadiths, getChapter, getCollection, listChapters } from "@/server/corpus";
 import { HadithCard } from "@/components/hadith-card";
 import { IconBack, IconChevron } from "@/components/icons";
 import { bn } from "@/lib/bn";
 
-const PER_PAGE = 25;
 type Params = Promise<{ collection: string; num: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
@@ -15,13 +14,20 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   return { title: c ? `${c.name_bn} · অধ্যায় ${bn(num)}` : "হাদিস" };
 }
 
-export default async function ChapterPage({ params, searchParams }: { params: Params; searchParams: Promise<{ page?: string }> }) {
+export default async function ChapterPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { collection, num } = await params;
   const c = getCollection(collection);
   const ch = c && getChapter(collection, Number(num));
   if (!c || !ch) notFound();
   const pages = Math.max(1, Math.ceil(ch.count / PER_PAGE));
-  const page = Math.min(pages, Math.max(1, Number((await searchParams).page) || 1));
+  const sp = (await searchParams).page;
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(Array.isArray(sp) ? sp[0] : sp)) || 1));
   const list = chapterHadiths(collection, ch.num, (page - 1) * PER_PAGE, PER_PAGE);
   const chapters = listChapters(collection);
   const idx = chapters.findIndex((x) => x.num === ch.num);

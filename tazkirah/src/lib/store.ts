@@ -31,6 +31,8 @@ export type AppState = {
   recite: boolean;
   /** Android app: read a reminder's Bengali text aloud — an ayah's translation or a hadith (off unless turned on). */
   speak: boolean;
+  /** One-time changes already made to state an older version saved (see migrate). */
+  migrated?: number;
 };
 
 const KEY = "tazkirah:v1";
@@ -58,6 +60,8 @@ function fresh(): AppState {
     overlay: true,
     recite: false,
     speak: false,
+    // a new state needs no migration: choosing a place sets the Hijri adjustment (settings-parts.tsx placeDefaults)
+    migrated: 1,
   };
 }
 
@@ -66,7 +70,14 @@ function load(): AppState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as AppState;
-      return { ...fresh(), ...parsed, settings: { ...DEFAULT_SETTINGS, ...parsed.settings } };
+      const loaded: AppState = { ...fresh(), migrated: 0, ...parsed, settings: { ...DEFAULT_SETTINGS, ...parsed.settings } };
+      const s = migrate(loaded);
+      if (s !== loaded) {
+        persist(s);
+        // the website's server keeps the settings its reminders go by; in the app this arranges them again
+        if (s.settings !== loaded.settings) setTimeout(() => void syncProfile(), 0);
+      }
+      return s;
     }
   } catch {
     /* storage unavailable or corrupt — start fresh */
@@ -74,6 +85,18 @@ function load(): AppState {
   const s = fresh();
   persist(s);
   return s;
+}
+
+/**
+ * One-time changes to state saved by an older version. 1: in Bangladesh the Hijri months usually begin
+ * a day after Umm al-Qura, and the adjustment was hard to find, so a place there still on the default 0
+ * gets −1 (choosing a place sets it now: settings-parts.tsx placeDefaults).
+ */
+export function migrate(s: AppState): AppState {
+  if ((s.migrated ?? 0) >= 1) return s;
+  const tz = s.settings.place?.tz;
+  const bd = (tz === "Asia/Dhaka" || tz === "Asia/Dacca") && s.settings.hijriAdjust === 0;
+  return { ...s, migrated: 1, settings: bd ? { ...s.settings, hijriAdjust: -1 } : s.settings };
 }
 
 function persist(s: AppState) {

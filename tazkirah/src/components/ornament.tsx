@@ -15,10 +15,11 @@ export function Star({ size = 34, className = "", children }: { size?: number; c
   );
 }
 
-export function AyahNumber({ n, size = 34 }: { n: number; size?: number }) {
+/** The digits stay inside the star's inner octagon (23/40 of its width): 13.6px at 40px, three of them 11px. */
+export function AyahNumber({ n, size = 40 }: { n: number; size?: number }) {
   return (
     <Star size={size} className="text-gold">
-      <span className="font-sans text-[0.72rem] font-semibold text-ink-2" style={{ fontSize: size * 0.3 }}>
+      <span className="font-sans font-semibold text-ink-2" style={{ fontSize: (size * (n >= 100 ? 11 : 13.6)) / 40 }}>
         {bn(n)}
       </span>
     </Star>

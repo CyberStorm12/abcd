@@ -44,3 +44,31 @@ test("push payloads are encrypted for the device and signed with VAPID", () => {
   assert.equal(String(headers.TTL), "3600");
   assert.equal(decrypt(Buffer.from(req.body as Buffer), client, auth), payload);
 });
+
+test("a web push carries every passage whole, in each translation, well inside the 4 kB push limit", async () => {
+  const { getLibrary } = await import("@/server/library");
+  const { fullQuote, reminderTitle, reminderUrl } = await import("@/lib/message");
+  const { DEED_BY_ID } = await import("@/content/deeds");
+  const lib = getLibrary().deeds;
+  assert.ok(Object.keys(lib).length, "library.json must be generated (npm run data:reminders)");
+
+  const titles = Object.keys(DEED_BY_ID).flatMap((deedId) =>
+    ([undefined, "fajr", "dhuhr", "asr", "maghrib", "isha"] as const).flatMap((prayer) =>
+      (["main", "followup"] as const).map((kind) => reminderTitle({ deedId, prayer, kind })),
+    ),
+  );
+  const title = titles.reduce((a, b) => (Buffer.byteLength(b) > Buffer.byteLength(a) ? b : a));
+  for (const [deedId, passages] of Object.entries(lib)) {
+    for (const p of passages) {
+      for (const tr of ["zakaria", "taisirul", "muhiuddin"] as const) {
+        const quote = fullQuote(p, tr);
+        assert.ok(!quote.endsWith(" …"), `${p.ref} (${tr}) is cut short in a push`);
+        // as the scheduler builds it (scheduler.ts compose), with the longest title and link
+        const body = `“${quote}” — ${p.citation}`;
+        const url = `${reminderUrl({ deedId, prayer: "isha", kind: "followup", day: "2026-12-02" }, p.ref)}&test=1`;
+        const bytes = Buffer.byteLength(JSON.stringify({ title, body, url, tag: `${deedId}-isha-followup` }));
+        assert.ok(bytes < 3900, `${p.ref} (${tr}): ${bytes} bytes`);
+      }
+    }
+  }
+});

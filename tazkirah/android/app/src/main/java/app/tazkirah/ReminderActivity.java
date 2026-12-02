@@ -2,12 +2,9 @@ package app.tazkirah;
 
 import android.app.Activity;
 import android.app.KeyguardManager;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,14 +13,10 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.WindowManager;
-import androidx.core.app.NotificationCompat;
-import androidx.core.app.NotificationManagerCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import java.util.function.Consumer;
-import org.json.JSONException;
-import org.json.JSONObject;
 
 /**
  * The reminder over the lock screen (it wakes the screen, as alarm clocks do), with everything
@@ -34,11 +27,13 @@ import org.json.JSONObject;
 public class ReminderActivity extends Activity implements ReminderView.Host {
 
     static final String EXTRA = "reminder";
-    /** false: show it over the lock screen the next time the phone wakes, without waking it now. */
+    /**
+     * false: show it over the lock screen the next time the phone wakes, without waking it now. Each
+     * launch says so itself: the manifest doesn't turn the screen on for this activity.
+     */
     private static final String EXTRA_WAKE = "wake";
-    /** The channel the web app creates for reminders (local-notify.ts). */
-    private static final String CHANNEL = "reminders";
-    private static final int DEEP_GREEN = 0xFF1D4F3E;
+    /** The reminder on screen, kept so that a restart after Android closed the app shows it, not the first one this screen opened with. */
+    private static final String SHOWING = "showing";
     /** The screen stays awake this long for reading; after that it may sleep (and this shows again on wake). */
     private static final long KEEP_AWAKE_MS = 2 * 60_000L;
 
@@ -68,51 +63,11 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     }
 
     /**
-     * Without "display over other apps": a full-screen notification, which Android turns into this
-     * screen when the phone is locked or its screen is off (as alarm clocks do), and shows as a
-     * pop-up while the phone is in use — tapping it opens the screen. It takes the id of the plain
-     * notification scheduled for the same reminder, so it replaces it rather than doubling it.
+     * This screen for a reminder, as a full-screen notification opens it (ReminderAlarmReceiver.post):
+     * Android turns that into this screen when the phone is locked or its screen is off (as alarm
+     * clocks do), and shows it as a pop-up while the phone is in use; tapping it opens the screen.
      */
-    static void notifyFullScreen(Context context, String json) {
-        JSONObject r;
-        try {
-            r = new JSONObject(json);
-        } catch (JSONException | NullPointerException e) {
-            return;
-        }
-        NotificationManagerCompat manager = NotificationManagerCompat.from(context);
-        if (!manager.areNotificationsEnabled()) return;
-        int id = r.optInt("id", (int) (r.optLong("at") / 60_000L));
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationManager system = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (system.getNotificationChannel(CHANNEL) == null) {
-                system.createNotificationChannel(new NotificationChannel(CHANNEL, "আমলের রিমাইন্ডার", NotificationManager.IMPORTANCE_HIGH));
-            }
-        }
-        PendingIntent open = PendingIntent.getActivity(context, id, intent(context, json), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String body = "“" + r.optString("text") + "” — " + r.optString("citation");
-        Notification notification = new NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_tazkirah)
-            .setColor(DEEP_GREEN)
-            .setContentTitle(r.optString("title"))
-            .setContentText(body)
-            .setSubText(r.optString("deed"))
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setFullScreenIntent(open, true)
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build();
-        try {
-            manager.notify(id, notification);
-        } catch (SecurityException ignored) {
-            // notifications switched off since the check above
-        }
-    }
-
-    private static Intent intent(Context context, String json) {
+    static Intent intent(Context context, String json) {
         return new Intent(context, ReminderActivity.class)
             .putExtra(EXTRA, json)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -121,8 +76,19 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
-        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+        // back after Android closed the app: the reminder last on screen (a newer one than the launch's,
+        // perhaps), over the lock screen without waking it
+        String restored = state == null ? null : prefs(this).getString(SHOWING, null);
+        Intent launch = getIntent();
+        String json = restored != null ? restored : launch.getStringExtra(EXTRA);
+        boolean wake = restored == null && launch.getBooleanExtra(EXTRA_WAKE, true);
+        if (Build.VERSION.SDK_INT >= 27) {
+            // whether to wake first: Android decides when this screen may show over the lock screen
+            setTurnScreenOn(wake);
+            setShowWhenLocked(true);
+        } else {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+        }
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
@@ -135,27 +101,28 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
         bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         bars.hide(WindowInsetsCompat.Type.navigationBars());
         blurBehind();
-        bind(getIntent());
+        bind(json, wake);
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        bind(intent);
+        bind(intent.getStringExtra(EXTRA), intent.getBooleanExtra(EXTRA_WAKE, true));
     }
 
-    private void bind(Intent intent) {
-        String json = intent == null ? null : intent.getStringExtra(EXTRA);
+    private void bind(String json, boolean wake) {
         if (!view.bind(json, ReminderView.READ_SECONDS)) {
             leaving = true;
             finish();
             return;
         }
+        prefs(this).edit().putString(SHOWING, json).apply();
         ReminderWindow.hide(); // one reminder on screen at a time: this one is newer (or the same, moved here)
-        boolean wake = intent.getBooleanExtra(EXTRA_WAKE, true);
         if (Build.VERSION.SDK_INT >= 27) {
             setTurnScreenOn(wake);
+            // Android only stores that; showing over the lock screen (again) makes it act on it now
+            setShowWhenLocked(true);
         } else if (wake) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         } else {
@@ -194,10 +161,11 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     }
 
     /**
-     * Out of sight without its button. The screen went off: it stays, and Android shows it again over
-     * the lock screen when the phone wakes. A call took the screen: it comes back after the call. The
-     * user left it — home, recent apps (even swiping it away there), another app, the unlock screen:
-     * it carries on in ReminderWindow over whatever comes next.
+     * Out of sight without its button. The screen went off, or the phone is still locked (Android may
+     * stop this screen around waking it): it stays, and Android shows it again over the lock screen.
+     * A call took the screen: it comes back after the call. The user left it — home, recent apps
+     * (even swiping it away there), another app, the unlock screen: it carries on in ReminderWindow
+     * over whatever comes next.
      */
     @Override
     protected void onStop() {
@@ -206,13 +174,15 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
         String json = view.json();
         if (leaving || opening || isChangingConfigurations() || json == null) return;
         if (ReminderAlarmReceiver.inCall(this)) {
-            ReminderStore.armRetry(this, json);
+            RecitationService.stop(this); // no reminder audio under a call, even where Android doesn't stop it
+            ReminderStore.armRetryShown(this, json);
             leaving = true;
             finishAndRemoveTask();
             return;
         }
         PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
-        if (power != null && !power.isInteractive()) {
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if ((power != null && !power.isInteractive()) || (keyguard != null && keyguard.isKeyguardLocked())) {
             away = true;
             return;
         }
@@ -226,11 +196,21 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        // closed for good: nothing to bring back (unless a newer screen has stored its own reminder meanwhile)
+        String json = view.json();
+        if (isFinishing() && json != null) {
+            SharedPreferences prefs = prefs(this);
+            if (json.equals(prefs.getString(SHOWING, null))) prefs.edit().remove(SHOWING).apply();
+        }
         view.release();
         if (Build.VERSION.SDK_INT >= 31 && blurListener != null) {
             getWindowManager().removeCrossWindowBlurEnabledListener(blurListener);
         }
         super.onDestroy();
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences("tazkirah_overlay", Context.MODE_PRIVATE);
     }
 
     @Override

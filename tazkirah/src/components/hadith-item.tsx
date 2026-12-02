@@ -20,12 +20,29 @@ export type HadithData = {
   gr: Grade[];
   /** ayahs quoted in this hadith: [surah, ayah] */
   q: [number, number][];
+  /** The number that was opened, when the source merged it into this record (bukhari 299 → 301). */
+  alias?: string;
+  /** Every number this record holds, when the source merged several (["299", "300", "301"]). */
+  merged?: string[];
 };
+
+/** "২৯৯–৩০১" for a run of plain numbers, else "২৮১৫, ২৮১৫খ". */
+function numberList(refs: string[]): string {
+  const plain = refs.every((r) => /^\d+$/.test(r));
+  const run = plain && refs.every((r, i) => i === 0 || Number(r) === Number(refs[i - 1]) + 1);
+  return run && refs.length > 1 ? `${bnHadithNumber(refs[0])}–${bnHadithNumber(refs[refs.length - 1])}` : refs.map(bnHadithNumber).join(", ");
+}
 
 export function HadithItem({ collection, h, standalone = false }: { collection: string; h: HadithData; standalone?: boolean }) {
   const meta = COLLECTION_BY_SLUG[collection];
   const citation = `${meta?.bn ?? collection} ${bnHadithNumber(h.ref)}`;
   const sunnah = sunnahUrl(collection, h.ref);
+  const arOnly = !h.bn && !h.en;
+  const note = h.alias
+    ? `${meta?.short ?? collection} ${bnHadithNumber(h.alias)} নম্বরটি আমাদের উৎসে আলাদা নেই, ${bnHadithNumber(h.ref)}-এর সাথে একত্রে আছে।`
+    : h.merged && h.merged.length > 1
+      ? `আরবি ও ইংরেজি পাঠে ${numberList(h.merged)} নম্বর একত্রে আছে।`
+      : null;
   return (
     <article id={`h-${h.ref}`} className={`scroll-mt-20 ${standalone ? "" : "border-b border-rule py-7"}`}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -34,12 +51,17 @@ export function HadithItem({ collection, h, standalone = false }: { collection: 
         </Link>
         <GradeBadge cls={h.g} grades={h.gr} collection={collection} />
         <span className="flex-1" />
-        <CopyButton text={`${h.bn ?? h.en ?? ""}\n— ${citation}`} />
+        <CopyButton text={`${h.bn ?? h.en ?? h.ar ?? ""}\n— ${citation}`} />
       </div>
 
+      {note && <p className="mb-3 text-[0.82rem] text-ink-3">{note}</p>}
+      {arOnly && (
+        <p className="inline-block rounded-md bg-paper-sunk px-2 py-0.5 text-[0.75rem] text-ink-3">এই হাদিসের অনুবাদ আমাদের উৎসে নেই, শুধু আরবি পাঠ আছে।</p>
+      )}
+
       {h.ar && (
-        <details className="group mb-3" open={standalone}>
-          <summary className="mb-2 inline-flex cursor-pointer list-none items-center gap-1 text-[0.8rem] font-medium text-ink-3 hover:text-ink">
+        <details className="group mb-3" open={standalone || arOnly}>
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-[0.8rem] font-medium text-ink-3 hover:text-ink">
             <span className="group-open:hidden">আরবি পাঠ দেখুন</span>
             <span className="hidden group-open:inline">আরবি পাঠ</span>
           </summary>
@@ -54,12 +76,12 @@ export function HadithItem({ collection, h, standalone = false }: { collection: 
           <HadithBn text={h.bn} />
           <EnglishToggleText text={h.en} />
         </>
-      ) : (
+      ) : h.en ? (
         <>
-          <p className="mb-2 inline-block rounded-md bg-paper-sunk px-2 py-0.5 text-[0.75rem] text-ink-3">বাংলা অনুবাদ আমাদের উৎসে নেই — ইংরেজি অনুবাদ</p>
+          <p className="mb-2 inline-block rounded-md bg-paper-sunk px-2 py-0.5 text-[0.75rem] text-ink-3">বাংলা অনুবাদ আমাদের উৎসে নেই, ইংরেজি অনুবাদ দেখুন</p>
           <p className="en-text">{h.en}</p>
         </>
-      )}
+      ) : null}
 
       {h.q.length > 0 && (
         <p className="mt-4 flex flex-wrap items-center gap-2 text-[0.82rem]">
@@ -75,17 +97,17 @@ export function HadithItem({ collection, h, standalone = false }: { collection: 
       {standalone && (
         <div className="mt-6 space-y-3 border-t border-rule pt-4">
           <GradeDetails grades={h.gr} collection={collection} />
-          <p className="text-[0.82rem] text-ink-3">
-            অধ্যায় {bn(h.chapter ?? 0)}, হাদিস {bn(h.n ?? 0)}
-            {sunnah && (
-              <>
-                {" · "}
+          {(h.chapter != null && h.n != null) || sunnah ? (
+            <p className="text-[0.82rem] text-ink-3">
+              {h.chapter != null && h.n != null && `অধ্যায় ${bn(h.chapter)}, হাদিস ${bn(h.n)}`}
+              {h.chapter != null && h.n != null && sunnah && " · "}
+              {sunnah && (
                 <a href={sunnah} target="_blank" rel="noreferrer" className="link">
                   sunnah.com-এ মিলিয়ে দেখুন
                 </a>
-              </>
-            )}
-          </p>
+              )}
+            </p>
+          ) : null}
         </div>
       )}
     </article>

@@ -1,77 +1,59 @@
 "use client";
 
 /**
- * On-device reminders for the Android app: the same schedule and the same
- * verified passages as the server, delivered as local notifications so they
- * work offline and need no server.
+ * Reminders in the Android app: the same schedule and the same verified passages as the server,
+ * worked out on the phone (notify-plan.ts) and handed to Android's own reminder chain
+ * (android/.../ReminderStore.java), which delivers every one when it is due, offline and with the
+ * app closed. LocalNotifications is left with the permission, the channel, and clearing what
+ * version 1.0.9 scheduled through it.
  */
-import { LocalNotifications, type LocalNotificationSchema } from "@capacitor/local-notifications";
+import { LocalNotifications } from "@capacitor/local-notifications";
+import type { PermissionState } from "@capacitor/core";
 import type { Library } from "@/content/library-types";
-import { DEED_BY_ID } from "@/content/deeds";
-import { getAppState, setAppHook, update } from "./store";
-import { occurrencesOn, passagesForDay, pickPassage } from "./schedule";
-import { fullQuote, reminderTitle, reminderUrl, shortQuote } from "./message";
-import { addDays, ymdIn } from "./time";
+import { getAppState, needsSetup, setAppHook, update } from "./store";
 import { getJson } from "./app-data";
-import { ReminderOverlay, overlayStatus, type OverlayReminder } from "./overlay";
-import { TONE_LABEL } from "./tone";
-import { recitationOf } from "./recitation";
-import type { LibraryPassage } from "@/content/library-types";
-import type { Occurrence } from "./schedule";
+import { ReminderOverlay, type OverlayReminder, type ScheduledReminder } from "./overlay";
+import { buildPlan, placeDay, serialized, shouldRefresh, testReminder, TEST_SECONDS, type Arranged } from "./notify-plan";
+
+export { notificationId } from "./notify-plan";
 
 const CHANNEL = "reminders";
-const DAYS_AHEAD = 30;
-/** Full-screen reminders are handed to Android for this many days (the app refreshes them on every start). */
-const OVERLAY_DAYS = 14;
-const MAX_SCHEDULED = 450; // Android allows at most 500 alarms per app
+/** Set once what 1.0.9 scheduled through LocalNotifications has been cancelled. */
+const LEGACY_CLEARED = "tazkirah:ln-cleared";
 
-let library: Promise<Library> | null = null;
-export const loadLibrary = () => (library ??= getJson<Library>("/data/library.json"));
+/** The verified passages. getJson keeps a good load for the session and forgets a failed one, so the next run tries again. */
+export const loadLibrary = () => getJson<Library>("/data/library.json");
 
-/** Stable positive 31-bit id per reminder slot, so rescheduling replaces rather than duplicates. */
-export function notificationId(slot: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < slot.length; i++) h = Math.imul(h ^ slot.charCodeAt(i), 16777619);
-  return (h >>> 1) || 1;
+/** Whether the phone shows the app's reminders: the permission, with the reminder channel turned off counting as denied. */
+async function liveDisplay(): Promise<PermissionState> {
+  const { display } = await LocalNotifications.checkPermissions();
+  if (display !== "granted") return display;
+  try {
+    return (await ReminderOverlay.status()).notifications === false ? "denied" : display;
+  } catch {
+    return display;
+  }
 }
 
-/** Day number, so each day of the week gets a different passage. */
-const dayNumber = (d: Date) => Math.floor(d.getTime() / 86_400_000);
-
-/**
- * What Android does for a reminder besides its notification: cover the screen with the same verified
- * passage (full-screen setting), recite it if it is from the Quran (recitation setting), and read its
- * Bengali text aloud (Bengali-reading setting) — the same words the screen shows.
- */
-function overlayOf(id: number, o: Pick<Occurrence, "deedId" | "prayer" | "kind">, at: Date, passage: LibraryPassage): OverlayReminder {
-  const s = getAppState();
-  const translation = s.settings.translation;
-  const audio = s.recite && passage.kind === "quran" ? recitationOf(passage.ref) : [];
-  return {
-    id,
-    at: at.getTime(),
-    title: reminderTitle(o),
-    deed: DEED_BY_ID[o.deedId]?.title ?? "তাযকিরাহ",
-    text: fullQuote(passage, translation),
-    citation: passage.citation,
-    tone: passage.tone,
-    toneLabel: TONE_LABEL[passage.tone],
-    url: reminderUrl(o, passage.ref),
-    screen: s.overlay,
-    ...(audio.length ? { audio } : {}),
-    ...(s.speak ? { speak: true } : {}),
-  };
-}
-
-export async function permissionState() {
-  const p = await LocalNotifications.checkPermissions();
+/** `display`: "granted" only while the reminders can show (see liveDisplay); `exact`: "Alarms & reminders" (Android 12+). */
+export async function permissionState(): Promise<{ display: PermissionState; exact: string }> {
+  const display = await liveDisplay();
   let exact: string = "granted";
   try {
     exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm;
   } catch {
     /* older Android: exact alarms always allowed */
   }
-  return { display: p.display, exact };
+  return { display, exact };
+}
+
+/** Keeps app.push equal to whether the phone shows the reminders (home and the setup read it), and returns that state. */
+export async function syncPermission(): Promise<PermissionState> {
+  const display = await liveDisplay();
+  const on = display === "granted";
+  // no sync: a change of `push` itself arranges nothing
+  if (getAppState().push !== on) update((s) => ({ ...s, push: on }));
+  return display;
 }
 
 export async function ensureChannel() {
@@ -89,12 +71,16 @@ export async function ensureChannel() {
   });
 }
 
+/** Asks for the notification permission (Android shows its dialog only while it may), then arranges the reminders. */
 export async function requestNotifications(): Promise<boolean> {
-  const p = await LocalNotifications.requestPermissions();
-  if (p.display !== "granted") return false;
+  try {
+    await LocalNotifications.requestPermissions();
+  } catch {
+    /* the live state below tells what came of it */
+  }
   await ensureChannel();
-  update((s) => ({ ...s, push: true }));
-  await reschedule();
+  if ((await syncPermission()) !== "granted") return false;
+  await reschedule().catch(() => 0);
   return true;
 }
 
@@ -106,168 +92,171 @@ export async function openExactAlarmSettings() {
   }
 }
 
-/** The notifications that the current settings produce for the next 30 days (or until the alarm cap). */
-export async function buildSchedule(now = new Date()): Promise<LocalNotificationSchema[]> {
-  const s = getAppState();
-  if (!s.settings.place || !s.settings.deeds.length) return []; // deeds + place are chosen before the notification step
-  const lib = await loadLibrary();
-  const today = ymdIn(now, s.settings.place.tz);
-  const out: LocalNotificationSchema[] = [];
-  for (let i = 0; i < DAYS_AHEAD && out.length < MAX_SCHEDULED; i++) {
-    const day = addDays(today, i);
-    const occ = occurrencesOn(s.settings, day);
-    const chosen = passagesForDay(occ, lib.deeds, s.settings.tone, day);
-    for (const [k, o] of occ.entries()) {
-      if (o.at <= now) continue;
-      if (o.kind === "followup" && o.prayer && (s.tracks[o.day] ?? []).includes(o.prayer)) continue;
-      const passage = chosen[k];
-      if (!passage) continue;
-      const quote = `“${shortQuote(passage, s.settings.translation)}” — ${passage.citation}`;
-      out.push({
-        id: notificationId(o.slot),
-        channelId: CHANNEL,
-        title: reminderTitle(o),
-        body: quote,
-        largeBody: `“${fullQuote(passage, s.settings.translation)}” — ${passage.citation}`,
-        summaryText: DEED_BY_ID[o.deedId]?.title,
-        smallIcon: "ic_stat_tazkirah",
-        iconColor: "#1d4f3e",
-        schedule: { at: o.at, allowWhileIdle: true },
-        extra: { url: reminderUrl(o, passage.ref), overlay: overlayOf(notificationId(o.slot), o, o.at, passage) },
-      });
-      if (out.length >= MAX_SCHEDULED) break;
-    }
-  }
-  return out;
+/** What the last arrangement went by (see shouldRefresh). */
+let last: Arranged | null = null;
+/** What was last handed to Android, for when it can't be asked. */
+let handed: OverlayReminder[] = [];
+const changeListeners = new Set<() => void>();
+
+/** `cb` runs after every successful reschedule (the phone may hold other reminders now). Returns the unsubscribe. */
+export function onScheduleChange(cb: () => void): () => void {
+  changeListeners.add(cb);
+  return () => {
+    changeListeners.delete(cb);
+  };
 }
 
-let running: Promise<number> | null = null;
-let again = false;
-
-/** Cancels everything pending and schedules the coming weeks afresh (on every app start and change). */
-export async function reschedule(): Promise<number> {
-  if (running) {
-    again = true;
-    return running;
-  }
-  running = (async () => {
+const arranging = serialized(arrange, () => {
+  for (const cb of [...changeListeners]) {
     try {
-      const { display } = await LocalNotifications.checkPermissions();
-      const pending = await LocalNotifications.getPending();
-      if (pending.notifications.length) {
-        await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
-      }
-      const list = await buildSchedule();
-      if (display === "granted" && list.length) await LocalNotifications.schedule({ notifications: list });
-      await syncOverlay(list);
-      return display === "granted" ? list.length : 0;
-    } finally {
-      running = null;
+      cb();
+    } catch {
+      /* one listener's error doesn't keep the others from hearing */
     }
-  })();
-  const n = await running;
-  if (again) {
-    again = false;
-    return reschedule();
   }
-  return n;
+});
+
+/**
+ * Hands Android every reminder of the coming weeks (notify-plan.ts), replacing what it holds: on
+ * every start of the app, on every change, and on coming back to it after a while (wake). Nothing
+ * is armed while the setup is unfinished or the phone shows no notifications. A call during a run
+ * gets one more run after it, shared by every call meanwhile. Resolves how many reminders the phone
+ * holds now; rejects when they couldn't be handed over, and the phone then keeps the ones it had.
+ */
+export function reschedule(): Promise<number> {
+  return arranging.call();
 }
 
-/** Hands the coming reminders to Android, for the full-screen view and the audio — or clears them when all are off. */
-async function syncOverlay(list: LocalNotificationSchema[]) {
+async function arrange(): Promise<number> {
+  const display = await syncPermission();
+  const s = getAppState();
+  const now = new Date();
+  const mark: Arranged = { at: now.getTime(), day: placeDay(s.settings, now), display };
+  if (needsSetup(s) || display !== "granted") {
+    await ReminderOverlay.clear();
+    await clearLegacy().catch(() => {});
+    return settled(mark, []);
+  }
+  const plan = buildPlan(s, await loadLibrary(), now);
+  await ReminderOverlay.schedule({ reminders: plan.reminders, until: plan.until });
+  // only now that the phone holds the new list: 1.0.9's alarms would double it
+  await clearLegacy().catch(() => {});
+  return settled(mark, plan.reminders);
+}
+
+function settled(mark: Arranged, list: OverlayReminder[]): number {
+  last = mark;
+  handed = list;
+  return list.length;
+}
+
+/** Cancels what 1.0.9 scheduled through LocalNotifications: the phone's own chain delivers every reminder now. */
+async function clearLegacy() {
   try {
-    if (!(await overlayStatus()).available) return;
-    const s = getAppState();
-    if (!s.overlay && !s.recite && !s.speak) return void (await ReminderOverlay.clear());
-    const until = Date.now() + OVERLAY_DAYS * 86_400_000;
-    const reminders = list
-      .map((n) => (n.extra as { overlay?: OverlayReminder } | undefined)?.overlay)
-      .filter((r): r is OverlayReminder => Boolean(r) && r!.at <= until && (r!.screen || Boolean(r!.audio?.length) || Boolean(r!.speak)));
-    await ReminderOverlay.schedule({ reminders });
+    if (localStorage.getItem(LEGACY_CLEARED)) return;
   } catch {
-    /* only available in the Android app */
+    /* storage unavailable: look every time */
   }
-}
-
-export async function upcoming(limit = 12) {
   const { notifications } = await LocalNotifications.getPending();
-  return notifications
-    .map((n) => ({ id: n.id, title: n.title, body: n.body, at: new Date(n.schedule?.at ?? 0), url: (n.extra as { url?: string } | undefined)?.url }))
-    .sort((a, b) => a.at.getTime() - b.at.getTime())
-    .slice(0, limit);
-}
-
-const TEST_SECONDS = 10;
-
-/** An ayah or a hadith from the chosen deeds (in the chosen tone if there is one), for trying the audio. */
-function sampleOf(lib: Library, deeds: string[], tone: string, kind: "quran" | "hadith") {
-  for (const strict of [true, false]) {
-    for (const deedId of [...deeds, ...Object.keys(lib.deeds)]) {
-      const p = (lib.deeds[deedId] ?? []).find((x) => x.kind === kind && (!strict || tone === "both" || x.tone === tone));
-      if (p) return { deedId, passage: p };
-    }
+  if (notifications.length) await LocalNotifications.cancel({ notifications: notifications.map((n) => ({ id: n.id })) });
+  try {
+    localStorage.setItem(LEGACY_CLEARED, "1");
+  } catch {
+    /* as above */
   }
-  return null;
 }
 
 /**
- * A real reminder for the first chosen deed, ten seconds from now — as a notification and, if on,
- * over the screen. `kind`: an ayah or a hadith, so its audio can be heard.
+ * The app is in front again: app.push follows the permission, and the reminders are arranged again
+ * if it has been a while, the day has changed where the user lives, or the permission has.
  */
-export async function sendTest(opts: { kind?: "quran" | "hadith" } = {}): Promise<{ sent: boolean; overlay: boolean; recite: boolean }> {
+async function wake() {
+  const pending = arranging.pending();
+  if (pending) await pending.catch(() => 0);
+  const display = await syncPermission();
+  if (arranging.pending()) return; // started meanwhile, with the state as it is now
   const s = getAppState();
-  const lib = await loadLibrary();
-  const sample = opts.kind ? sampleOf(lib, s.settings.deeds, s.settings.tone, opts.kind) : null;
-  const deedId = sample?.deedId ?? s.settings.deeds[0];
-  const passages = deedId ? lib.deeds[deedId] : undefined;
-  if (!deedId || !passages?.length) return { sent: false, overlay: false, recite: false };
-  const o = { deedId, prayer: deedId === "salah" ? ("asr" as const) : undefined, kind: "main" as const };
-  const passage = sample?.passage ?? pickPassage(passages, s.settings.tone, o.prayer, dayNumber(new Date()));
-  const quote = `“${shortQuote(passage, s.settings.translation)}” — ${passage.citation}`;
-  const full = `“${fullQuote(passage, s.settings.translation)}” — ${passage.citation}`;
-  const at = new Date(Date.now() + TEST_SECONDS * 1000);
-  const native = overlayOf(7, o, at, passage);
-  let overlay = false;
-  let recite = false;
-  if ((native.screen || native.audio || native.speak) && (await overlayStatus()).available) {
-    await ReminderOverlay.test({ seconds: TEST_SECONDS, reminder: native });
-    overlay = native.screen;
-    recite = Boolean(native.audio || native.speak);
+  const now = new Date();
+  if (shouldRefresh(last, now.getTime(), placeDay(s.settings, now), display)) await reschedule();
+}
+
+/** What the phone holds of the reminders still to come: how many, the last one's time, and the first `limit`. */
+async function held(limit: number): Promise<{ count: number; until: number | null; reminders: ScheduledReminder[] }> {
+  const pending = arranging.pending();
+  if (pending) await pending.catch(() => 0);
+  try {
+    return await ReminderOverlay.list({ limit });
+  } catch {
+    const now = Date.now();
+    const future = handed.filter((r) => r.at > now);
+    return { count: future.length, until: future.length ? future[future.length - 1].at : null, reminders: future.slice(0, limit) };
   }
-  await ensureChannel();
-  await LocalNotifications.schedule({
-    notifications: [
-      {
-        id: 7,
-        channelId: CHANNEL,
-        title: reminderTitle(o),
-        body: quote,
-        largeBody: full,
-        smallIcon: "ic_stat_tazkirah",
-        iconColor: "#1d4f3e",
-        schedule: { at, allowWhileIdle: true },
-        extra: { url: reminderUrl(o, passage.ref) },
-      },
-    ],
-  });
-  return { sent: true, overlay, recite };
+}
+
+/** The next `limit` reminders the phone will deliver (none already past). */
+export async function upcoming(limit = 12): Promise<{ id: number; title: string; body: string; at: Date; url?: string }[]> {
+  const { reminders } = await held(Math.max(0, Math.floor(limit)));
+  return reminders.map((r) => ({ id: r.id, title: r.title, body: r.body, at: new Date(r.at), url: r.url || undefined }));
+}
+
+/** How many reminders the phone will still deliver, and when the last of them is. */
+export async function scheduleInfo(): Promise<{ count: number; until: Date | null }> {
+  const { count, until } = await held(0);
+  return { count, until: until ? new Date(until) : null };
+}
+
+export type TestResult = { sent: boolean; overlay: boolean; recite: boolean; reason?: "permission" | "no-deeds" | "error" };
+
+/**
+ * A sample reminder TEST_SECONDS from now (notify-plan.ts testReminder), which the phone delivers
+ * just as it does a scheduled one: its notification and, per the settings, the full-screen view and
+ * the audio. A reschedule meanwhile doesn't touch it. `kind`: an ayah or a hadith, so its audio can
+ * be heard. It never asks for a permission; without one it says so in `reason`.
+ */
+export async function sendTest(opts: { kind?: "quran" | "hadith" } = {}): Promise<TestResult> {
+  const no = (reason: NonNullable<TestResult["reason"]>): TestResult => ({ sent: false, overlay: false, recite: false, reason });
+  try {
+    if (!getAppState().settings.deeds.length) return no("no-deeds");
+    if ((await syncPermission()) !== "granted") return no("permission");
+    const reminder = testReminder(getAppState(), await loadLibrary(), new Date(), opts.kind);
+    if (!reminder) return no("no-deeds");
+    await ensureChannel();
+    await ReminderOverlay.test({ seconds: TEST_SECONDS, reminder });
+    return { sent: true, overlay: reminder.screen, recite: Boolean(reminder.audio?.length || reminder.speak) };
+  } catch {
+    return no("error");
+  }
 }
 
 let started = false;
-/** Called once by the app shell: tap handling, rescheduling on change and on start. */
+/** Called once by the app shell: taps on reminders, and the reminders arranged on start, on every change and on coming back. */
 export function startLocalReminders(navigate: (url: string) => void) {
   if (started) return;
   started = true;
-  void LocalNotifications.addListener("localNotificationActionPerformed", (action) => {
-    const url = (action.notification.extra as { url?: string } | undefined)?.url;
+  // a failed run leaves the phone the reminders it had; the next start, change or return tries again
+  const quiet = () => {};
+  // first, so that a tap or a return that comes meanwhile waits for it rather than starting another
+  void reschedule().catch(quiet);
+  void ensureChannel();
+  const open = (url: string | undefined) => {
     if (url) navigate(url);
-  });
-  // "পুরো পাঠ দেখুন" on the full-screen reminder
-  void ReminderOverlay.addListener("open", ({ url }) => url && navigate(url)).catch(() => {});
+    void wake().catch(quiet);
+  };
+  // a reminder's notification, or "পুরো পাঠ দেখুন" on the full-screen one
+  void ReminderOverlay.addListener("open", ({ url }) => open(url)).catch(quiet);
+  // a notification 1.0.9 left in the shade
+  void LocalNotifications.addListener("localNotificationActionPerformed", (action) =>
+    open((action.notification.extra as { url?: string } | undefined)?.url),
+  ).catch(quiet);
   let timer: ReturnType<typeof setTimeout> | undefined;
   setAppHook(() => {
     clearTimeout(timer);
-    timer = setTimeout(() => void reschedule(), 600);
+    timer = setTimeout(() => void reschedule().catch(quiet), 600);
   });
-  void ensureChannel().then(() => reschedule());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void wake().catch(quiet);
+  });
+  void import("@capacitor/app")
+    .then(({ App }) => App.addListener("resume", () => void wake().catch(quiet)))
+    .catch(quiet);
 }

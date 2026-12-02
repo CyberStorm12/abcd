@@ -2,19 +2,53 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useAppState } from "@/lib/store";
+import { update, useAppState } from "@/lib/store";
 import { bn, fromBnDigits } from "@/lib/bn";
+import { quranHref } from "@/lib/hrefs";
+import { ReadLink } from "./quran-reader";
 import { Star } from "./ornament";
-import { IconChevron, IconSearch } from "./icons";
+import { IconChevron, IconClose, IconSearch } from "./icons";
 
 export type SurahItem = { id: number; bn: string; ar: string; en: string; ayahs: number; makki: boolean };
 export type JuzItem = { id: number; surah: number; ayah: number; surahBn: string };
+export type Place = { surah: number; ayah: number };
+
+/** A real ayah (counts: each surah's number of ayahs), so old or damaged saved data can't make a broken link. */
+export function isAyah(p: unknown, counts: number[]): p is Place {
+  if (!p || typeof p !== "object") return false;
+  const { surah, ayah } = p as Place;
+  return Number.isInteger(surah) && Number.isInteger(ayah) && surah >= 1 && surah <= counts.length && ayah >= 1 && ayah <= counts[surah - 1];
+}
+
+/** Saved bookmarks ("q:2:255"), newest first, without repeats or anything that isn't an ayah. */
+export function bookmarkList(keys: unknown, counts: number[]): (Place & { key: string })[] {
+  if (!Array.isArray(keys)) return [];
+  const out: (Place & { key: string })[] = [];
+  const seen = new Set<string>();
+  for (let i = keys.length - 1; i >= 0; i--) {
+    const key = keys[i];
+    const m = typeof key === "string" ? /^q:(\d{1,3}):(\d{1,3})$/.exec(key) : null;
+    if (!m || seen.has(key)) continue;
+    const place = { surah: Number(m[1]), ayah: Number(m[2]) };
+    if (!isAyah(place, counts)) continue;
+    seen.add(key);
+    out.push({ key, ...place });
+  }
+  return out;
+}
+
+/** Bookmarks shown before "সবগুলো দেখুন". */
+const FEW = 3;
 
 export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[] }) {
   const app = useAppState();
   const [q, setQ] = useState("");
   const [view, setView] = useState<"surah" | "juz">("surah");
-  const last = app?.lastRead;
+  const [allMarks, setAllMarks] = useState(false);
+  const counts = useMemo(() => surahs.map((s) => s.ayahs), [surahs]);
+  const lastRead = app?.lastRead;
+  const last = isAyah(lastRead, counts) ? lastRead : null;
+  const marks = useMemo(() => bookmarkList(app?.bookmarks, counts), [app?.bookmarks, counts]);
 
   const list = useMemo(() => {
     const t = fromBnDigits(q.trim()).toLowerCase();
@@ -22,18 +56,50 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
     return surahs.filter((s) => String(s.id) === t || s.bn.includes(q.trim()) || s.en.toLowerCase().includes(t) || s.ar.includes(q.trim()));
   }, [q, surahs]);
 
+  const unmark = (key: string) => update((s) => ({ ...s, bookmarks: (Array.isArray(s.bookmarks) ? s.bookmarks : []).filter((b) => b !== key) }));
+
   return (
     <div className="space-y-6">
       {last && (
-        <Link href={`/quran/${last.surah}#${last.ayah}`} className="leaf flex items-center justify-between gap-4 p-4 transition hover:!border-rule-strong">
+        <ReadLink surah={last.surah} href={quranHref(last.surah, last.ayah)} className="leaf flex items-center justify-between gap-4 p-4 transition hover:!border-rule-strong">
           <span>
             <span className="eyebrow block">যেখানে থেমেছিলেন</span>
             <span className="mt-0.5 block font-semibold text-ink">
-              সূরা {surahs[last.surah - 1]?.bn} · আয়াত {bn(last.ayah)}
+              সূরা {surahs[last.surah - 1].bn} · আয়াত {bn(last.ayah)}
             </span>
           </span>
           <IconChevron className="text-ink-3" />
-        </Link>
+        </ReadLink>
+      )}
+
+      {marks.length > 0 && (
+        <section aria-labelledby="bookmarks-h">
+          <h2 id="bookmarks-h" className="eyebrow mb-2">
+            বুকমার্ক
+          </h2>
+          <ul className="leaf divide-y divide-rule !shadow-none">
+            {(allMarks ? marks : marks.slice(0, FEW)).map((m) => (
+              <li key={m.key} className="flex items-center">
+                <Link href={quranHref(m.surah, m.ayah)} className="min-w-0 flex-1 py-3 pl-4 font-semibold text-ink transition hover:text-green">
+                  সূরা {surahs[m.surah - 1].bn} · আয়াত {bn(m.ayah)}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => unmark(m.key)}
+                  aria-label={`বুকমার্ক সরান: সূরা ${surahs[m.surah - 1].bn}, আয়াত ${bn(m.ayah)}`}
+                  className="grid size-11 shrink-0 place-items-center rounded-full text-ink-3 transition hover:text-ink"
+                >
+                  <IconClose size={18} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {marks.length > FEW && (
+            <button type="button" onClick={() => setAllMarks((v) => !v)} aria-expanded={allMarks} className="btn btn-text mt-1 !px-1">
+              {allMarks ? "কম দেখান" : `সবগুলো দেখুন (${bn(marks.length)})`}
+            </button>
+          )}
+        </section>
       )}
 
       <div className="flex flex-wrap items-center gap-3">
@@ -55,7 +121,7 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
         <ol className="grid gap-x-8 sm:grid-cols-2">
           {list.map((s) => (
             <li key={s.id} className="border-b border-rule/70">
-              <Link href={`/quran/${s.id}`} className="group flex items-center gap-4 py-3.5">
+              <ReadLink surah={s.id} href={quranHref(s.id)} className="group flex items-center gap-4 py-3.5">
                 <Star size={38} className="text-gold transition group-hover:text-green">
                   <span className="text-[0.78rem] font-semibold text-ink-2">{bn(s.id)}</span>
                 </Star>
@@ -68,7 +134,7 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
                 <span className="font-quran text-[1.45rem] text-ink-2" lang="ar" dir="rtl">
                   {s.ar}
                 </span>
-              </Link>
+              </ReadLink>
             </li>
           ))}
           {!list.length && <li className="py-6 text-ink-3">কোনো সূরা মেলেনি।</li>}
@@ -77,17 +143,23 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
         <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {juz.map((j) => (
             <li key={j.id}>
-              <Link href={`/quran/${j.surah}#${j.ayah}`} className="leaf flex items-center gap-3 p-3.5 !shadow-none transition hover:!border-rule-strong">
+              {/* a পারা that starts a surah opens at its top, with the name and bismillah */}
+              <ReadLink
+                surah={j.surah}
+                href={quranHref(j.surah, j.ayah > 1 ? j.ayah : undefined)}
+                className="leaf flex h-full items-center gap-3 p-3.5 !shadow-none transition hover:!border-rule-strong"
+              >
                 <Star size={34} className="text-gold">
-                  <span className="text-[0.74rem] font-semibold text-ink-2">{bn(j.id)}</span>
+                  <span className="text-[0.78rem] font-semibold text-ink-2">{bn(j.id)}</span>
                 </Star>
                 <span className="min-w-0">
                   <span className="block font-semibold text-ink">পারা {bn(j.id)}</span>
-                  <span className="block truncate text-[0.78rem] text-ink-3">
-                    {j.surahBn} {bn(j.surah)}:{bn(j.ayah)}
+                  <span className="block truncate text-[0.78rem] text-ink-3">{j.surahBn}</span>
+                  <span className="block text-[0.78rem] text-ink-3">
+                    {bn(j.surah)}:{bn(j.ayah)}
                   </span>
                 </span>
-              </Link>
+              </ReadLink>
             </li>
           ))}
         </ol>
