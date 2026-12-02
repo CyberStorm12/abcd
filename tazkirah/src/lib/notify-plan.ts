@@ -10,7 +10,7 @@ import type { Settings } from "./settings";
 import type { OverlayReminder } from "./overlay";
 import { chosenPrayers, eligiblePassages, occurrencesOn, passagesForDay, type Occurrence } from "./schedule";
 import { fullQuote, reminderTitle, reminderUrl, shortQuote } from "./message";
-import { dayTimes, prayerEnds } from "./prayer";
+import { dayTimes, prayerEnds, timeSettings } from "./prayer";
 import { addDays, weekday, ymdIn, ymdKey, zonedTime } from "./time";
 import { TONE_LABEL } from "./tone";
 import { recitationOf } from "./recitation";
@@ -129,7 +129,7 @@ export function testPrayer(settings: Settings, deedId: string, now: Date): Praye
   const prayers = chosenPrayers(settings, deedId);
   const place = settings.place;
   if (!prayers.length || !place) return prayers[0];
-  const ts = { method: settings.method, madhab: settings.madhab, place, hijriAdjust: settings.hijriAdjust };
+  const ts = timeSettings(settings, place);
   const t0 = now.getTime();
   const today = ymdIn(now, place.tz);
   // yesterday's Isha lasts past midnight
@@ -147,7 +147,7 @@ export function testPrayer(settings: Settings, deedId: string, now: Date): Praye
 function prayerIsOn(settings: Settings, prayer: PrayerName | undefined, now: Date): boolean {
   const place = settings.place;
   if (!prayer || !place) return false;
-  const ts = { method: settings.method, madhab: settings.madhab, place, hijriAdjust: settings.hijriAdjust };
+  const ts = timeSettings(settings, place);
   const t0 = now.getTime();
   const today = ymdIn(now, place.tz);
   return [addDays(today, -1), today].some((d) => dayTimes(ts, d)[prayer].getTime() <= t0 && t0 < prayerEnds(ts, d)[prayer].getTime());

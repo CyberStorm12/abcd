@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { IS_APP } from "@/lib/target";
 import { CATEGORY_LABELS, DEEDS, type Deed, type DeedCategory, type PrayerName } from "@/content/deeds";
 import { PLACES, type PlaceOption } from "@/content/places";
-import { METHODS, dayTimes, methodOf } from "@/lib/prayer";
+import { METHODS, dayTimes, methodOf, timeSettings } from "@/lib/prayer";
 import { chosenPrayers, FOLLOW_UP_MIN } from "@/lib/schedule";
 import { PRAYERS, PRAYER_BN, type Settings, type Tone } from "@/lib/settings";
 import { getAppState, syncProfile, update, updateSettings, type AppState } from "@/lib/store";
@@ -407,12 +407,9 @@ export function PlacePicker({ settings }: { settings: Settings }) {
 
   const preview = useMemo(() => {
     if (!settings.place) return null;
-    const t = dayTimes(
-      { method: settings.method, madhab: settings.madhab, place: settings.place, hijriAdjust: settings.hijriAdjust },
-      ymdIn(new Date(), settings.place.tz),
-    );
+    const t = dayTimes(timeSettings(settings, settings.place), ymdIn(new Date(), settings.place.tz));
     return PRAYERS.map((p) => ({ p, time: bnTime(t[p], settings.place!.tz) }));
-  }, [settings.place, settings.method, settings.madhab, settings.hijriAdjust]);
+  }, [settings]);
 
   return (
     <div className="space-y-4">

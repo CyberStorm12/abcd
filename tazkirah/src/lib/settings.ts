@@ -5,6 +5,9 @@ export type Translation = "zakaria" | "taisirul" | "muhiuddin";
 
 export type Place = { lat: number; lng: number; label: string; tz: string };
 
+/** A computed time the user can move by whole minutes. */
+export type TimeKey = PrayerName | "sunrise";
+
 /** Prayer-time calculation methods (their names and parameters are in prayer.ts). */
 export const METHOD_IDS = ["karachi", "mwl", "ummalqura", "egyptian", "dubai", "qatar", "kuwait", "singapore", "isna", "moonsighting", "turkey"] as const;
 export type MethodId = (typeof METHOD_IDS)[number];
@@ -26,6 +29,14 @@ export type Settings = {
   translation: Translation;
   showEnglish: boolean;
   arScale: number;
+  /** The user's own corrections to the computed times, in whole minutes (−30…+30), e.g. to match the local mosque. */
+  adjust: Partial<Record<TimeKey, number>>;
+  /** "ifb": inside Bangladesh, the Islamic Foundation's district method (the district's edges); "calc": the plain calculation. */
+  timeSource: "calc" | "ifb";
+  /** The local mosque's jamaat times ("HH:MM"); `jumuah` is Friday's. The jamaah and Jumu'ah reminders follow them when set. */
+  jamaat: Partial<Record<PrayerName | "jumuah", string>>;
+  /** Minutes before sehri ends (Fajr) that the Ramadan sehri reminder comes. */
+  sehriLead: number;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -41,6 +52,10 @@ export const DEFAULT_SETTINGS: Settings = {
   translation: "zakaria",
   showEnglish: false,
   arScale: 1,
+  adjust: {},
+  timeSource: "calc",
+  jamaat: {},
+  sehriLead: 45,
 };
 
 export const TRANSLATIONS: Record<Translation, { label: string; by: string }> = {
@@ -85,6 +100,17 @@ export function sanitizeSettings(input: unknown): Settings {
     const t = time(v);
     if (isDeed(k) && t) times[k] = t;
   }
+  const record = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+  const adjust: Partial<Record<TimeKey, number>> = {};
+  for (const k of [...PRAYERS, "sunrise"] as TimeKey[]) {
+    const v = record(s.adjust)[k];
+    if (typeof v === "number" && Number.isInteger(v) && v !== 0) adjust[k] = Math.max(-30, Math.min(30, v));
+  }
+  const jamaat: Partial<Record<PrayerName | "jumuah", string>> = {};
+  for (const k of [...PRAYERS, "jumuah"] as const) {
+    const t = time(record(s.jamaat)[k]);
+    if (t) jamaat[k] = t;
+  }
   const place = s.place;
   const validPlace =
     place &&
@@ -109,6 +135,10 @@ export function sanitizeSettings(input: unknown): Settings {
     translation: s.translation === "taisirul" || s.translation === "muhiuddin" ? s.translation : "zakaria",
     showEnglish: Boolean(s.showEnglish),
     arScale: typeof s.arScale === "number" && Number.isFinite(s.arScale) ? Math.max(0.8, Math.min(1.6, s.arScale)) : 1,
+    adjust,
+    timeSource: s.timeSource === "ifb" ? "ifb" : "calc",
+    jamaat,
+    sehriLead: Number.isInteger(s.sehriLead) ? Math.max(15, Math.min(120, s.sehriLead as number)) : 45,
   };
 }
 

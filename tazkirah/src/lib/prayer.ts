@@ -1,6 +1,6 @@
 import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PolarCircleResolution, PrayerTimes, SunnahTimes } from "adhan";
 import type { PrayerName } from "@/content/deeds";
-import type { MethodId, Settings } from "./settings";
+import type { MethodId, Place, Settings } from "./settings";
 import { adhanDate, addDays, type YMD } from "./time";
 import { hijriOfDay } from "./hijri";
 
@@ -28,7 +28,20 @@ export function methodOf(id: string): Method {
 export type DayTimes = Record<PrayerName | "sunrise", Date> & { middleOfNight: Date; lastThird: Date };
 
 /** `hijriAdjust` only matters for Umm al-Qura, whose Isha is later in Ramadan. */
-type TimeSettings = Pick<Settings, "method" | "madhab"> & { place: NonNullable<Settings["place"]>; hijriAdjust?: number };
+export type TimeSettings = Pick<Settings, "method" | "madhab"> & {
+  place: NonNullable<Settings["place"]>;
+  hijriAdjust?: number;
+  adjust?: Settings["adjust"];
+  timeSource?: Settings["timeSource"];
+};
+
+/** Everything prayer times depend on, for `place`. Build TimeSettings only through this, so no setting is left out. */
+export function timeSettings(
+  s: Pick<Settings, "method" | "madhab" | "hijriAdjust"> & Partial<Pick<Settings, "adjust" | "timeSource">>,
+  place: Place,
+): TimeSettings {
+  return { method: s.method, madhab: s.madhab, place, hijriAdjust: s.hijriAdjust, adjust: s.adjust ?? {}, timeSource: s.timeSource ?? "calc" };
+}
 
 export function dayTimes(s: TimeSettings, ymd: YMD): DayTimes {
   const coords = new Coordinates(s.place.lat, s.place.lng);

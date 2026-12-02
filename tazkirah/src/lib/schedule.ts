@@ -1,7 +1,7 @@
 import { DEED_BY_ID, type PassageTone, type PrayerName, type Schedule } from "@/content/deeds";
 import type { LibraryPassage } from "@/content/library-types";
 import type { Place, Settings, Tone } from "./settings";
-import { dayTimes, prayerEnds } from "./prayer";
+import { dayTimes, prayerEnds, timeSettings } from "./prayer";
 import { addDays, dayIndex, weekday, ymdKey, zonedTime, type YMD } from "./time";
 import { hijriOfDay } from "./hijri";
 
@@ -58,7 +58,7 @@ function voluntaryFastDay(place: Place, adjust: number, ymd: YMD): boolean {
 export function occurrencesOn(settings: Settings, ymd: YMD): Occurrence[] {
   const place = settings.place;
   if (!place) return [];
-  const ts = { method: settings.method, madhab: settings.madhab, place, hijriAdjust: settings.hijriAdjust };
+  const ts = timeSettings(settings, place);
   const times = dayTimes(ts, ymd);
   const wd = weekday(ymd);
   const day = ymdKey(ymd);

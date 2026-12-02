@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { LibraryPassage } from "@/content/library-types";
 import { DEED_BY_ID, type PrayerName } from "@/content/deeds";
 import { toggleTrack, useAppState, type AppState } from "@/lib/store";
-import { dayTimes, type DayTimes } from "@/lib/prayer";
+import { dayTimes, timeSettings, type DayTimes } from "@/lib/prayer";
 import { addDays, weekday, ymdIn, ymdKey, type YMD } from "@/lib/time";
 import { gregorianLabel, hijriLabel, hijriOf } from "@/lib/hijri";
 import { BN_WEEKDAYS, BN_WEEKDAYS_SHORT, bn, bnClock, bnTime } from "@/lib/bn";
@@ -28,7 +28,7 @@ type Lib = Record<string, LibraryPassage[]>;
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const timesOf = (s: Settings, ymd: YMD) =>
-  dayTimes({ method: s.method, madhab: s.madhab, place: s.place!, hijriAdjust: s.hijriAdjust }, ymd);
+  dayTimes(timeSettings(s, s.place!), ymd);
 
 function useNow(step = 30_000) {
   const [now, setNow] = useState(() => new Date());

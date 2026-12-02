@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { PrayerName } from "@/content/deeds";
 import { toggleTrack, useAppState, type AppState } from "@/lib/store";
-import { dayTimes } from "@/lib/prayer";
+import { dayTimes, timeSettings } from "@/lib/prayer";
 import { addDays, parseYmd, ymdIn, ymdKey, type YMD } from "@/lib/time";
 import { bn } from "@/lib/bn";
 import { PRAYER_BN, PRAYER_BN_OF, TRANSLATIONS, type Settings, type Translation } from "@/lib/settings";
@@ -12,7 +12,7 @@ import { IconCheck, IconCopy, IconShare } from "./icons";
 
 const zoneOf = (s: Settings) => s.place?.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 const timesOf = (s: Settings, ymd: YMD) =>
-  dayTimes({ method: s.method, madhab: s.madhab, place: s.place!, hijriAdjust: s.hijriAdjust }, ymd);
+  dayTimes(timeSettings(s, s.place!), ymd);
 
 /** A reminder link's `day=YYYY-MM-DD` if it names a real calendar day, else null. */
 export function dayParam(v: string | null | undefined): string | null {
