@@ -187,8 +187,8 @@ export function ReaderProvider({ surah, total, children, observeKey = 0 }: { sur
     const state: Record<string, unknown> = history.state ?? {};
     const again = state[ARRIVED] === true; // Back, Forward or reload: the browser puts back the place
     try {
-      // the app drops the #ayah too, so coming Back never jumps there over the place being restored
-      history.replaceState({ ...state, [ARRIVED]: true }, "", IS_APP ? location.pathname + location.search : undefined);
+      // drop the #ayah: on Back or Forward the browser would jump to it over the place being restored
+      history.replaceState({ ...state, [ARRIVED]: true }, "", location.pathname + location.search);
     } catch {
       /* history unavailable */
     }
@@ -217,10 +217,14 @@ export function ReaderProvider({ surah, total, children, observeKey = 0 }: { sur
     const settle = () => {
       timer = undefined;
       const el = ayahAtTop(ayahEls.current);
-      if (!el || !byHand.current) return;
+      // a page opened to read saves wherever it comes to rest (Tab, a screen reader, the scrollbar too);
+      // one opened at a linked ayah only once the reader has scrolled three ayahs by hand
+      if (!el || !(byHand.current || engaged.current)) return;
       const ayah = Number(el.dataset.ayah);
-      if (startAyah.current === null) startAyah.current = ayah;
-      if (Math.abs(ayah - startAyah.current) >= 3) engaged.current = true;
+      if (byHand.current) {
+        if (startAyah.current === null) startAyah.current = ayah;
+        if (Math.abs(ayah - startAyah.current) >= 3) engaged.current = true;
+      }
       if (engaged.current) savePlace(ayah);
     };
     const onScroll = () => {
@@ -233,7 +237,9 @@ export function ReaderProvider({ surah, total, children, observeKey = 0 }: { sur
       clearTimeout(timer);
       settle();
     };
-    const hand = () => {
+    const hand = (e?: Event) => {
+      // the reader moved on: a translation that arrives late no longer pulls them back (touches in the sheet keep it)
+      if (!(e?.target instanceof Element && e.target.closest("dialog"))) pin.current = null;
       if (byHand.current) return;
       byHand.current = true;
       const el = ayahAtTop(ayahEls.current);

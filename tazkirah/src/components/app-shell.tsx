@@ -145,7 +145,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     sync();
     const stop = onPhoneTheme(phone, sync);
-    if (!IS_APP) return stop;
+    if (!IS_APP) {
+      // Next puts the layout's own theme-color tags back on every client navigation, query-only ones too
+      const tags = new MutationObserver((recs) => {
+        if (recs.some((r) => Array.from(r.addedNodes).some((n) => n instanceof HTMLMetaElement && n.name === "theme-color"))) sync();
+      });
+      tags.observe(document.head, { childList: true });
+      return () => {
+        stop();
+        tags.disconnect();
+      };
+    }
     // the page goes under the bars once Capacitor passes their insets through, and the phone's theme may
     // have changed while the app was away
     const sized = typeof ResizeObserver === "function" && probe ? new ResizeObserver(sync) : null;
