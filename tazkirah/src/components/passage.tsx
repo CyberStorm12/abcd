@@ -18,7 +18,7 @@ export function GradeBadge({ cls, grades, collection }: { cls: GradeClass; grade
     ? `${meta.bn}: সকল হাদিস সহীহ হিসেবে গৃহীত`
     : real.length
       ? real.map((g) => `${graderBn(g.name)}: ${gradeBn(g.grade)}`).join(" · ")
-      : grades.length
+      : grades.length || meta?.graded
         ? "এই হাদিসের মান আমাদের উৎসে উল্লেখ নেই"
         : "এই গ্রন্থের জন্য মান-নির্ণয় তথ্য আমাদের উৎসে নেই";
   return (
@@ -37,7 +37,7 @@ export function GradeDetails({ grades, collection }: { grades: Grade[]; collecti
   if (!real.length) {
     return (
       <p className="text-[0.82rem] text-ink-3">
-        {grades.length ? "এই হাদিসের মান মুহাদ্দিসগণ আমাদের উৎসে উল্লেখ করেননি।" : "এই গ্রন্থের জন্য মুহাদ্দিসদের মান-নির্ণয় আমাদের উৎসে অন্তর্ভুক্ত নেই।"}
+        {grades.length || meta?.graded ? "এই হাদিসের মান মুহাদ্দিসগণ আমাদের উৎসে উল্লেখ করেননি।" : "এই গ্রন্থের জন্য মুহাদ্দিসদের মান-নির্ণয় আমাদের উৎসে অন্তর্ভুক্ত নেই।"}
       </p>
     );
   }

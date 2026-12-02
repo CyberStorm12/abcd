@@ -74,7 +74,7 @@ test("grades: batil and mursal are weak, '-' is no grading, the majority and sev
   // any very weak / fabricated / munkar / batil grading rules it out
   assert.equal(summarizeGrades([{ name: "Al-Albani", grade: "Sahih" }, { name: "Zubair Ali Zai", grade: "Sahih" }, { name: "Muhammad Fouad Abd al-Baqi", grade: "Batil" }]), "daif");
   assert.equal(summarizeGrades([{ name: "Abu Ghuddah", grade: "-" }]), "unknown");
-  assert.equal(gradeDisagreement(abudawud3314), "অধিকাংশ মুহাদ্দিস একে যঈফ বলেছেন।");
+  assert.equal(gradeDisagreement(abudawud3314), "উপরের মুহাদ্দিসদের বেশির ভাগ একে যঈফ বলেছেন।");
   assert.equal(gradeDisagreement([{ name: "Al-Albani", grade: "Sahih" }]), null);
 });
 

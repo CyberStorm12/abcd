@@ -46,3 +46,24 @@ test("no Bengali text in the corpus keeps an Assamese letter", () => {
   const found = db.prepare(`SELECT COUNT(*) n FROM ayah WHERE instr(bn_zakaria, 'গ্রহণ')`).get() as { n: number };
   assert.ok(found.n >= 45);
 });
+
+test("an Assamese ৰ read as র never names the Prophet ﷺ 'নারী' (woman)", () => {
+  const db = corpus();
+  const bn = (c: string, r: string) => (db.prepare(`SELECT bn FROM hadith WHERE collection = ? AND ref = ?`).get(c, r) as { bn: string }).bn.normalize("NFC");
+  assert.ok(bn("tirmidhi", "781").includes("নবী সাল্লাল্লাহু".normalize("NFC")));
+  assert.ok(bn("tirmidhi", "1046").includes("নবী সাল্লাল্লাহু".normalize("NFC")));
+  assert.ok(bn("tirmidhi", "3404").includes("নায়ীর".normalize("NFC")), "الروض النضير");
+  assert.ok(bn("muslim", "1555c").includes("নবী সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম বলেছেনঃ".normalize("NFC")));
+  const woman = (db.prepare(`SELECT collection, ref, bn FROM hadith WHERE instr(bn, 'নারী')`).all() as { collection: string; ref: string; bn: string }[])
+    .filter((h) => /নারী\s*\(?\s*(?:সাল্লাল্লাহু|সাঃ|সা\.)/u.test(h.bn.normalize("NFC")));
+  assert.deepEqual(woman.map((h) => `${h.collection}:${h.ref}`), []);
+});
+
+test("a merged number keeps the gradings the source gave under any of its numbers", () => {
+  const db = corpus();
+  const row = (c: string, r: string) => db.prepare(`SELECT grade_class, grades FROM hadith WHERE collection = ? AND ref = ?`).get(c, r) as { grade_class: string; grades: string };
+  const nasai4939 = row("nasai", "4939");
+  assert.equal(nasai4939.grade_class, "sahih");
+  assert.ok(JSON.parse(nasai4939.grades).some((g: { name: string }) => g.name === "Al-Albani"));
+  assert.ok(JSON.parse(row("nasai", "353").grades).length >= 3);
+});

@@ -14,8 +14,9 @@
  */
 
 /**
- * Words whose Assamese letter stood for another one than র (a ব, or a ন্ব), or lost a letter with it,
- * each read in its sentence (the Quran's against the Arabic). Every other ৰ and ৱ is a র.
+ * Words whose Assamese letter stood for another one than র (a ব, a ন্ব, a য়), or lost a letter with it,
+ * each read in its sentence against the Arabic. Every other ৰ and ৱ is a র. The build fails if a ৰ
+ * read as র makes "নারী" (woman) where the Prophet ﷺ is named.
  */
 const ASSAMESE_WORDS = new Map<string, string>([
   ["আৰূ", "আবূ"], // tirmidhi:1293
@@ -54,6 +55,8 @@ const ASSAMESE_WORDS = new Map<string, string>([
   ["ফাৰ্যলিকা", "ফাযলিকা"], // tirmidhi:315 فضلك
   ["তাইৰ্মী", "তাইমী"], // tirmidhi:897 التيمي
   ["বাৰ্ত্তী", "বাত্তী"], // tirmidhi:1132 البتي
+  ["নাৰী", "নবী"], // tirmidhi:781, 1046 النبي (not নারী, "woman")
+  ["নাৰীৰ", "নায়ীর"], // tirmidhi:3404 الروض النضير, "রাওযুন নায়ীর" elsewhere in this edition
 ]);
 
 /** Marks in an impossible order, repaired without changing a letter, and letters in another script's form. Idempotent. */
@@ -117,6 +120,7 @@ export const BN_ERRATA: Record<string, [wrong: string, right: string][]> = {
   "muslim:386": [["দীনন", "দীনান"]], // دينا
   "muslim:438a": [["আল্লাহর তাদেরকে", "আল্লাহ তাদেরকে"]], // حتى يؤخرهم الله
   "muslim:755a": [["রাতে জগতে পারবে", "রাতে জাগতে পারবে"]], // أن يقوم آخره
+  "muslim:1555c": [["নারী সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম রলেছেনঃ", "নবী সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম বলেছেনঃ"]], // أن النبي صلى الله عليه وسلم قال
   "muslim:2588": [["সম্ভষ্টি", "সন্তুষ্টি"]],
   "nasai:857": [["পৃর্বে", "পূর্বে"]],
   "nasai:1292": [["বেশি রেশি", "বেশি বেশি"]], // واجتهدوا في الدعاء

@@ -51,9 +51,9 @@ export function gradeDisagreement(grades: Grade[]): string | null {
   const accepted = classes.filter((c) => c === "sahih" || c === "hasan").length;
   if (!weak || !accepted) return null;
   // "most" is more than half of all the gradings shown
-  if (weak * 2 > classes.length) return "অধিকাংশ মুহাদ্দিস একে যঈফ বলেছেন।";
-  if (accepted * 2 > classes.length) return "অধিকাংশ মুহাদ্দিস একে সহীহ বা হাসান বলেছেন।";
-  return "এর মান নিয়ে মুহাদ্দিসদের মতভেদ আছে।";
+  if (weak * 2 > classes.length) return "উপরের মুহাদ্দিসদের বেশির ভাগ একে যঈফ বলেছেন।";
+  if (accepted * 2 > classes.length) return "উপরের মুহাদ্দিসদের বেশির ভাগ একে সহীহ বা হাসান বলেছেন।";
+  return "উপরের মুহাদ্দিসদের মধ্যে এর মান নিয়ে মতভেদ আছে।";
 }
 
 const GRADER_BN: Record<string, string> = {

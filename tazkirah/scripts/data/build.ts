@@ -415,6 +415,10 @@ db.transaction(() => {
           const real = run.filter((e) => !e.placeholder);
           const canon = new Set(run.map((e) => Math.trunc(e.seq))).size === 1 ? run[0] : (real.at(-1) ?? run.at(-1)!);
           for (const e of run) if (e !== canon) e.aliasOf = canon;
+          // the source may grade the record under another of its numbers (nasai 4938, not 4939): keep every grading
+          const graded = new Map<string, Grade>();
+          for (const e of [canon, ...run]) for (const g of e.grades) if (g.grade && g.grade !== "-" && !graded.has(g.name)) graded.set(g.name, g);
+          if (graded.size) canon.grades = [...graded.values()];
         }
         j = k + 1;
       }
@@ -517,6 +521,11 @@ UPDATE collection SET has_en = EXISTS (SELECT 1 FROM hadith h WHERE h.collection
     )
     .all();
   must(!assamese.length, `hadith Bengali with letters in another script's form: ${JSON.stringify(assamese)}`);
+  // "নারী" (woman) where the Prophet ﷺ is named: a letter misread (নাৰী → নবী, errata.ts)
+  const woman = (db.prepare(`SELECT collection, ref, bn FROM hadith WHERE instr(bn, 'নারী')`).all() as { collection: string; ref: string; bn: string }[])
+    .filter((h) => /নারী\s*\(?\s*(?:সাল্লাল্লাহু|সাঃ|সা\.)/u.test(h.bn.normalize("NFC")))
+    .map((h) => `${h.collection}:${h.ref}`);
+  must(!woman.length, `"নারী" before the Prophet's honorific (a misread নবী): ${woman.join(", ")}`);
   const twins = db
     .prepare(`SELECT a.collection, a.ref, b.ref AS next FROM hadith a JOIN hadith b ON b.id = a.id + 1 AND b.collection = a.collection WHERE a.ar <> '' AND a.ar = b.ar LIMIT 5`)
     .all();
