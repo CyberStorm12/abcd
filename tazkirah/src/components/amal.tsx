@@ -14,6 +14,7 @@ import dynamic from "next/dynamic";
 import { IS_APP } from "@/lib/target";
 import { Credit } from "./credit";
 import { IconChevron } from "./icons";
+import { AreaExtras } from "./area-settings";
 
 const UpcomingReminders = dynamic(() => import("./app-notify-ui").then((m) => m.UpcomingReminders), { ssr: false });
 
@@ -144,7 +145,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
       </Section>
 
       <Section id="location" title="এলাকা ও নামাজের সময়">
-        <PlacePicker settings={s} />
+        <PlacePicker settings={s} full />
         <label className="mt-5 block">
           <span className="eyebrow mb-1 block">হিজরি তারিখ সমন্বয় (চাঁদ দেখা অনুযায়ী)</span>
           <select className="field" value={s.hijriAdjust} onChange={(e) => updateSettings({ hijriAdjust: Number(e.target.value) })}>
@@ -157,9 +158,10 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
         </label>
         {tz && (
           <p className="mt-1.5 text-[0.85rem] text-ink-3">
-            এই হিসাবে আজ {hijriLabel(hijriOf(new Date(), tz, s.hijriAdjust))}। রমজানের রিমাইন্ডারও এই তারিখ ধরে আসে।
+            এই হিসাবে আজ {hijriLabel(hijriOf(new Date(), tz, s.hijriAdjust))}। রমজান, নফল রোজা ও যাকাতের রিমাইন্ডারও এই তারিখ ধরে আসে।
           </p>
         )}
+        <AreaExtras settings={s} />
       </Section>
 
       <Section id="channels" title={IS_APP ? "নোটিফিকেশন" : "নোটিফিকেশন ও ইমেইল"}>

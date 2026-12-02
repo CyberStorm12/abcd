@@ -72,10 +72,10 @@ test("a weekly, monthly or Ramadan-only deed: the first day it comes", () => {
   assert.equal(riba.offset, 4);
   assert.deepEqual(clocks(riba), ["সকাল ১০:০০"]);
   assert.equal(firstRemindersHeading(riba, dhaka.tz), "প্রথম রিমাইন্ডার রবিবার, ৬ ডিসেম্বর ২০২৬:");
-  // zakat on the 1st of the month
+  // zakat once a year, on 1 Ramadan unless the user picks another Hijri date
   const zakat = firstReminders(settings({ deeds: ["zakat"] }), {}, AFTERNOON);
-  assert.equal(zakat.offset, 30);
-  assert.equal(firstRemindersHeading(zakat, dhaka.tz), "প্রথম রিমাইন্ডার শুক্রবার, ১ জানুয়ারি ২০২৭:");
+  assert.equal(zakat.offset, 68);
+  assert.equal(firstRemindersHeading(zakat, dhaka.tz), "প্রথম রিমাইন্ডার সোমবার, ৮ ফেব্রুয়ারি ২০২৭:");
   // Ramadan-only, months away, and still found
   const ramadan = firstReminders(settings({ deeds: ["ramadan"] }), {}, AFTERNOON);
   assert.ok(ramadan.offset > 60, String(ramadan.offset));

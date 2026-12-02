@@ -1,11 +1,13 @@
 import type { Grade, GradeClass } from "@/lib/grades";
-import type { PassageTone, PrayerName } from "./deeds";
+import type { Occasion, PassageTone, PrayerName } from "./deeds";
 
 export type LibraryPassage = {
   ref: string;
   kind: "quran" | "hadith";
   tone: PassageTone;
   prayers?: PrayerName[];
+  /** Only at these occasions' reminders (deeds.ts Passage.occasions). */
+  occasions?: Occasion[];
   /** Bengali citation label, e.g. "সহীহ মুসলিম ৮২ক". */
   citation: string;
   ar: string;

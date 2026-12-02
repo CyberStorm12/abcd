@@ -10,7 +10,7 @@ import { addDays, weekday, ymdIn, ymdKey, type YMD } from "@/lib/time";
 import { gregorianLabel, hijriLabel, hijriOf } from "@/lib/hijri";
 import { BN_WEEKDAYS, BN_WEEKDAYS_SHORT, bn, bnClock, bnTime } from "@/lib/bn";
 import { PRAYERS, PRAYER_BN, type Settings, type Translation } from "@/lib/settings";
-import { FOLLOW_UP_MIN, occurrencesOn, passagesForDay, type Occurrence } from "@/lib/schedule";
+import { FOLLOW_UP_MIN, fastSehriAhead, occurrencesOn, passagesForDay, type Occurrence } from "@/lib/schedule";
 import { passageBn, reminderTitle, reminderUrl } from "@/lib/message";
 import { localDayIndex } from "@/lib/daily";
 import { deliveryState } from "@/lib/delivery";
@@ -20,6 +20,7 @@ import { Divider, Star } from "./ornament";
 import { IconBell, IconCheck, IconChevron, IconPin } from "./icons";
 import { EnglishToggleText } from "./client-bits";
 import { excerptQuote } from "./reminder-view";
+import { RamadanCard } from "./ramadan";
 
 type Daily = { deedTitle: string; passage: LibraryPassage; citation: string; href: string } | null;
 type Epigraph = { ar: string; bn: string; citation: string; href: string };
@@ -195,12 +196,12 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
   const times = useMemo(
     () => (place ? timesOf(s, prayerDay) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [place, s.method, s.madhab, s.hijriAdjust, dayKey],
+    [place, s.method, s.madhab, s.hijriAdjust, s.adjust, s.timeSource, dayKey],
   );
   const nextFajr = useMemo(
     () => (place ? timesOf(s, addDays(prayerDay, 1)).fajr : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [place, s.method, s.madhab, s.hijriAdjust, dayKey],
+    [place, s.method, s.madhab, s.hijriAdjust, s.adjust, s.timeSource, dayKey],
   );
 
   const next = useMemo(() => {
@@ -219,6 +220,11 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
     () => todaysReminders(s, app.tracks, today, library),
     [s, app.tracks, todayKey, library], // eslint-disable-line react-hooks/exhaustive-deps
   );
+
+  // a voluntary fast of the user's ahead (the evening before it, or its night): when its sehri ends, which
+  // the Fajr shown below may not be (the district method's Fajr is the district's latest, the user's minutes)
+  const minute = Math.floor(now.getTime() / 60_000);
+  const fastAhead = useMemo(() => fastSehriAhead(s, now), [s, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const delivery = deliveryState(app, IS_APP, typeof Notification === "undefined" ? undefined : Notification.permission);
 
@@ -250,6 +256,8 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
         </Link>
       )}
 
+      {place && <RamadanCard settings={s} now={now} />}
+
       {!place || !times ? (
         <Link href="/amal#location" className="leaf flex items-center justify-between gap-4 p-5">
           <span>
@@ -271,6 +279,13 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
                 <p className="mt-1.5 text-[0.85rem] text-ink-3">{durationBn(next.at.getTime() - now.getTime())} পর</p>
               </div>
             </div>
+          )}
+          {fastAhead && (
+            <p className="border-t border-rule px-5 py-2 text-[0.88rem] text-ink-2">
+              {ymdKey(fastAhead.ymd) === todayKey ? "" : "আগামীকাল "}
+              {reminderTitle({ deedId: "fasting-sunnah", kind: "main", occasion: fastAhead.occasion, hijri: fastAhead.hijri })}: সাহরি শেষ{" "}
+              <span className="font-semibold text-ink tabular-nums">{bnTime(fastAhead.sehri, tz)}</span>
+            </p>
           )}
           {late && <p className="border-t border-rule px-5 py-2 text-[0.8rem] text-ink-3">ফজরের আগ পর্যন্ত গতকালের ওয়াক্তে টিক দেওয়া যাবে।</p>}
           <ul className="grid grid-cols-5 border-t border-rule">

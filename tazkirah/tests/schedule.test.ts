@@ -42,11 +42,13 @@ test("jumuah only on Friday, two hours before Dhuhr", () => {
   assert.equal(fri[0].at.getTime(), dhuhr.getTime() - 120 * 60_000);
 });
 
-test("clock-time, weekly and monthly schedules respect the user's zone and overrides", () => {
+test("clock-time, weekly and yearly schedules respect the user's zone and overrides", () => {
   const s: Settings = { ...dhaka, deeds: ["quran", "fasting-sunnah", "zakat"], times: { quran: "06:15" } };
   const sunday = occurrencesOn(s, { y: 2026, m: 11, d: 29 });
   assert.deepEqual(sunday.map((o) => [o.deedId, fmt(o.at)]), [["quran", "06:15"], ["fasting-sunnah", "21:00"]]);
-  const first = occurrencesOn(s, { y: 2026, m: 12, d: 1 });
+  // zakat: once a year, on 1 Ramadan unless the user picks another date (8 February 2027 here)
+  assert.ok(!occurrencesOn(s, { y: 2026, m: 12, d: 1 }).some((o) => o.deedId === "zakat"));
+  const first = occurrencesOn(s, { y: 2027, m: 2, d: 8 });
   assert.ok(first.some((o) => o.deedId === "zakat" && fmt(o.at) === "10:00"));
 });
 

@@ -34,12 +34,28 @@
 
 - **আমল বাছাই** — ২৩টি আমল, চার ভাগে: ফরজ ইবাদত, নিয়মিত আমল, সম্পর্ক ও আচরণ, যা থেকে বাঁচতে চান।
   নামাজের ক্ষেত্রে কোন ওয়াক্তগুলো বাদ পড়ে তা আলাদা করে বেছে নেওয়া যায়।
-- **ঠিক সময়ে রিমাইন্ডার** — ওয়াক্তের শুরুতে (adhan-js দিয়ে এলাকাভিত্তিক হিসাব, ডিফল্ট করাচি/হানাফি), জুমার দিনে, রমজানে সাহরির আগে,
-  রাতের শেষ তৃতীয়াংশে (তাহাজ্জুদ), বা নিজের বেছে নেওয়া সময়ে।
+- **ঠিক সময়ে রিমাইন্ডার** — ওয়াক্তের শুরুতে (adhan-js দিয়ে এলাকাভিত্তিক হিসাব, ডিফল্ট করাচি/হানাফি), জুমার দিনে, রমজানে সাহরির আগে
+  (কত মিনিট আগে, তা আমলের নিচেই ঠিক করা যায়), রাতের শেষ তৃতীয়াংশে (তাহাজ্জুদ), বা নিজের বেছে নেওয়া সময়ে।
+- **হিজরি তারিখের রিমাইন্ডার** (ব্যবহারকারীর হিজরি তারিখ সমন্বয় ধরে, `src/lib/schedule.ts`) — যাকাত বছরে একবার, নিজের বেছে নেওয়া হিজরি
+  তারিখে (ডিফল্ট ১ রমজান)। নফল রোজা, যেগুলো বেছে নেওয়া হয়েছে তার আগের রাতে: সোম ও বৃহস্পতিবার, আইয়ামে বীয (১৩–১৫), আরাফা (৯ জিলহজ),
+  আশুরা (৯ ও ১০ মুহাররম), শাওয়ালের ছয় রোজা (কোন দিন রাখবেন তা নিজের, তাই ৩ শাওয়াল থেকে মাসজুড়ে সপ্তাহে একবার)। রিমাইন্ডারের সময় ভোরে
+  হলে, সাহরি শেষ হওয়ার আগে পড়লে সেদিনের রোজার জন্যই আসে। রমজানে, দুই ঈদে ও তাশরিকের দিনে কোনো নফল রোজার রিমাইন্ডার আসে না।
+  রমজানের রোজার আমলে ঐচ্ছিকভাবে শেষ দশকের বেজোড় রাত (২১, ২৩, ২৫, ২৭ ও ২৯তম রাত শুরু হলে, মাগরিবের পর; কোনো রাতকে শবে কদর বলা হয় না)
+  ও মসজিদের তারাবিহর সময় (রাকাতের কথা নেই)।
+- **নামাজের সময় মেলানো** (আমল → এলাকা ও নামাজের সময়) — প্রতি ওয়াক্তের শুরু নিজের মিনিটে আগে-পিছে, ক্যালেন্ডার বা মসজিদের তালিকার সাথে
+  মেলাতে; এতে কোনো ওয়াক্ত হিসাবের চেয়ে দেরিতে শেষ হয় না, সাহরি দেরিতে শেষ হয় না, ইফতার আগে হয় না (`src/lib/prayer.ts`)। মসজিদের জামাতের
+  সময় দিলে জামাতের রিমাইন্ডার তার ১৫ মিনিট আগে, জুমার ৯০ মিনিট আগে (শুক্রবার যোহরের জামাতের রিমাইন্ডার জুমার জন্য)। বাংলাদেশে
+  সময়ের উৎস বেছে নেওয়া যায়: সাধারণ হিসাব (তালিকার জেলা হলে জেলা সদরের অবস্থান ধরে, লোকেশন হলে নিজের অবস্থান ধরে) অথবা জেলার প্রান্ত ধরে —
+  ইসলামিক ফাউন্ডেশন রমজানের সাহরি-ইফতার এভাবে হিসাব করে (সাহরি জেলার সবচেয়ে আগের ফজরে, ইফতার সবচেয়ে দেরির মাগরিবে; ওয়াক্ত শুরু
+  সবচেয়ে দেরির, শেষ সবচেয়ে আগের প্রান্ত ধরে; ২০২৬ সালের ইফার রমজান সময়সূচির সাথে মিলিয়ে দেখা, `tests/times.test.ts`)। সারা বছরের
+  নামাজের সময় ইফার ছাপা সময়সূচি থেকে কয়েক মিনিট আলাদা হতে পারে। কোনো গোপন “সতর্কতার মিনিট” যোগ হয় না।
+- **রমজান** — রমজানের ৩ দিন আগে থেকে হোম পেজে সাহরি শেষ ও ইফতারের কার্ড (সময় গুনে, বেজোড় রাতে কোন রাত তা বলে), পুরো মাসের সময়সূচি
+  (`/ramadan`, ফোনেই হিসাব, ইন্টারনেট ছাড়া), আর যে সন্ধ্যায় চাঁদ দেখার উপর তারিখ নির্ভর করে, সেদিন তারিখ বদলানোর লিংক। নফল রোজার আগের রাতে
+  ও ভোরে হোম পেজে সেই রোজার সাহরি শেষের সময় দেখায়।
 - **“ওয়াক্ত শেষ হয়ে যাচ্ছে” রিমাইন্ডার** — নামাজ আদায় করে টিক না দিলে ওয়াক্ত শেষ হওয়ার ২০ মিনিট আগে আরেকবার।
 - **সতর্কবাণী / ফজিলত / সব ধরনের** — ব্যবহারকারী বেছে নেন। “সতর্কবাণী” মানে শুধু সেই আয়াত/হাদিস যার লেখাতেই পরিণাম
   (শাস্তি, জাহান্নাম, লা'নত, আমল নষ্ট, জান্নাত থেকে বঞ্চিত…) বলা আছে; শুধু আদেশ বা ঘটনা “নির্দেশনা” হিসেবে আলাদা থাকে।
-  ওয়াক্ত-নির্দিষ্ট হাদিস (যেমন আসর-সংক্রান্ত) শুধু সেই ওয়াক্তে আসে।
+  ওয়াক্ত-নির্দিষ্ট হাদিস (যেমন আসর-সংক্রান্ত) শুধু সেই ওয়াক্তে আসে; নির্দিষ্ট দিন বা রাতের হাদিস (যেমন আরাফার রোজা, বেজোড় রাত) শুধু সেই দিনের রিমাইন্ডারে।
 - **পুনরাবৃত্তি যত দেরিতে সম্ভব** — প্রতিটি আমলের উদ্ধৃতি একটি স্থির ক্রমে ঘোরে; পুরো তালিকা শেষ না হলে কোনোটি আবার আসে না
   (`src/lib/schedule.ts`)।
 - **ওয়েব পুশ নোটিফিকেশন** (Android, ডেস্কটপ; iOS ১৬.৪+ হোম স্ক্রিনে যোগ করলে) ও **ইমেইল** (ডাবল অপ্ট-ইন, এক ক্লিকে আনসাবস্ক্রাইব)।
@@ -162,6 +178,7 @@ npm run android       # স্ট্যাটিক বিল্ড → অফ�
 | `DEEDS=salah,quran npx tsx scripts/data/reminders.ts` | শুধু এই আমলগুলো যাচাই (কিছু লেখে না) |
 | `npm run ref -- bukhari:527 muslim:82a q:19:59` | যেকোনো রেফারেন্সের পাঠ ও মান দেখা |
 | `npm run ref -- --search "সালাত ছেড়ে"` | হাদিসে খোঁজা (শুধু সহীহ/হাসান) |
+| `npm run data:districts` | বাংলাদেশের ৬৪ জেলার সীমানা (geoBoundaries) ডাউনলোড করে জেলার প্রান্তবিন্দু ও সীমারেখা `src/content/districts.ts`-এ লেখে (জেলার প্রান্ত ধরে সময়ের জন্য; অ্যাপের ভেতরেই থাকে)। সংরক্ষিত কপি থেকে: `npx tsx scripts/data/districts.ts <file.geojson>` |
 | `npm test` | ইউনিট ও ইন্টিগ্রেশন টেস্ট |
 | `npm run vapid` | পুশের VAPID কী তৈরি |
 | `npm run worker` | আলাদা প্রসেসে শিডিউলার (`.env` ও `.env.local` পড়ে; ডেভেলপমেন্টে `npm run worker -- --dev`) |
@@ -181,6 +198,12 @@ npm run android       # স্ট্যাটিক বিল্ড → অফ�
 বা দুই আমলে একই লেখা থাকলেও বিল্ড থামবে।
 রেফারেন্সের নম্বর sunnah.com-এর মতো; সহীহ মুসলিমে ফুয়াদ আবদুল বাকী নম্বর, একাধিক সনদ হলে ক, খ… (`82a`, `82b`)।
 
+কোনো নির্দিষ্ট দিন বা রাতের উদ্ধৃতি (যেমন আরাফার রোজা) `"occasions": ["arafah"]` দিয়ে চিহ্নিত করুন: সেটি শুধু সেই দিনের রিমাইন্ডারে আসে,
+আর সেই দিনের রিমাইন্ডার শুধু এমন চিহ্নিত উদ্ধৃতিই আনে, নিজের হিজরি দিনগুলোর পালায়। চিহ্ন দেওয়া যায় শুধু আমলের নিজের `occasions`-এ
+(`src/content/deeds.ts`) থাকা দিনের জন্য — নফল রোজায় `white`, `arafah`, `ashura`, `shawwal`; রমজানে `tarawih`, `qadr` — আর প্রতিটি দিনের অন্তত একটি
+উদ্ধৃতি লাগে; না হলে বিল্ড থামবে। ধরনের নিয়ম প্রতিটি দিনের উদ্ধৃতির ভেতরে আলাদাভাবে খাটে: সতর্কবাণী বেছে নিলে আর সেদিনের কোনো সতর্কবাণী না
+থাকলে ফজিলত আসে (একটি হলেও বারবার), নির্দেশনা নয়।
+
 ## উৎস ও কৃতজ্ঞতা
 
 - কুরআন: [Quran.com API](https://quran.com) (উসমানি ও ইমলায়ি পাঠ; অনুবাদ: ড. আবু বকর মুহাম্মাদ যাকারিয়া, তাইসীরুল কুরআন — তাওহীদ পাবলিকেশন্স,
@@ -188,6 +211,7 @@ npm run android       # স্ট্যাটিক বিল্ড → অফ�
 - হাদিস: [fawazahmed0/hadith-api](https://github.com/fawazahmed0/hadith-api) (আরবি/বাংলা/ইংরেজি ও মান-নির্ণয়),
   [AhmedBaset/hadith-json](https://github.com/AhmedBaset/hadith-json) (sunnah.com থেকে সংকলিত অতিরিক্ত গ্রন্থ)
 - তিলাওয়াত: [everyayah.com](https://everyayah.com) · নামাজের সময়: [adhan-js](https://github.com/batoulapps/adhan-js)
+- জেলার সীমানা: [geoBoundaries](https://www.geoboundaries.org) — gbOpen BGD ADM2 (উৎস: বাংলাদেশ পরিসংখ্যান ব্যুরো, OCHA ROAP), CC BY 3.0 IGO
 - ফন্ট: Amiri Quran, Amiri, Tiro Bangla, Noto Serif/Sans Bengali (Google Fonts, OFL)
 
 অনুবাদগুলোর স্বত্ব সংশ্লিষ্ট অনুবাদক/প্রকাশকের; বাণিজ্যিক ব্যবহারের আগে তাঁদের শর্ত দেখে নিন।
@@ -205,8 +229,17 @@ hadith with its reference; the app writes no religious content of its own. The c
 holds only references; `npm run data:reminders` fails the build if a reference is missing, a hadith
 is graded weak, a notification excerpt is not an exact substring of the source translation, or the same text appears twice.
 Each passage is tagged by what its shown text states: a consequence of neglect (`warning`), a reward (`virtue`), or
-neither (`guidance`); a user who picks warnings gets only warnings. Each deed's passages rotate in a fixed order, so
+neither (`guidance`); a user who picks warnings gets only warnings, except where a deed or a day (Arafah, the odd
+nights) has almost none, which brings its virtues. Each deed's passages rotate in a fixed order, so
 none comes back before the whole list has been shown.
+
+Reminders also follow the user's Hijri calendar (with their moon-sighting adjustment): zakat once a year on a chosen
+Hijri date; the chosen voluntary fasts (Monday/Thursday, the white days, Arafah, Ashura, the six of Shawwal) on their eves,
+never for a day in Ramadan, an Eid or the days of tashriq; and, with the Ramadan deed, the odd nights of the last ten and
+the mosque's tarawih time. Users can move each waqt's start by their own minutes (which never make a waqt end later),
+set their mosque's jamaat times, and in Bangladesh compute times over the district's edges, the Islamic Foundation's
+method for its Ramadan sehri and iftar tables (district outlines from geoBoundaries, bundled). A Ramadan card on the
+home and an offline 30-day timetable come with it.
 
 Also included: a full Quran reader (Uthmani script, three Bengali translations, English, per-ayah audio, bookmarks), 17 hadith
 collections (50,295 narrations with grades), full-text search in Bengali/English/Arabic, and automatic detection of hadiths

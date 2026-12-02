@@ -11,6 +11,7 @@
     "data:fetch": "NODE_USE_ENV_PROXY=1 tsx scripts/data/fetch.ts",
     "data:build": "tsx scripts/data/build.ts",
     "data:reminders": "tsx scripts/data/reminders.ts",
+    "data:districts": "NODE_USE_ENV_PROXY=1 tsx scripts/data/districts.ts",
     "data": "npm run data:fetch && npm run data:build && npm run data:reminders",
     "vapid": "tsx scripts/vapid.ts",
     "worker": "tsx scripts/worker.ts",

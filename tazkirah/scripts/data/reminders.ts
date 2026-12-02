@@ -17,6 +17,8 @@
  *   - shows broken Bengali in any translation: signs out of order, encoding debris, another script,
  *   - repeats inside its deed: the same ref, another lettered chain of the same
  *     hadith (muslim:82a / muslim:82b) or an overlapping Quran range,
+ *   - is tagged for an occasion its deed has no reminders for (deeds.ts Deed.occasions); and a
+ *     deed fails when one of its occasions has no passage of its own,
  *   - (full run) shows the same text as a passage of another deed, so someone who
  *     picks several deeds never gets the same quote twice.
  * Hadith whose Arabic text largely matches another listed hadith are reported
@@ -118,7 +120,8 @@ function passagesOf(deedId: string): Passage[] {
           p && typeof p.ref === "string" && ["warning", "virtue", "guidance"].includes(p.tone) &&
           (p.excerpt === undefined || typeof p.excerpt === "string") &&
           (p.prayers === undefined || (Array.isArray(p.prayers) && p.prayers.length > 0)) &&
-          Object.keys(p).every((k) => ["ref", "tone", "excerpt", "prayers"].includes(k));
+          (p.occasions === undefined || (Array.isArray(p.occasions) && p.occasions.length > 0 && p.occasions.every((o: unknown) => typeof o === "string"))) &&
+          Object.keys(p).every((k) => ["ref", "tone", "excerpt", "prayers", "occasions"].includes(k));
         if (ok) out.push(p);
         else errors.push(`content/passages/${f}: malformed entry ${JSON.stringify(p).slice(0, 120)}`);
       }
@@ -172,6 +175,10 @@ for (const deed of DEEDS) {
       if (sc.type !== "prayer") errors.push(`${where} has prayer tags, but ${deed.id} is not reminded at prayer times`);
       else for (const pr of p.prayers) if (!sc.prayers.includes(pr)) errors.push(`${where} is tagged ${pr}, which ${deed.id} is never reminded at`);
     }
+    for (const o of p.occasions ?? []) {
+      if (!deed.occasions?.includes(o)) errors.push(`${where} is tagged "${o}", which ${deed.id} has no reminders for`);
+    }
+    if (p.occasions && p.occasions.length !== new Set(p.occasions).size) errors.push(`${where} names an occasion twice`);
     if (p.excerpt !== undefined && (p.excerpt.length < MIN_EXCERPT || p.excerpt.length > MAX_EXCERPT)) {
       errors.push(`${where} excerpt is ${p.excerpt.length} characters (keep it ${MIN_EXCERPT}–${MAX_EXCERPT})`);
     }
@@ -197,6 +204,7 @@ for (const deed of DEEDS) {
         kind: "quran",
         tone: p.tone,
         prayers: p.prayers,
+        occasions: p.occasions,
         citation: citeBn(p.ref),
         ar: r.ayahs.map((a) => `${a.ar} ۝${toArabicDigits(a.ayah)}`).join(" "),
         bn: bnText,
@@ -236,6 +244,7 @@ for (const deed of DEEDS) {
         kind: "hadith",
         tone: p.tone,
         prayers: p.prayers,
+        occasions: p.occasions,
         citation: citeBn(p.ref),
         ar: h.ar ?? "",
         bn,
@@ -259,11 +268,15 @@ for (const deed of DEEDS) {
     mine.push(me);
     out.push(item);
     if (full) {
-      console.log(`\n■ ${p.ref} [${p.tone}${item.grade ? ", " + item.grade.class : ""}${p.prayers ? ", " + p.prayers.join("/") : ""}] ${item.citation}`);
+      console.log(`\n■ ${p.ref} [${p.tone}${item.grade ? ", " + item.grade.class : ""}${p.prayers ? ", " + p.prayers.join("/") : ""}${p.occasions ? ", " + p.occasions.join("/") : ""}] ${item.citation}`);
       console.log(`  ${item.excerpt ? "EXCERPT: " + item.excerpt + "\n  FULL: " : ""}${item.bn}`);
     }
   }
   shown.push(...mine);
+  // an occasion's reminders bring its own passages: each needs at least one
+  for (const o of deed.occasions ?? []) {
+    if (!out.some((x) => x.occasions?.includes(o))) errors.push(`${deed.id}: no passage is tagged "${o}", which ${deed.id} has reminders for`);
+  }
   library.deeds[deed.id] = out;
   const count = (t: string) => out.filter((x) => x.tone === t).length;
   if (!full) console.log(`${deed.id.padEnd(16)} ${String(out.length).padStart(3)} passages (${count("warning")} warning, ${count("virtue")} virtue, ${count("guidance")} guidance)`);

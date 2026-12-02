@@ -13,6 +13,9 @@ import { enablePush, disablePush, PUSH_MESSAGES, isIos, isStandalone } from "@/l
 import { ymdIn } from "@/lib/time";
 import { BN_WEEKDAYS, bn, bnClock, bnTime } from "@/lib/bn";
 import { IconBell, IconCheck, IconMail, IconPin } from "./icons";
+import { DeedOptions, deedLine } from "./deed-options";
+import { districtAt, districtOf } from "@/lib/district";
+import { Adjustments, TimeSource, adjustLine, pointLine } from "./area-settings";
 
 /** A chip keeps its 36px look; its tap area reaches 44px, upward and downward only (the chips are 8px apart). */
 const TALL = "relative after:absolute after:inset-x-0 after:-inset-y-1";
@@ -26,15 +29,17 @@ export function clockBn(hhmm: string): string {
 /**
  * When a deed is reminded of. A clock-time deed says its days and the time in effect, so the line
  * follows the time the user sets below it ("প্রতিদিন রাত ৮:৩০", "প্রতি শুক্রবার সকাল ৯:৩০"); a deed
- * at the prayers or at night keeps its own line.
+ * at the prayers or at night keeps its own line, unless the user's choices (`s`) change it: zakat's
+ * date, the fasts, the Ramadan nights, the mosque's jamaat times (deed-options.tsx deedLine).
  */
-export function deedWhen(d: Deed, times: Settings["times"]): string {
+export function deedWhen(d: Deed, times: Settings["times"], s?: Partial<Settings>): string {
   const sc = d.schedule;
+  const time = sc.type === "time" || sc.type === "monthly" || sc.type === "hijri" ? (Object.prototype.hasOwnProperty.call(times, d.id) ? times[d.id] : sc.time) : null;
+  const clock = time ? clockBn(time) : "";
+  const own = deedLine(d, clock, s);
+  if (own) return own;
   if (sc.type !== "time" && sc.type !== "monthly") return d.blurb;
-  const clock = clockBn(Object.prototype.hasOwnProperty.call(times, d.id) ? times[d.id] : sc.time);
   if (sc.type === "monthly") return `প্রতি মাসের ${bn(sc.day)} তারিখ, ${clock}`;
-  // its days are the eves of the Monday and Thursday fasts; a time after midnight comes that morning (schedule.ts)
-  if (d.id === "fasting-sunnah") return `রোজার আগে, ${clock}`;
   const days = sc.days?.length ? `প্রতি ${sc.days.map((i) => BN_WEEKDAYS[i]).join(" ও ")}` : "প্রতিদিন";
   return `${days} ${clock}`;
 }
@@ -69,7 +74,7 @@ export function DeedPicker({ settings }: { settings: Settings }) {
             {DEEDS.filter((d) => d.category === cat).map((d) => {
               const on = selected.has(d.id);
               const picks = d.schedule.type === "prayer" && d.schedule.userPicksPrayers;
-              const clock = d.schedule.type === "time" || d.schedule.type === "monthly" ? d.schedule.time : null;
+              const clock = d.schedule.type === "time" || d.schedule.type === "monthly" || d.schedule.type === "hijri" ? d.schedule.time : null;
               return (
                 <li key={d.id} id={`deed-${d.id}`}>
                   <button
@@ -83,7 +88,7 @@ export function DeedPicker({ settings }: { settings: Settings }) {
                         {d.title}
                         {d.note && <span className="text-[0.8rem] font-medium text-ink-3">({d.note})</span>}
                       </span>
-                      <span className="mt-0.5 block text-[0.85rem] text-ink-3">{deedWhen(d, settings.times)}</span>
+                      <span className="mt-0.5 block text-[0.85rem] text-ink-3">{deedWhen(d, settings.times, settings)}</span>
                     </span>
                     <span
                       className={`grid size-7 shrink-0 place-items-center rounded-full border-[1.5px] transition ${
@@ -96,6 +101,7 @@ export function DeedPicker({ settings }: { settings: Settings }) {
                   </button>
                   {on && picks && <PrayerChips deedId={d.id} settings={settings} />}
                   {on && d.id === "salah" && <FollowUp settings={settings} />}
+                  {on && <DeedOptions deed={d} settings={settings} />}
                   {on && clock && <TimePick deedId={d.id} fallback={clock} settings={settings} />}
                 </li>
               );
@@ -366,7 +372,11 @@ function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: numb
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
-export function PlacePicker({ settings }: { settings: Settings }) {
+/**
+ * The place and how its prayer times are computed. `full` (the settings page, not the setup) adds the
+ * time source (in Bangladesh) and the user's own minutes.
+ */
+export function PlacePicker({ settings, full = false }: { settings: Settings; full?: boolean }) {
   const [query, setQuery] = useState("");
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -384,13 +394,17 @@ export function PlacePicker({ settings }: { settings: Settings }) {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const here = { lat: Number(pos.coords.latitude.toFixed(4)), lng: Number(pos.coords.longitude.toFixed(4)) };
-        const nearest = [...PLACES].sort((a, b) => distanceKm(here, a) - distanceKm(here, b))[0];
-        const near = nearest && distanceKm(here, nearest) < 60;
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        // in Bangladesh, the district the phone is in; elsewhere the nearest listed city
+        const district = districtAt(here.lat, here.lng, tz);
+        const nearest = district
+          ? PLACES.find((p) => p.label === district.label)
+          : [...PLACES].sort((a, b) => distanceKm(here, a) - distanceKm(here, b))[0];
+        const near = nearest && (district !== null || distanceKm(here, nearest) < 60) ? nearest : undefined;
         updateSettings({
-          place: { ...here, tz, label: near ? `${nearest.label} (বর্তমান অবস্থান)` : "বর্তমান অবস্থান" },
+          place: { ...here, tz, label: near ? `${near.label} (বর্তমান অবস্থান)` : "বর্তমান অবস্থান" },
           // the settings as they are now: others may have changed while the phone looked
-          ...placeDefaults(getAppState().settings, tz, near ? nearest : undefined),
+          ...placeDefaults(getAppState().settings, tz, near),
         });
         setLocating(false);
       },
@@ -428,6 +442,9 @@ export function PlacePicker({ settings }: { settings: Settings }) {
               ))}
             </dl>
           )}
+          {settings.timeSource === "ifb" && districtOf(settings.place) && (
+            <p className="mt-2 text-center text-[0.8rem] text-ink-3">সময়: {pointLine(settings)}</p>
+          )}
         </div>
       )}
 
@@ -460,10 +477,13 @@ export function PlacePicker({ settings }: { settings: Settings }) {
         )}
       </div>
 
+      {full && <TimeSource settings={settings} />}
+
       <div>
         <button type="button" className="btn-text btn !min-h-11 !px-0 text-[0.88rem]" onClick={() => setShowMethod((v) => !v)} aria-expanded={showMethod}>
           হিসাব পদ্ধতি: {methodOf(settings.method).label.split(" (")[0]} · আসর: {settings.madhab === "hanafi" ? "হানাফি" : "শাফেয়ি/অন্যান্য"}
         </button>
+        {adjustLine(settings.adjust) && <p className="text-[0.82rem] text-ink-3">{adjustLine(settings.adjust)}</p>}
         {showMethod && (
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <label className="block">
@@ -485,6 +505,7 @@ export function PlacePicker({ settings }: { settings: Settings }) {
             </label>
           </div>
         )}
+        {full && <Adjustments settings={settings} />}
       </div>
     </div>
   );

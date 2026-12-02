@@ -134,15 +134,15 @@ test("a clock-time deed's line follows the time the user set", () => {
   assert.equal(deedWhen(anger, { anger: "22:00" }), "প্রতিদিন রাত ১০:০০");
   assert.equal(deedWhen(DEED_BY_ID.sadaqah, { sadaqah: "21:00" }), "প্রতি শুক্রবার রাত ৯:০০");
   assert.equal(deedWhen(DEED_BY_ID.riba, {}), "প্রতি রবিবার সকাল ১০:০০");
-  assert.equal(deedWhen(DEED_BY_ID.zakat, { zakat: "20:00" }), "প্রতি মাসের ১ তারিখ, রাত ৮:০০");
-  assert.equal(deedWhen(DEED_BY_ID["fasting-sunnah"], {}), "রোজার আগে, রাত ৯:০০");
+  assert.equal(deedWhen(DEED_BY_ID.zakat, { zakat: "20:00" }), "প্রতি বছর ১ রমজান, রাত ৮:০০");
+  assert.equal(deedWhen(DEED_BY_ID["fasting-sunnah"], {}), "সোম ও বৃহস্পতিবার: রোজার আগে, রাত ৯:০০");
   // another deed's time is not this one's
   assert.equal(deedWhen(anger, { quran: "05:00" }), "প্রতিদিন দুপুর ১২:৩০");
   for (const d of DEEDS) {
     const line = deedWhen(d, { [d.id]: "03:15" });
     assert.doesNotMatch(line, LATIN_DIGIT, d.id);
     // a deed at the prayers or at night keeps its own line; a clock-time one says the time it has
-    if (d.schedule.type === "time" || d.schedule.type === "monthly") assert.match(line, /রাত ৩:১৫$/, d.id);
+    if (d.schedule.type === "time" || d.schedule.type === "monthly" || d.schedule.type === "hijri") assert.match(line, /রাত ৩:১৫$/, d.id);
     else assert.equal(line, d.blurb, d.id);
   }
 });

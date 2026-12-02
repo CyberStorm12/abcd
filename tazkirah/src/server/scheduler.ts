@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { DEED_BY_ID } from "@/content/deeds";
 import { occurrencesOn, passagesForDay, pickPassage, type Occurrence } from "@/lib/schedule";
 import type { LibraryPassage } from "@/content/library-types";
-import { fullQuote, passageBn, reminderTitle, reminderUrl } from "@/lib/message";
+import { fullQuote, passageBn, reminderTitle, reminderUrl, type ReminderOf } from "@/lib/message";
 import { addDays, ymdIn } from "@/lib/time";
 import { config, pushConfigured } from "./config";
 import {
@@ -46,9 +46,6 @@ const WATCHDOG_MS = 5 * 60_000;
 
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
-/** What a reminder is for; `day` (Occurrence.day) goes into a prayer's link. */
-type ReminderOf = Pick<Occurrence, "deedId" | "prayer" | "kind"> & { day?: string };
-
 type Message = {
   title: string;
   url: string;
@@ -57,14 +54,17 @@ type Message = {
   email: () => { subject: string; html: string; text: string; unsubscribeUrl: string };
 };
 
-/** Everything one reminder says, for each channel; null when its deed or passages are missing. */
+/**
+ * Everything one reminder says, for each channel; null when its deed or passages are missing. `o` is what
+ * the reminder is for (`day`, Occurrence.day, goes into a prayer's link; an occasion into its own).
+ */
 function compose(profile: ProfileRow, o: ReminderOf, chosen?: LibraryPassage | null, test = false, titleOverride?: string): Message | null {
   const deed = own(DEED_BY_ID, o.deedId) ? DEED_BY_ID[o.deedId] : undefined;
   const lib = getLibrary().deeds;
   const list = own(lib, o.deedId) ? lib[o.deedId] : undefined;
   if (!deed || !list?.length) return null;
   const s = profile.settings;
-  const passage = chosen ?? pickPassage(list, s.tone, o.prayer, nextRotation(profile.id, o.deedId));
+  const passage = chosen ?? pickPassage(list, s.tone, o.prayer, nextRotation(profile.id, o.deedId), o.occasion);
   const title = titleOverride ?? reminderTitle(o);
   // a sample reminder's page marks nothing as prayed
   const url = `${reminderUrl(o, passage.ref)}${test ? "&test=1" : ""}`;
@@ -74,7 +74,9 @@ function compose(profile: ProfileRow, o: ReminderOf, chosen?: LibraryPassage | n
     title,
     url,
     ref: passage.ref,
-    push: { title, body, url, tag: `${o.deedId}-${o.prayer ?? ""}-${o.kind}` },
+    // one per moment: an odd night's reminder doesn't replace that evening's tarawih one in the tray, nor
+    // one fast's another's (two white days reminded at once, schedule.ts)
+    push: { title, body, url, tag: `${o.deedId}-${o.prayer ?? o.occasion ?? ""}${!o.prayer && o.occasion && o.hijri ? `-${o.hijri.day}` : ""}-${o.kind}` },
     email: () => {
       const unsubscribeUrl = `${config.appUrl}/api/email/unsubscribe?token=${encodeURIComponent(profile.email_token ?? "")}`;
       const { html, text } = reminderEmail({

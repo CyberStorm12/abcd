@@ -3,11 +3,11 @@ import { DEED_BY_ID, type PrayerName } from "@/content/deeds";
 import type { LibraryPassage } from "@/content/library-types";
 import { parseRef } from "@/lib/refs";
 import { refHref, sunnahUrl } from "@/lib/citation";
-import { passageBn, reminderTitle, reminderUrl } from "@/lib/message";
+import { passageBn, reminderTitle, reminderUrl, type ReminderOf } from "@/lib/message";
 import { pickPassage } from "@/lib/schedule";
 import type { Translation } from "@/lib/settings";
 import { GradeBadge, GradeDetails, HadithBn, SourceLink } from "./passage";
-import { AyahTexts, EnglishToggleText, MarkPrayed, PassageShare } from "./client-bits";
+import { AyahTexts, EnglishToggleText, FastSehri, MarkPrayed, PassageShare } from "./client-bits";
 import { Divider } from "./ornament";
 import { TONE_LABEL } from "@/lib/tone";
 
@@ -38,7 +38,8 @@ function shareTexts(p: LibraryPassage): Record<Translation, string> {
  * What a reminder opens: the verified passage in full. Rendered from the
  * reminder library only, so the web server and the offline app show the same.
  * `day`: the day the reminder belongs to (its link's `day`), which "prayed" marks;
- * `test`: a sample reminder (its link's `test=1`), which marks nothing.
+ * `test`: a sample reminder (its link's `test=1`), which marks nothing; `occasion`: what its
+ * link says it was for (`o`, `n`: which fast, which Ramadan night), for its title.
  */
 export function ReminderView({
   deedId,
@@ -48,6 +49,7 @@ export function ReminderView({
   day,
   test = false,
   another,
+  occasion = {},
 }: {
   deedId: string;
   passage: LibraryPassage;
@@ -56,10 +58,12 @@ export function ReminderView({
   day?: string;
   test?: boolean;
   another?: LibraryPassage | null;
+  occasion?: Pick<ReminderOf, "occasion" | "hijri">;
 }) {
   const deed = DEED_BY_ID[deedId];
   // a sample (test=1) can't claim a time of night or a Friday it doesn't know (notify-plan testTitle)
-  const title = test && SAMPLE_PLAIN.has(deedId) ? (deed?.title ?? reminderTitle({ deedId, prayer, kind })) : reminderTitle({ deedId, prayer, kind });
+  const title =
+    test && SAMPLE_PLAIN.has(deedId) ? (deed?.title ?? reminderTitle({ deedId, prayer, kind })) : reminderTitle({ deedId, prayer, kind, day, ...occasion });
   const ref = parseRef(passage.ref);
   const sunnah = ref.kind === "hadith" ? sunnahUrl(ref.collection, ref.number) : null;
 
@@ -68,6 +72,7 @@ export function ReminderView({
       {/* most deeds' heading is the deed's own name: say it once */}
       {deed && deed.title !== title && <p className="eyebrow">{deed.title}</p>}
       <h1 className="display mt-1 text-[1.9rem] leading-snug text-ink">{title}</h1>
+      {deedId === "fasting-sunnah" && occasion.occasion && !test && <FastSehri occasion={occasion.occasion} />}
 
       <div className="mt-8 space-y-6">
         <span className="rubric" data-tone={passage.tone}>
@@ -132,7 +137,7 @@ export function ReminderView({
         <div className="mt-12">
           <Divider className="mb-6" />
           <Link
-            href={`${reminderUrl({ deedId, prayer, kind: "main", day }, another.ref)}${test ? "&test=1" : ""}`}
+            href={`${reminderUrl({ deedId, prayer, kind: "main", day, ...occasion }, another.ref)}${test ? "&test=1" : ""}`}
             className="leaf block p-5 transition hover:!border-rule-strong"
           >
             <span className="eyebrow">এই আমল নিয়ে আরও</span>
@@ -181,11 +186,18 @@ export function passageFor(list: LibraryPassage[], ref: string | null | undefine
 
 /**
  * Another passage of the same deed and tone, to keep reading. A narration about one prayer only
- * comes on that prayer's page, as in the reminders themselves (no evening dhikr under the morning's).
+ * comes on that prayer's page, as in the reminders themselves (no evening dhikr under the morning's);
+ * one about an occasion only on that occasion's (`occasion`: its page's), and then of any tone.
  */
-export function pickAnother(list: LibraryPassage[], current: LibraryPassage, seed: number, prayer?: PrayerName): LibraryPassage | null {
-  const others = list.filter(
-    (x) => x.ref !== current.ref && x.tone === current.tone && (!x.prayers?.length || (prayer !== undefined && x.prayers.includes(prayer))),
-  );
+export function pickAnother(
+  list: LibraryPassage[],
+  current: LibraryPassage,
+  seed: number,
+  prayer?: PrayerName,
+  occasion?: ReminderOf["occasion"],
+): LibraryPassage | null {
+  const own = occasion ? list.filter((x) => x.occasions?.includes(occasion)) : [];
+  const pool = own.length ? own : list.filter((x) => x.tone === current.tone && !x.occasions?.length);
+  const others = pool.filter((x) => x.ref !== current.ref && (!x.prayers?.length || (prayer !== undefined && x.prayers.includes(prayer))));
   return others.length ? others[seed % others.length] : null;
 }

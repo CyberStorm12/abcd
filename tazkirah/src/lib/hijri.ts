@@ -1,5 +1,5 @@
 import { bn } from "./bn";
-import { zoneFormat, zonedTime, type YMD } from "./time";
+import { addDays, zoneFormat, zonedTime, type YMD } from "./time";
 
 export const HIJRI_MONTHS_BN = [
   "মুহাররম", "সফর", "রবিউল আউয়াল", "রবিউস সানি", "জমাদিউল আউয়াল", "জমাদিউস সানি",
@@ -24,6 +24,41 @@ export function hijriOf(date: Date, tz: string, adjust = 0): Hijri {
 /** The Hijri date of a local calendar day, read at noon (clear of midnight and DST changes). */
 export function hijriOfDay(ymd: YMD, tz: string, adjust = 0): Hijri {
   return hijriOf(zonedTime(ymd, "12:00", tz), tz, adjust);
+}
+
+/**
+ * The Hijri date of the night that begins at sunset on the local calendar day `ymd`: the next day's
+ * (a Hijri day begins at sunset). Read at noon, an evening would miss Ramadan's first night and fall
+ * on the night before Eid.
+ */
+export function hijriOfNight(ymd: YMD, tz: string, adjust = 0): Hijri {
+  return hijriOfDay(addDays(ymd, 1), tz, adjust);
+}
+
+/** The Ramadan night (1–30) that begins at sunset on the local calendar day `ymd`, or null when that night isn't in Ramadan. */
+export function ramadanNightOf(ymd: YMD, tz: string, adjust = 0): number | null {
+  const h = hijriOfNight(ymd, tz, adjust);
+  return h.month === 9 ? h.day : null;
+}
+
+/**
+ * The Hijri date of `ymd` when it is the given month and day, else null. Day 30 of a month that has
+ * only 29 days falls on its last day, the 29th.
+ */
+export function onHijriDate(ymd: YMD, tz: string, adjust: number, date: { month: number; day: number }): Hijri | null {
+  const h = hijriOfDay(ymd, tz, adjust);
+  if (h.month !== date.month) return null;
+  if (h.day === date.day) return h;
+  return date.day === 30 && h.day === 29 && hijriOfDay(addDays(ymd, 1), tz, adjust).month !== h.month ? h : null;
+}
+
+/** The first local calendar day from `from` (itself included) that is the Hijri `date` (as onHijriDate), within a year and a month. */
+export function nextHijriDay(date: { month: number; day: number }, tz: string, adjust: number, from: YMD): YMD | null {
+  for (let i = 0; i < 400; i++) {
+    const d = addDays(from, i);
+    if (onHijriDate(d, tz, adjust, date)) return d;
+  }
+  return null;
 }
 
 export function hijriLabel(h: Hijri) {

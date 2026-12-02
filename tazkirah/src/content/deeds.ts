@@ -21,6 +21,16 @@
  */
 export type PrayerName = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha";
 
+/** The voluntary fasts the fasting deed can remind of; the user picks them (Settings.fasts). */
+export const FAST_KINDS = ["monthu", "white", "arafah", "ashura", "shawwal"] as const;
+export type FastKind = (typeof FAST_KINDS)[number];
+
+/**
+ * What one of a deed's reminders is for, when the deed has several kinds: which voluntary fast, which
+ * Ramadan night. A passage tagged with occasions comes only at their reminders (schedule.ts).
+ */
+export type Occasion = FastKind | "tarawih" | "qadr";
+
 export type Schedule =
   /** At prayer times (+offset minutes; negative = before). */
   | { type: "prayer"; prayers: PrayerName[]; offsetMin: number; days?: number[]; ramadanOnly?: boolean; userPicksPrayers?: boolean }
@@ -28,6 +38,8 @@ export type Schedule =
   | { type: "time"; time: string; days?: number[] }
   /** Once a month on a calendar day. */
   | { type: "monthly"; day: number; time: string }
+  /** Once a year on a Hijri date, at a clock time (zakat's date is the user's own: Settings.zakatDate). */
+  | { type: "hijri"; month: number; day: number; time: string }
   /** Start of the last third of the night. */
   | { type: "lastThird" };
 
@@ -39,6 +51,8 @@ export type Passage = {
   excerpt?: string;
   /** Prefer this passage at these prayers (e.g. Asr-specific narrations). */
   prayers?: PrayerName[];
+  /** Only at the reminders for these occasions (an Arafah narration on the eve of Arafah); one of them always brings one of these. */
+  occasions?: Occasion[];
 };
 
 export type DeedCategory = "fard" | "habit" | "character" | "avoid";
@@ -51,6 +65,11 @@ export type Deed = {
   category: DeedCategory;
   schedule: Schedule;
   note?: string;
+  /**
+   * The occasions whose reminders bring passages of their own (tagged with them). Its other reminders
+   * (Monday and Thursday, sehri) bring the deed's untagged passages.
+   */
+  occasions?: Occasion[];
 };
 
 export const CATEGORY_LABELS: Record<DeedCategory, { title: string; sub: string }> = {
@@ -72,7 +91,9 @@ export const DEEDS: Deed[] = [
   {
     id: "jamaah",
     title: "মসজিদে জামাতে নামাজ",
-    blurb: "আজানের পর মসজিদে যাওয়ার রিমাইন্ডার",
+    // with the mosque's jamaat time (Settings.jamaat) it comes before that instead (schedule.ts); the waqt
+    // begins well before the adhan in Bangladesh, so the line says when it really comes
+    blurb: "ওয়াক্ত শুরুর ৫ মিনিট পর মসজিদে যাওয়ার রিমাইন্ডার",
     category: "fard",
     note: "পুরুষদের জন্য",
     schedule: { type: "prayer", prayers: ["fajr", "dhuhr", "asr", "maghrib", "isha"], offsetMin: 5, userPicksPrayers: true },
@@ -87,16 +108,19 @@ export const DEEDS: Deed[] = [
   {
     id: "ramadan",
     title: "রমজানের রোজা",
-    blurb: "রমজানে সাহরির আগে রিমাইন্ডার",
+    blurb: "রমজানে সাহরির আগে, আর শেষ দশকের বেজোড় রাতে",
     category: "fard",
+    // sehri: Settings.sehriLead minutes before sehri ends (45 unless changed); the odd nights and tarawih are the user's options
     schedule: { type: "prayer", prayers: ["fajr"], offsetMin: -45, ramadanOnly: true },
+    occasions: ["tarawih", "qadr"],
   },
   {
     id: "zakat",
     title: "যাকাত আদায়",
-    blurb: "প্রতি মাসের ১ তারিখে হিসাব মনে করিয়ে দেওয়া",
+    blurb: "বছরে একবার, আপনার বেছে নেওয়া হিজরি তারিখে",
     category: "fard",
-    schedule: { type: "monthly", day: 1, time: "10:00" },
+    // 1 Ramadan unless the user picks another date
+    schedule: { type: "hijri", month: 9, day: 1, time: "10:00" },
   },
 
   // ─────────────────────────── নিয়মিত আমল ───────────────────────────
@@ -137,10 +161,12 @@ export const DEEDS: Deed[] = [
   },
   {
     id: "fasting-sunnah",
-    title: "সোম ও বৃহস্পতিবারের রোজা",
-    blurb: "আগের রাতে (রবি ও বুধবার) মনে করিয়ে দেওয়া",
+    title: "নফল রোজা",
+    blurb: "বেছে নেওয়া রোজাগুলোর আগের রাতে",
     category: "habit",
+    // `days` are the eves of the Monday and Thursday fasts; the others fall on Hijri dates (schedule.ts fastOn)
     schedule: { type: "time", time: "21:00", days: [0, 3] },
+    occasions: ["white", "arafah", "ashura", "shawwal"],
   },
   {
     id: "sadaqah",

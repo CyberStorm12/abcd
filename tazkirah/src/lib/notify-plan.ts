@@ -9,7 +9,7 @@ import type { AppState } from "./store";
 import type { Settings } from "./settings";
 import type { OverlayReminder } from "./overlay";
 import { chosenPrayers, eligiblePassages, occurrencesOn, passagesForDay, type Occurrence } from "./schedule";
-import { fullQuote, reminderTitle, reminderUrl, shortQuote } from "./message";
+import { fullQuote, reminderTitle, reminderUrl, shortQuote, type ReminderOf } from "./message";
 import { dayTimes, prayerEnds, timeSettings } from "./prayer";
 import { addDays, weekday, ymdIn, ymdKey, zonedTime } from "./time";
 import { TONE_LABEL } from "./tone";
@@ -49,13 +49,7 @@ const deedTitle = (id: string) => (own(DEED_BY_ID, id) ? DEED_BY_ID[id].title : 
  * when expanded, `summary` under it) and, per the user's settings, the same passage over the whole
  * screen, its ayahs recited and its Bengali text read aloud.
  */
-export function reminderOf(
-  s: PlanState,
-  o: Pick<Occurrence, "deedId" | "prayer" | "kind"> & { day?: string },
-  at: Date,
-  passage: LibraryPassage,
-  id: number,
-): OverlayReminder {
+export function reminderOf(s: PlanState, o: ReminderOf, at: Date, passage: LibraryPassage, id: number): OverlayReminder {
   const translation = s.settings.translation;
   const audio = s.recite && passage.kind === "quran" ? recitationOf(passage.ref) : [];
   const deed = deedTitle(o.deedId);
@@ -196,8 +190,14 @@ export function testReminder(s: PlanState, lib: Library, now: Date, kind?: "qura
     for (const deedId of deeds) {
       const prayer = testPrayer(s.settings, deedId, now);
       const list = lib.deeds[deedId].filter((p) => !kind || p.kind === kind);
+      // a sample is no occasion's (no Arafah narration on an ordinary day): the deed's untagged passages
       const pool = strict
-        ? list.filter((p) => (tone === "both" || p.tone === tone) && (!p.prayers?.length || (prayer !== undefined && p.prayers.includes(prayer))))
+        ? list.filter(
+            (p) =>
+              (tone === "both" || p.tone === tone) &&
+              !p.occasions?.length &&
+              (!p.prayers?.length || (prayer !== undefined && p.prayers.includes(prayer))),
+          )
         : eligiblePassages(list, tone, prayer);
       if (!pool.length) continue;
       const o = { deedId, prayer: testLinkPrayer(s.settings, deedId, prayer, now), kind: "main" as const };

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { PrayerName } from "@/content/deeds";
+import type { Occasion, PrayerName } from "@/content/deeds";
 import { toggleTrack, useAppState, type AppState } from "@/lib/store";
 import { dayTimes, timeSettings } from "@/lib/prayer";
 import { addDays, parseYmd, ymdIn, ymdKey, type YMD } from "@/lib/time";
-import { bn } from "@/lib/bn";
+import { bn, bnClock } from "@/lib/bn";
+import { fastSehriAhead } from "@/lib/schedule";
 import { PRAYER_BN, PRAYER_BN_OF, TRANSLATIONS, type Settings, type Translation } from "@/lib/settings";
 import { IS_APP } from "@/lib/target";
 import { IconCheck, IconCopy, IconShare } from "./icons";
@@ -99,6 +100,24 @@ function MarkPrayedButton({ app, prayer, param }: { app: AppState; prayer: Praye
         `${which}${PRAYER_BN[prayer]} আদায় করেছি`
       )}
     </button>
+  );
+}
+
+/**
+ * On a voluntary fast's reminder page: when sehri ends for that fast while it is still ahead (the evening
+ * before, or the night of it), as the home shows it; with the district method or the user's minutes it is
+ * before the Fajr the app shows. Nothing at other times, nor for another fast.
+ */
+export function FastSehri({ occasion }: { occasion: Occasion }) {
+  const app = useAppState();
+  const [now] = useState(() => new Date());
+  const place = app?.settings.place;
+  const fast = app && place ? fastSehriAhead(app.settings, now) : null;
+  if (!fast || !place || fast.occasion !== occasion) return null;
+  return (
+    <p className="mt-2 text-[0.95rem] text-ink-2">
+      সাহরি শেষ: <span className="font-semibold text-ink tabular-nums">{bnClock(fast.sehri, place.tz)}</span>
+    </p>
   );
 }
 

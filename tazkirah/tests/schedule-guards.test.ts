@@ -121,7 +121,10 @@ test("inside the Arctic Circle every time exists, and an impossible one prints a
   const s: Settings = { ...DEFAULT_SETTINGS, place: tromso, deeds: ["salah", "jamaah", "adhkar", "tahajjud"] };
   for (const ymd of [{ y: 2027, m: 6, d: 21 }, { y: 2027, m: 12, d: 21 }, { y: 2027, m: 1, d: 5 }]) {
     const t = dayTimes({ method: "karachi", madhab: "hanafi", place: tromso }, ymd);
-    for (const [k, v] of Object.entries(t)) assert.ok(!Number.isNaN(v.getTime()), `${ymdKey(ymd)} ${k}`);
+    const { ends, ...starts } = t;
+    for (const [k, v] of [...Object.entries(starts), ...Object.entries(ends).map(([p, e]) => [`${p} ends`, e] as const)]) {
+      assert.ok(!Number.isNaN(v.getTime()), `${ymdKey(ymd)} ${k}`);
+    }
     for (const o of occurrencesOn(s, ymd)) {
       assert.ok(!Number.isNaN(o.at.getTime()), o.slot);
       assert.match(bnTime(o.at, tromso.tz), /^[০-৯]{1,2}:[০-৯]{2}$/);
@@ -173,22 +176,25 @@ test("Monday/Thursday fasting: the evening before by default, and the same morni
   assert.equal(o.day, "2026-12-07");
 });
 
-test("a fasting reminder near dawn reminds each Monday/Thursday fast once, as Fajr moves through the year", () => {
+test("a fasting reminder near dawn reminds each Monday/Thursday fast once, as dawn moves through the year", () => {
   const s = fasting("04:00", -1);
   const ts = { method: s.method, madhab: s.madhab, place: dhaka };
-  // May 2027: Fajr crosses 04:00 between Wednesday and Thursday
-  assert.equal(reminds(s, { y: 2027, m: 5, d: 5 }).length, 1, "Wed 5 May, after that day's Fajr: Thursday's fast");
+  // judged by when sehri ends (Fajr's exact time, rounded down), not by the Fajr shown
+  // May 2027: sehri's end crosses 04:00 on Wednesday (04:00), Thursday's is 03:59
+  assert.equal(reminds(s, { y: 2027, m: 5, d: 5 }).length, 1, "Wed 5 May, not before that day's sehri end: Thursday's fast");
   assert.equal(reminds(s, { y: 2027, m: 5, d: 6 }).length, 0, "Thu 6 May: already reminded");
-  // July 2027: Fajr crosses back between Sunday and Monday
-  assert.equal(reminds(s, { y: 2027, m: 7, d: 25 }).length, 0, "Sun 25 Jul: Monday's fast is reminded on its own morning");
-  assert.equal(reminds(s, { y: 2027, m: 7, d: 26 }).length, 1, "Mon 26 Jul, before that day's Fajr");
+  // July 2027: it crosses back; Monday 26 Jul's sehri ends at 04:00 (Fajr shows 04:01), so 04:00 is too late that morning
+  assert.equal(reminds(s, { y: 2027, m: 7, d: 25 }).length, 1, "Sun 25 Jul: Monday's fast, as 04:00 is not before its sehri end");
+  assert.equal(reminds(s, { y: 2027, m: 7, d: 26 }).length, 0, "Mon 26 Jul: already reminded");
+  assert.equal(reminds(s, { y: 2027, m: 8, d: 1 }).length, 0, "Sun 1 Aug: Monday's fast is reminded on its own morning");
+  assert.equal(reminds(s, { y: 2027, m: 8, d: 2 }).length, 1, "Mon 2 Aug, before that day's sehri end");
   // over a year: no Monday or Thursday fast is reminded twice
   for (const ymd of days({ y: 2027, m: 1, d: 1 }, 365)) {
     const wd = weekday(ymd);
     if (wd !== 1 && wd !== 4) continue;
     const eve = addDays(ymd, -1);
     const count =
-      reminds(s, ymd).filter((o) => o.at < dayTimes(ts, ymd).fajr).length + reminds(s, eve).filter((o) => o.at >= dayTimes(ts, eve).fajr).length;
+      reminds(s, ymd).filter((o) => o.at < dayTimes(ts, ymd).sehri).length + reminds(s, eve).filter((o) => o.at >= dayTimes(ts, eve).sehri).length;
     assert.ok(count <= 1, `${ymdKey(ymd)}: ${count} reminders`);
   }
 });

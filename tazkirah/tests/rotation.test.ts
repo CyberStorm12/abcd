@@ -13,7 +13,8 @@ const TONES: Tone[] = ["warning", "virtue", "both"];
 const START = { y: 2026, m: 12, d: 1 };
 const DAYS = 400; // includes Ramadan 1448 and a dozen monthly reminders
 
-type Shown = { day: number; deedId: string; prayer?: PrayerName; kind: "main" | "followup"; ref: string; tags?: PrayerName[]; tone: string };
+/** `occasions`: the passage's own occasion tags (an odd night's, an Arafah eve's), which the deed's main rotation never shows. */
+type Shown = { day: number; deedId: string; prayer?: PrayerName; kind: "main" | "followup"; ref: string; tags?: PrayerName[]; tone: string; occasions?: string[] };
 
 const runs = new Map<string, Shown[][]>();
 function run(settings: Settings): Shown[][] {
@@ -25,7 +26,16 @@ function run(settings: Settings): Shown[][] {
         const ymd = addDays(START, day);
         const occ = occurrencesOn(settings, ymd);
         const chosen = passagesForDay(occ, lib.deeds, settings.tone, ymd);
-        return occ.map((o, i) => ({ day, deedId: o.deedId, prayer: o.prayer, kind: o.kind, ref: chosen[i]!.ref, tags: chosen[i]!.prayers, tone: chosen[i]!.tone }));
+        return occ.map((o, i) => ({
+          day,
+          deedId: o.deedId,
+          prayer: o.prayer,
+          kind: o.kind,
+          ref: chosen[i]!.ref,
+          tags: chosen[i]!.prayers,
+          tone: chosen[i]!.tone,
+          occasions: chosen[i]!.occasions,
+        }));
       }),
     );
   }
@@ -42,12 +52,15 @@ function rotation(settings: Settings, deedId: string, perDay: number) {
   return rotationOrder(deedId, lib.deeds[deedId], settings.tone, prayers, followUps ? perDay / 2 : perDay);
 }
 
-/** For each deed: its reminders grouped by reminder day (days without any are skipped). */
+/**
+ * For each deed: its reminders grouped by reminder day (days without any are skipped). Only those of the
+ * deed's main rotation: an occasion's (an odd night of Ramadan, an Arafah eve) walk their own passages.
+ */
 function byDeed(days: Shown[][]) {
   const out = new Map<string, Shown[][]>();
   for (const shown of days) {
     const today = new Map<string, Shown[]>();
-    for (const s of shown) today.set(s.deedId, [...(today.get(s.deedId) ?? []), s]);
+    for (const s of shown) if (!s.occasions?.length) today.set(s.deedId, [...(today.get(s.deedId) ?? []), s]);
     for (const [id, list] of today) out.set(id, [...(out.get(id) ?? []), list]);
   }
   return out;
@@ -125,7 +138,9 @@ test("a user who picks warnings (or virtues) gets only that kind, unless the dee
     for (const [deedId, days] of byDeed(run(settings))) {
       const sc = DEED_BY_ID[deedId].schedule;
       const prayers = sc.type === "prayer" ? chosenPrayers(settings, deedId) : null;
-      const toned = lib.deeds[deedId].filter((p) => p.tone === tone && (!prayers || !p.prayers?.length || p.prayers.some((x) => prayers.includes(x))));
+      const toned = lib.deeds[deedId].filter(
+        (p) => p.tone === tone && !p.occasions?.length && (!prayers || !p.prayers?.length || p.prayers.some((x) => prayers.includes(x))),
+      );
       const shown = days.flat();
       if (toned.length >= MIN_TONED) assert.ok(shown.every((s) => s.tone === tone), `${tone} ${deedId}: ${shown.find((s) => s.tone !== tone)?.ref} is not a ${tone}`);
     }
@@ -140,7 +155,7 @@ test("with too few of the picked kind, warnings are joined by virtues and virtue
     for (const [deedId, days] of byDeed(run(settings))) {
       const sc = DEED_BY_ID[deedId].schedule;
       const prayers = sc.type === "prayer" ? chosenPrayers(settings, deedId) : null;
-      const eligible = lib.deeds[deedId].filter((p) => !prayers || !p.prayers?.length || p.prayers.some((x) => prayers.includes(x)));
+      const eligible = lib.deeds[deedId].filter((p) => !p.occasions?.length && (!prayers || !p.prayers?.length || p.prayers.some((x) => prayers.includes(x))));
       if (eligible.filter((p) => p.tone === tone).length >= MIN_TONED) continue;
       if (eligible.filter((p) => (near[tone] as readonly string[]).includes(p.tone)).length < MIN_TONED) continue;
       fellBack++;
@@ -159,7 +174,9 @@ test("with too few of the picked kind, warnings are joined by virtues and virtue
 
 test("all kinds: warnings, virtues and guidance all come round", () => {
   for (const [deedId, days] of byDeed(run(everything("both")))) {
-    const kinds = new Set(lib.deeds[deedId].map((p) => p.tone));
+    // once a year (zakat): the window holds one or two of its reminders
+    if (DEED_BY_ID[deedId].schedule.type === "hijri") continue;
+    const kinds = new Set(lib.deeds[deedId].filter((p) => !p.occasions?.length).map((p) => p.tone));
     const shown = new Set(days.flat().map((s) => s.tone));
     for (const k of kinds) assert.ok(shown.has(k), `${deedId}: no ${k} shown in ${DAYS} days`);
   }

@@ -1,4 +1,8 @@
-/** District headquarters of Bangladesh + common diaspora cities (approximate centre coordinates). */
+/**
+ * District headquarters of Bangladesh + common diaspora cities (approximate centre coordinates).
+ * The 64 Bangladeshi labels are also the districts' names in src/content/districts.ts (the Islamic
+ * Foundation's district method, src/lib/district.ts): rename one there too (scripts/data/districts.ts).
+ */
 export type PlaceOption = { label: string; lat: number; lng: number; tz: string; method?: string; group: "bd" | "intl" };
 
 const BD = (label: string, lat: number, lng: number): PlaceOption => ({ label, lat, lng, tz: "Asia/Dhaka", group: "bd" });

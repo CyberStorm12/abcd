@@ -1,4 +1,4 @@
-import { DEED_BY_ID, type PrayerName } from "@/content/deeds";
+import { DEED_BY_ID, FAST_KINDS, type FastKind, type PrayerName } from "@/content/deeds";
 
 export type Tone = "warning" | "virtue" | "both";
 export type Translation = "zakaria" | "taisirul" | "muhiuddin";
@@ -35,8 +35,16 @@ export type Settings = {
   timeSource: "calc" | "ifb";
   /** The local mosque's jamaat times ("HH:MM"); `jumuah` is Friday's. The jamaah and Jumu'ah reminders follow them when set. */
   jamaat: Partial<Record<PrayerName | "jumuah", string>>;
-  /** Minutes before sehri ends (Fajr) that the Ramadan sehri reminder comes. */
+  /** Minutes before sehri ends (dawn; DayTimes.sehri) that the Ramadan sehri reminder comes. */
   sehriLead: number;
+  /** The voluntary fasts the fasting deed reminds of, the evening before each (at least one). */
+  fasts: FastKind[];
+  /** Zakat's day each year, a Hijri date; day 30 of a 29-day month falls on its last day. */
+  zakatDate: { month: number; day: number };
+  /** Ramadan deed: a reminder on the evenings that begin the odd nights of the last ten (21st…29th). */
+  oddNights: boolean;
+  /** Ramadan deed: the local mosque's tarawih time ("HH:MM"), reminded every night of Ramadan; null: off. */
+  tarawih: string | null;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -56,6 +64,10 @@ export const DEFAULT_SETTINGS: Settings = {
   timeSource: "calc",
   jamaat: {},
   sehriLead: 45,
+  fasts: ["monthu"],
+  zakatDate: { month: 9, day: 1 },
+  oddNights: true,
+  tarawih: null,
 };
 
 export const TRANSLATIONS: Record<Translation, { label: string; by: string }> = {
@@ -139,7 +151,24 @@ export function sanitizeSettings(input: unknown): Settings {
     timeSource: s.timeSource === "ifb" ? "ifb" : "calc",
     jamaat,
     sehriLead: Number.isInteger(s.sehriLead) ? Math.max(15, Math.min(120, s.sehriLead as number)) : 45,
+    fasts: fastKinds(s.fasts),
+    zakatDate: hijriDate(s.zakatDate, DEFAULT_SETTINGS.zakatDate),
+    oddNights: s.oddNights !== false,
+    tarawih: time(s.tarawih),
   };
+}
+
+/** Real kinds, in FAST_KINDS order; none (or not a list) is the default, Monday and Thursday. */
+function fastKinds(v: unknown): FastKind[] {
+  const list = Array.isArray(v) ? FAST_KINDS.filter((k) => v.includes(k)) : [];
+  return list.length ? list : [...DEFAULT_SETTINGS.fasts];
+}
+
+/** A Hijri month (1–12) and day (1–30), else `fallback`. */
+function hijriDate(v: unknown, fallback: { month: number; day: number }): { month: number; day: number } {
+  const d = (v && typeof v === "object" ? v : {}) as { month?: unknown; day?: unknown };
+  const ok = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= max;
+  return ok(d.month, 12) && ok(d.day, 30) ? { month: d.month as number, day: d.day as number } : { ...fallback };
 }
 
 export function isValidTimeZone(tz: string) {

@@ -25,6 +25,11 @@ const SOURCES = [
   { name: "অন্যান্য হাদিস গ্রন্থ (আরবি ও ইংরেজি)", detail: "AhmedBaset/hadith-json (sunnah.com থেকে সংকলিত) — মুসনাদে আহমাদ, রিয়াদুস সালেহীন, আদাবুল মুফরাদ, বুলুগুল মারাম, মিশকাত, শামায়েল; দারিমী শুধু আরবি", href: "https://github.com/AhmedBaset/hadith-json" },
   { name: "তিলাওয়াত", detail: "মিশারি রাশিদ আল-আফাসি — everyayah.com; না পেলে একই রেকর্ডিং cdn.islamic.network, verses.quran.com বা quranicaudio.com থেকে", href: "https://everyayah.com" },
   { name: "নামাজের সময়ের হিসাব", detail: "adhan-js (জ্যোতির্বিজ্ঞানভিত্তিক হিসাব)", href: "https://github.com/batoulapps/adhan-js" },
+  {
+    name: "জেলার সীমানা (ইসলামিক ফাউন্ডেশনের পদ্ধতিতে সময়ের জন্য)",
+    detail: "geoBoundaries — gbOpen BGD ADM2 (উৎস: বাংলাদেশ পরিসংখ্যান ব্যুরো, OCHA ROAP), CC BY 3.0 IGO লাইসেন্সে",
+    href: "https://www.geoboundaries.org",
+  },
 ];
 
 export default function AboutPage() {
