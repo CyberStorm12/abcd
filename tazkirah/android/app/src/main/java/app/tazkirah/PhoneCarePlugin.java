@@ -55,6 +55,28 @@ public class PhoneCarePlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * Keeps the screen on while a reading page is open (src/lib/keep-awake.ts), or lets it turn off again.
+     * Only the app's own window: it ends by itself when the app goes to the background.
+     */
+    @PluginMethod
+    public void keepScreenOn(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        android.app.Activity activity = getActivity();
+        if (activity == null) {
+            call.resolve();
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            android.view.Window window = activity.getWindow();
+            if (window != null) {
+                if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+            call.resolve();
+        });
+    }
+
     /** Whether the app has Do Not Disturb access. */
     @PluginMethod
     public void quietAccess(PluginCall call) {

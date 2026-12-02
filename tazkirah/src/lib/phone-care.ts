@@ -32,6 +32,8 @@ interface PhoneCarePlugin {
   openMaker(): Promise<Opened>;
   /** The alarms' notification category ("ফজর ও সাহরির অ্যালার্ম"), else the app's notification settings. */
   openAlarmSettings(): Promise<Opened>;
+  /** The app's window keeps the screen on, or lets it turn off (keep-awake.ts). */
+  keepScreenOn(options: { on: boolean }): Promise<void>;
 }
 
 const PhoneCare = registerPlugin<PhoneCarePlugin>("PhoneCare");
@@ -77,3 +79,6 @@ export const openBattery = () => opening(PhoneCare.openBattery());
 export const openMaker = () => opening(PhoneCare.openMaker());
 export const openAlarmSettings = () => opening(PhoneCare.openAlarmSettings());
 export const openDndAccess = () => opening(PhoneCare.openQuietAccess());
+
+/** The screen kept on (or not) while a reading page is open; nothing outside the app or on failure. */
+export const keepScreenOn = (on: boolean) => PhoneCare.keepScreenOn({ on }).catch(() => {});
