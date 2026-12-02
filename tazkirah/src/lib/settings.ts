@@ -29,6 +29,8 @@ export type Settings = {
   translation: Translation;
   showEnglish: boolean;
   arScale: number;
+  /** The Bengali (and English) passage text's size, as a multiple of the default (0.9–1.6): ayah meanings, hadith, reminders. */
+  bnScale: number;
   /** The user's own corrections to the computed times, in whole minutes (−30…+30), e.g. to match the local mosque. */
   adjust: Partial<Record<TimeKey, number>>;
   /** "ifb": inside Bangladesh, the Islamic Foundation's district method (the district's edges); "calc": the plain calculation. */
@@ -67,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   translation: "zakaria",
   showEnglish: false,
   arScale: 1,
+  bnScale: 1,
   adjust: {},
   timeSource: "calc",
   jamaat: {},
@@ -155,6 +158,7 @@ export function sanitizeSettings(input: unknown): Settings {
     translation: s.translation === "taisirul" || s.translation === "muhiuddin" ? s.translation : "zakaria",
     showEnglish: Boolean(s.showEnglish),
     arScale: typeof s.arScale === "number" && Number.isFinite(s.arScale) ? Math.max(0.8, Math.min(1.6, s.arScale)) : 1,
+    bnScale: typeof s.bnScale === "number" && Number.isFinite(s.bnScale) ? Math.max(0.9, Math.min(1.6, s.bnScale)) : 1,
     adjust,
     timeSource: s.timeSource === "ifb" ? "ifb" : "calc",
     jamaat,
