@@ -28,9 +28,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * A reminder's audio as it comes, each part only if the user turned it on in the app: the
- * recitation of its ayahs (Mishary Rashid al-Afasy, from the servers in src/lib/recitation.ts), then
- * its Bengali text read aloud — an ayah's translation or a hadith (BengaliVoice). A foreground
+ * A reminder's audio as it comes, each part only if the user turned it on in the app: for a prayer's
+ * reminder, its title said in Bengali first ("আসরের সময় হয়েছে।", the app's own words; or only that,
+ * see titleOf); the recitation of its ayahs (Mishary Rashid al-Afasy, from the servers in
+ * src/lib/recitation.ts); then its Bengali text read aloud — an ayah's translation or a hadith
+ * (BengaliVoice). A foreground
  * service holding a wake lock, so it plays to the end with the screen off or with the reminder shown
  * only as a notification; its notification has "থামান", and "বুঝেছি" on the full-screen reminder
  * stops it too. It stays silent when the phone is on silent, vibrate or Do Not Disturb, and during a
@@ -40,6 +42,8 @@ import org.json.JSONObject;
 public class RecitationService extends Service {
 
     private static final String ACTION_STOP = "app.tazkirah.action.STOP_RECITATION";
+    /** The spoken title's setting, in ReminderAlarmReceiver.SOUND_PREFS: "off", "first" or "only". */
+    static final String KEY_TITLE = "title";
     private static final String CHANNEL = "recitation";
     private static final int NOTIFICATION_ID = 4250;
     /** Lets the reminder's own notification sound finish first. */
@@ -110,9 +114,28 @@ public class RecitationService extends Service {
         if (instance != null) instance.sync();
     }
 
-    /** Whether {@code json} brings audio that may play now: its ayahs or its Bengali reading, with sound allowed. */
+    /** Whether {@code json} brings audio that may play now: its title said, its ayahs or its Bengali reading, with sound allowed. */
     static boolean hasAudio(Context context, String json) {
-        return (!ayahsOf(json).isEmpty() || speechOf(json) != null) && soundAllowed(context);
+        return (titleOf(context, parse(json)) != null || !ayahsOf(json).isEmpty() || speechOf(json) != null) && soundAllowed(context);
+    }
+
+    /**
+     * What to say before the rest: a prayer reminder's own title ("আসরের সময় হয়েছে।") when the user
+     * turned that on in the app (RecitationPlugin.prefs "title": "first", or "only" for that alone), not
+     * once it has been heard (back after a call or an alarm), nor for a sample of another deed. null: nothing.
+     */
+    static String titleOf(Context context, JSONObject r) {
+        if (r == null || r.optBoolean("alarm") || r.optBoolean("heard") || !ReminderView.isPrayerReminder(r)) return null;
+        if ("off".equals(ReminderAlarmReceiver.sound(context).getString(KEY_TITLE, "off"))) return null;
+        String title = r.optString("title").trim();
+        if (title.isEmpty()) return null;
+        char last = title.charAt(title.length() - 1);
+        return last == '।' || last == '?' || last == '!' ? title : title + "।";
+    }
+
+    /** The user wants a prayer reminder's title alone, without its recitation or reading. */
+    static boolean titleOnly(Context context) {
+        return "only".equals(ReminderAlarmReceiver.sound(context).getString(KEY_TITLE, "off"));
     }
 
     /** Whether the reminder with this id is being recited. */
@@ -262,9 +285,12 @@ public class RecitationService extends Service {
         keepAwake(this);
         duck(false);
         int id = idOf(json);
-        String text = speechOf(json);
+        String title = titleOf(this, parse(json));
+        // "শুধু নামটুকু": a prayer's title, and nothing after it
+        boolean only = title != null && titleOnly(this);
+        String text = only ? null : speechOf(json);
         // finds the phone's Bengali voice meanwhile, so the reading follows without a wait
-        if (text != null) voice.prepare();
+        if (text != null || title != null) voice.prepare();
         Runnable done = () -> {
             if (!json.equals(current)) return; // replaced meanwhile
             if (json.equals(wanted)) wanted = null;
@@ -292,21 +318,36 @@ public class RecitationService extends Service {
                 }
             });
         };
-        List<List<String>> ayahs = ayahsOf(json);
-        starting = ayahs.isEmpty() ? bengali : () -> player.play(ayahs, new AyahPlayer.Listener() {
+        List<List<String>> ayahs = only ? new ArrayList<>() : ayahsOf(json);
+        Runnable recite = ayahs.isEmpty() ? bengali : () -> {
+            if (!json.equals(current)) return;
+            player.play(ayahs, new AyahPlayer.Listener() {
+                @Override
+                public void onPlaying() {
+                    setReciting(id);
+                }
+
+                @Override
+                public void onEnded() {
+                    bengali.run();
+                }
+
+                @Override
+                public void onError() {
+                    bengali.run();
+                }
+            });
+        };
+        // first the prayer's title, if that is on (whether or not the phone could say it)
+        starting = title == null ? recite : () -> voice.speak(title, new BengaliVoice.Listener() {
             @Override
-            public void onPlaying() {
-                setReciting(id);
+            public void onStart() {
+                if (json.equals(current)) setReciting(id);
             }
 
             @Override
-            public void onEnded() {
-                bengali.run();
-            }
-
-            @Override
-            public void onError() {
-                bengali.run();
+            public void onDone(boolean spoken) {
+                if (json.equals(current)) recite.run();
             }
         });
         main.postDelayed(starting, START_DELAY_MS);
@@ -424,6 +465,10 @@ public class RecitationService extends Service {
             }
         }
         JSONObject r = parse(json);
+        boolean titleAlone = titleOf(this, r) != null && titleOnly(this);
+        String what = titleAlone || (!r.has("audio") && !r.optBoolean("speak"))
+            ? "বাংলায় বলা হচ্ছে"
+            : (r.has("audio") ? "তিলাওয়াত · " : "বাংলায় পড়া হচ্ছে · ") + r.optString("citation");
         PendingIntent stop = PendingIntent.getService(this, 1,
             new Intent(this, RecitationService.class).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -431,7 +476,7 @@ public class RecitationService extends Service {
             .setSmallIcon(R.drawable.ic_stat_tazkirah)
             .setColor(0xFF1D4F3E)
             .setContentTitle(r.optString("title", "তিলাওয়াত"))
-            .setContentText((r.has("audio") ? "তিলাওয়াত · " : "বাংলায় পড়া হচ্ছে · ") + r.optString("citation"))
+            .setContentText(what)
             .setSubText(r.optString("deed"))
             .setOngoing(true)
             .setSilent(true)

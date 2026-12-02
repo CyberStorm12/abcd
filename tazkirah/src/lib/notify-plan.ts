@@ -5,10 +5,10 @@
  */
 import { DEED_BY_ID, type PrayerName } from "@/content/deeds";
 import type { Library, LibraryPassage } from "@/content/library-types";
-import type { AppState } from "./store";
+import type { AppState, ScreenChoice } from "./store";
 import type { Settings } from "./settings";
 import type { OverlayReminder } from "./overlay";
-import { chosenPrayers, eligiblePassages, occurrencesOn, passagesForDay, type Occurrence } from "./schedule";
+import { chosenPrayers, eligiblePassages, isDone, occurrencesOn, passagesForDay, PRAYER_DEEDS, type Occurrence } from "./schedule";
 import { fullQuote, reminderTitle, reminderUrl, shortQuote, type ReminderOf } from "./message";
 import { dayTimes, prayerEnds, timeSettings } from "./prayer";
 import { addDays, weekday, ymdIn, ymdKey, zonedTime } from "./time";
@@ -27,8 +27,23 @@ export const TEST_SECONDS = 10;
 /** Back in the app after this long, the reminders are arranged again (and on a new day, or a permission change). */
 export const REFRESH_MS = 6 * 3_600_000;
 
-/** What the plan reads of the app state. */
-export type PlanState = Pick<AppState, "settings" | "tracks" | "overlay" | "recite" | "speak">;
+/** What the plan reads of the app state (`screen` and `done` are unset in a state saved before them). */
+export type PlanState = Pick<AppState, "settings" | "tracks" | "overlay" | "recite" | "speak"> & Partial<Pick<AppState, "screen" | "done">>;
+
+/**
+ * Which reminders cover the whole screen. A state saved before the choice had only `overlay`: on is all of
+ * them, off is none (a new install's is all, as before).
+ */
+export function screenChoice(s: { overlay?: boolean; screen?: unknown }): ScreenChoice {
+  const c = s.screen;
+  return c === "salah" || c === "all" || c === "off" ? c : s.overlay === false ? "off" : "all";
+}
+
+/** Whether a reminder of `deedId` covers the screen: all do, none do, or the prayers' (salah with its follow-ups, jamaah, Jumu'ah). */
+export function coversScreen(s: { overlay?: boolean; screen?: unknown }, deedId: string): boolean {
+  const c = screenChoice(s);
+  return c === "all" || (c === "salah" && PRAYER_DEEDS.has(deedId));
+}
 
 /** Ids the app's other notifications use: the test reminder, the recitation's (RecitationService, and its tap's request code 2). */
 const RESERVED = new Set([2, TEST_ID, 4250]);
@@ -64,7 +79,7 @@ export function reminderOf(s: PlanState, o: ReminderOf, at: Date, passage: Libra
     tone: passage.tone,
     toneLabel: TONE_LABEL[passage.tone],
     url: reminderUrl(o, passage.ref),
-    screen: s.overlay !== false,
+    screen: coversScreen(s, o.deedId),
     ...(audio.length ? { audio } : {}),
     ...(s.speak ? { speak: true } : {}),
     body: `“${shortQuote(passage, translation)}” — ${passage.citation}`,
@@ -89,8 +104,9 @@ function ticked(tracks: PlanState["tracks"], day: string, prayer: PrayerName): b
  * Every reminder from the last hour to the end of the DAYS_AHEAD-th day. It starts from yesterday,
  * whose Isha and Isha's follow-up can come after midnight. The last hour is kept for an alarm the phone
  * held back: Android posts such a one late only if its list was still waiting on it (ReminderStore.replace),
- * and never one already delivered. A follow-up is left out once its prayer is ticked. `max`: the cap
- * (a parameter for tests).
+ * and never one already delivered. A follow-up is left out once its prayer is ticked, a deed's reminder
+ * once that deed is marked "আজ করেছি" for its day, and a paused deed's has none (occurrencesOn). `max`:
+ * the cap (a parameter for tests).
  */
 export function buildPlan(s: PlanState, lib: Library, now: Date, max = MAX_REMINDERS): Plan {
   const place = s.settings.place;
@@ -106,6 +122,7 @@ export function buildPlan(s: PlanState, lib: Library, now: Date, max = MAX_REMIN
       const passage = chosen[k];
       if (!passage || o.at.getTime() <= now.getTime() - LATE_MS) return;
       if (o.kind === "followup" && o.prayer && ticked(s.tracks, o.day, o.prayer)) return;
+      if (isDone(s.done, o.day, o)) return;
       out.push(reminderOf(s, o, o.at, passage, notificationId(o.slot)));
     });
   }

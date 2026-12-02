@@ -10,13 +10,14 @@ import { deedOf } from "@/lib/schedule";
 import { reminderTitle } from "@/lib/message";
 import { deliveryState, firstReminders, firstRemindersHeading, type Delivery } from "@/lib/delivery";
 import { bn, bnClock } from "@/lib/bn";
-import { Channels, DeedPicker, PlacePicker, TonePicker, type ToneExample } from "./settings-parts";
+import { Channels, DeedPicker, PlacePicker, TonePicker, deedCostLine, type ToneExample } from "./settings-parts";
 import { IconBack, IconClose } from "./icons";
 import { Mark } from "./ornament";
 import { IS_APP } from "@/lib/target";
 
 const FullScreenSetup = dynamic(() => import("./app-notify-ui").then((m) => m.FullScreenSetup), { ssr: false });
 const AudioSetup = dynamic(() => import("./app-notify-ui").then((m) => m.AudioSetup), { ssr: false });
+const PhoneHealth = dynamic(() => import("./phone-cards").then((m) => m.PhoneHealth), { ssr: false });
 
 export type StepKey = "welcome" | "deeds" | "tone" | "place" | "channels" | "screen" | "audio" | "done";
 export type Step = {
@@ -227,6 +228,13 @@ export function Onboarding({
     };
   }, []);
 
+  // the deed step's line, once the place is known (a re-run): what the chosen deeds bring a day (settings-parts.tsx deedCostLine)
+  const settings = app?.settings;
+  const costLine = useMemo(
+    () => (app && settings?.deeds.length && settings.place ? deedCostLine(settings, app, new Date()) : null),
+    [settings, app?.overlay, app?.screen], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   if (!app) return <div className="min-h-dvh" aria-busy />;
   const s = app.settings;
   const current = STEPS[step];
@@ -239,7 +247,7 @@ export function Onboarding({
     current.key === "welcome"
       ? { text: `${bn(COUNTED.length)}টি ধাপ` }
       : current.key === "deeds"
-        ? { text: s.deeds.length ? `${bn(s.deeds.length)}টি আমল বাছাই করা হয়েছে` : "অন্তত একটি বেছে নিন" }
+        ? { text: s.deeds.length ? (costLine ?? `${bn(s.deeds.length)}টি আমল বাছাই করা হয়েছে`) : "অন্তত একটি বেছে নিন" }
         : current.key === "place" && !s.place
           ? { text: "এলাকা বেছে নিন" }
           : skip
@@ -368,9 +376,10 @@ export function Onboarding({
 }
 
 /**
- * The closing summary: first whether the reminders will reach the user, then the first of them, the
- * rest of today's or those of the first day that has any (a weekly, monthly or Ramadan-only deed's
- * can be days or months away).
+ * The closing summary: first whether the reminders will reach the user (and, in the app, anything on
+ * the phone that would keep them from coming on time: PhoneHealth, shown only then), then the first
+ * of them, the rest of today's or those of the first day that has any (a weekly, monthly or
+ * Ramadan-only deed's can be days or months away).
  */
 function Ready({ app, delivery, onEnable }: { app: AppState; delivery: Delivery; onEnable: () => void }) {
   const s = app.settings;
@@ -404,6 +413,7 @@ function Ready({ app, delivery, onEnable }: { app: AppState; delivery: Delivery;
           )}
         </div>
       )}
+      {IS_APP && delivery === "on" && <PhoneHealth setup />}
       {first.items.length ? (
         <div>
           <p className="mb-3 text-[0.98rem] leading-7 text-ink-2">{heading}</p>

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { DEED_BY_ID } from "@/content/deeds";
-import { occurrencesOn, passagesForDay, pickPassage, type Occurrence } from "@/lib/schedule";
+import { doneKey, occurrencesOn, passagesForDay, pickPassage, type Occurrence } from "@/lib/schedule";
 import type { LibraryPassage } from "@/content/library-types";
 import { fullQuote, passageBn, reminderTitle, reminderUrl, type ReminderOf } from "@/lib/message";
 import { addDays, ymdIn } from "@/lib/time";
@@ -151,6 +151,13 @@ export async function deliver(
 
 type Due = Occurrence & { passage: LibraryPassage | null };
 
+/** Whether the user has said this reminder is no longer needed: its prayer ticked (a follow-up), its deed marked "আজ করেছি" that day. */
+function markedDone(profileId: string, o: Due): boolean {
+  if (o.kind === "followup") return Boolean(o.prayer) && isTracked(profileId, o.day, `salah:${o.prayer}`);
+  const key = doneKey(o);
+  return key !== null && isTracked(profileId, o.day, `done:${key}`);
+}
+
 /**
  * One due reminder of one profile. The first pass to claim its slot sends it through every channel;
  * a channel that fails for now (a 4xx from SMTP, a busy push service, no answer) is tried again by later
@@ -159,7 +166,7 @@ type Due = Occurrence & { passage: LibraryPassage | null };
  */
 async function remind(profile: ProfileRow, o: Due, clock: () => number): Promise<boolean> {
   const { id } = profile;
-  if (o.kind === "followup" && o.prayer && isTracked(id, o.day, `salah:${o.prayer}`)) {
+  if (markedDone(id, o)) {
     dropAttempts(id, o.slot);
     return false;
   }

@@ -25,7 +25,10 @@ export type OverlayReminder = {
   tone: PassageTone;
   toneLabel: string;
   url: string;
-  /** cover the screen with it (the full-screen setting); false: its notification, and its audio if that is on */
+  /**
+   * cover the screen with it, by the full-screen choice for its deed (all, the prayers' only, or none:
+   * notify-plan.ts coversScreen); false: its notification, and its audio if that is on
+   */
   screen: boolean;
   /** its ayahs to recite, if the recitation setting is on and it is from the Quran: each ayah on several servers */
   audio?: string[][];

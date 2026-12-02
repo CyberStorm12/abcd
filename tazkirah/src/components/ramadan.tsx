@@ -8,6 +8,7 @@ import { gregorianLabel } from "@/lib/hijri";
 import { BN_WEEKDAYS, BN_WEEKDAYS_SHORT, bn, bnTime } from "@/lib/bn";
 import { weekday, ymdIn, ymdKey, zonedTime, type YMD } from "@/lib/time";
 import type { Settings } from "@/lib/settings";
+import { IS_APP } from "@/lib/target";
 import { adjustLine, pointLine, sourceLine } from "./area-settings";
 import { IconChevron, IconPin } from "./icons";
 
@@ -107,6 +108,12 @@ export function RamadanCard({ settings, now }: { settings: Settings; now: Date }
       {c.oddNight !== null && <p className="mt-1.5 text-[0.92rem] text-ink">আজ রাত: {bn(c.oddNight)} রমজানের রাত</p>}
       <PointNote settings={settings} />
       {(c.before > 0 || c.moon) && <MoonLink />}
+      {IS_APP && (
+        // the app's sehri alarm (phone-cards.tsx AlarmCard), otherwise found only at the end of আমল's notifications
+        <Link href="/amal#alarm" className="mt-1.5 flex min-h-11 items-center gap-1 text-[0.88rem] font-medium text-green-2">
+          সাহরির অ্যালার্ম <IconChevron size={14} />
+        </Link>
+      )}
     </section>
   );
 }

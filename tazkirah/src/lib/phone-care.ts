@@ -1,0 +1,79 @@
+"use client";
+
+/**
+ * Android app only: what the app asks of the phone beyond the reminders (android/.../PhoneCarePlugin.java).
+ * The Fajr and sehri alarms (wake-plan.ts) and the jamaat silence (quiet-plan.ts) are worked out here and
+ * handed over whenever the reminders are arranged (local-notify.ts), with the sound settings the reminders
+ * follow natively; and whether the phone lets the reminders come (phone-health.ts), with the pages to fix it.
+ */
+import { registerPlugin } from "@capacitor/core";
+import type { AppState } from "./store";
+import { alarmPrefs, fitAlarms, wakePlan, type WakeAlarm } from "./wake-plan";
+import { quietPlan, quietPrefs } from "./quiet-plan";
+import { setSoundPrefs } from "./recitation-native";
+import type { Health } from "./phone-health";
+import { DAYS_AHEAD } from "./notify-plan";
+
+/** `page`: what opened — the maker's own page, the battery optimisation list, the app's info page, the Do Not Disturb access list. */
+type Opened = { opened: boolean; page?: "maker" | "battery" | "app" | "access" };
+
+interface PhoneCarePlugin {
+  /** Replaces the alarms and arms the next (WakeAlarm.java). */
+  alarms(options: { alarms: WakeAlarm[] }): Promise<void>;
+  /** Replaces the jamaat windows (QuietTimes.java); `dnd`: Do Not Disturb rather than vibrate, where allowed. */
+  quiet(options: { windows: { start: number; end: number }[]; dnd: boolean }): Promise<void>;
+  /** Whether the app has Do Not Disturb access. */
+  quietAccess(): Promise<{ dnd: boolean }>;
+  openQuietAccess(): Promise<Opened>;
+  health(): Promise<Health>;
+  /** The battery optimisation list (else the app's info page). */
+  openBattery(): Promise<Opened>;
+  /** The phone maker's own page for apps that start and run in the background (else as openBattery). */
+  openMaker(): Promise<Opened>;
+  /** The alarms' notification category ("ফজর ও সাহরির অ্যালার্ম"), else the app's notification settings. */
+  openAlarmSettings(): Promise<Opened>;
+}
+
+const PhoneCare = registerPlugin<PhoneCarePlugin>("PhoneCare");
+
+/**
+ * Hands the phone the alarms, the jamaat windows and the sound settings, as `s` has them now, as far
+ * ahead as the reminders (notify-plan.ts DAYS_AHEAD; opening the app adds the days after). The alarms
+ * only while `alarms` (the setup done and notifications on: an alarm is stopped from its screen or its
+ * notification), the windows while `quiet` (the setup done); no alarm, nor a snooze, in a window
+ * (wake-plan.ts fitAlarms). Never throws: one that fails is left as it was on the phone, and the next
+ * arrangement tries again.
+ */
+export async function handPhone(s: AppState, now: Date, on: { alarms: boolean; quiet: boolean }): Promise<void> {
+  const prefs = quietPrefs(s.quiet);
+  const windows = on.quiet ? quietPlan(s.settings, prefs, now, DAYS_AHEAD).map(({ start, end }) => ({ start, end })) : [];
+  const alarms = on.alarms ? fitAlarms(wakePlan(s.settings, alarmPrefs(s.alarm), now, DAYS_AHEAD), windows) : [];
+  await PhoneCare.alarms({ alarms }).catch(() => {});
+  await PhoneCare.quiet({ windows, dnd: prefs.dnd }).catch(() => {});
+  await setSoundPrefs({ title: s.sayTitle === "first" || s.sayTitle === "only" ? s.sayTitle : "off", loud: s.loud === true });
+}
+
+/** What the phone reports (phone-health.ts); null outside the app, or from an app without it. */
+export async function phoneHealth(): Promise<Health | null> {
+  try {
+    return await PhoneCare.health();
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the app has Do Not Disturb access; null when it couldn't be told. */
+export async function dndAccess(): Promise<boolean | null> {
+  try {
+    return (await PhoneCare.quietAccess()).dnd;
+  } catch {
+    return null;
+  }
+}
+
+const opening = (p: Promise<Opened>) => p.catch((): Opened => ({ opened: false }));
+
+export const openBattery = () => opening(PhoneCare.openBattery());
+export const openMaker = () => opening(PhoneCare.openMaker());
+export const openAlarmSettings = () => opening(PhoneCare.openAlarmSettings());
+export const openDndAccess = () => opening(PhoneCare.openQuietAccess());

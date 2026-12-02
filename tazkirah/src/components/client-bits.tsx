@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Occasion, PrayerName } from "@/content/deeds";
-import { toggleTrack, useAppState, type AppState } from "@/lib/store";
+import { getAppState, markPrayed, toggleDone, toggleTrack, useAppState, type AppState } from "@/lib/store";
 import { dayTimes, timeSettings } from "@/lib/prayer";
 import { addDays, parseYmd, ymdIn, ymdKey, type YMD } from "@/lib/time";
 import { bn, bnClock } from "@/lib/bn";
-import { fastSehriAhead } from "@/lib/schedule";
+import { doneKey, fastSehriAhead, isDone } from "@/lib/schedule";
+import { localToday } from "@/lib/pause";
 import { PRAYER_BN, PRAYER_BN_OF, TRANSLATIONS, type Settings, type Translation } from "@/lib/settings";
 import { IS_APP } from "@/lib/target";
 import { IconCheck, IconCopy, IconShare } from "./icons";
@@ -59,14 +60,28 @@ export function markState(prayer: PrayerName, param: string | null | undefined, 
   return { day, start, done, early };
 }
 
-/** "Prayed" on a salah reminder: marks the reminder's own day (markDay), and only once that prayer's time has come. */
-export function MarkPrayed({ prayer, day }: { prayer: PrayerName; day?: string }) {
-  const app = useAppState();
-  if (!app) return null;
-  return <MarkPrayedButton app={app} prayer={prayer} param={day} />;
+/**
+ * What "<prayer> আদায় করেছি" on the phone's own reminder (the notification's action, the full-screen
+ * view's button) marks when it opens the reminder's link with `mark=1`: the day markState gives, once that
+ * prayer's time has come. null: nothing to mark (ticked already: it never unticks; a day or a time still
+ * to come).
+ */
+export function markOnOpen(prayer: PrayerName, param: string | null | undefined, app: Pick<AppState, "settings" | "tracks">, now: Date): string | null {
+  const st = markState(prayer, param, app, now);
+  return st.day !== null && !st.early && !st.done ? st.day : null;
 }
 
-function MarkPrayedButton({ app, prayer, param }: { app: AppState; prayer: PrayerName; param?: string }) {
+/**
+ * "Prayed" on a salah reminder: marks the reminder's own day (markDay), and only once that prayer's time
+ * has come. `mark`: the link came with mark=1 (markOnOpen), so it is marked as the page opens.
+ */
+export function MarkPrayed({ prayer, day, mark = false }: { prayer: PrayerName; day?: string; mark?: boolean }) {
+  const app = useAppState();
+  if (!app) return null;
+  return <MarkPrayedButton app={app} prayer={prayer} param={day} mark={mark} />;
+}
+
+function MarkPrayedButton({ app, prayer, param, mark }: { app: AppState; prayer: PrayerName; param?: string; mark: boolean }) {
   const [now, setNow] = useState(() => new Date());
   const { day, start, done, early } = markState(prayer, param, app, now);
   const startMs = start?.getTime() ?? NaN;
@@ -76,6 +91,30 @@ function MarkPrayedButton({ app, prayer, param }: { app: AppState; prayer: Praye
     const t = setTimeout(() => setNow(new Date()), wait > 0 && wait < 30_000 ? wait + 250 : 30_000);
     return () => clearTimeout(t);
   }, [now, startMs]);
+
+  // mark=1: marked once per opening (the store re-arranges the phone's reminders, dropping the follow-up);
+  // then the link is the reminder's own again, so going back to it or reloading marks nothing
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!mark) {
+      handled.current = null;
+      return;
+    }
+    const opening = `${prayer}|${param ?? ""}`;
+    if (handled.current === opening) return;
+    handled.current = opening;
+    const d = markOnOpen(prayer, param, getAppState(), new Date());
+    if (d) void markPrayed(d, prayer);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("mark") !== null) {
+        url.searchParams.delete("mark");
+        window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+      }
+    } catch {
+      /* the address can't be changed: the tick is made all the same */
+    }
+  }, [mark, prayer, param]);
 
   if (day === null || early) {
     return (
@@ -99,6 +138,48 @@ function MarkPrayedButton({ app, prayer, param }: { app: AppState; prayer: Praye
       ) : (
         `${which}${PRAYER_BN[prayer]} আদায় করেছি`
       )}
+    </button>
+  );
+}
+
+/**
+ * The day "আজ করেছি" on a reminder page marks: today where the user lives, except that last night's
+ * reminder (its link's `day` is yesterday) opened before today's Fajr marks its own day — the night isn't
+ * over, and the new day's reminder of it must still come. Without a place, or a link without a day, today.
+ */
+export function doneDay(param: string | null | undefined, settings: Settings, now: Date): string {
+  const today = localToday(settings, now);
+  const given = dayParam(param);
+  if (!given || given === today || !settings.place) return today;
+  const t = parseYmd(today);
+  return given === ymdKey(addDays(t, -1)) && now < timesOf(settings, t).fajr ? given : today;
+}
+
+/**
+ * "আজ করেছি" on a deed's reminder page (schedule.ts DONE_DEEDS): marks the deed done on the day it is
+ * where the user lives (doneDay: last night's, before Fajr, for last night's reminder), so that day's
+ * reminders of it still to come are not sent. It says only that. `day`: the reminder link's.
+ */
+export function DoneToday({ deedId, prayer, day: param }: { deedId: string; prayer?: PrayerName; day?: string }) {
+  const app = useAppState();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    // the day can change while the page is open
+    const t = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const key = doneKey({ deedId, prayer });
+  if (!app || !key) return null;
+  const day = doneDay(param, app.settings, now);
+  const done = isDone(app.done, day, { deedId, prayer });
+  return (
+    <button
+      type="button"
+      onClick={() => void toggleDone(day, key)}
+      aria-pressed={done}
+      className={`btn w-full ${done ? "btn-quiet !border-green !text-green" : "btn-primary"}`}
+    >
+      {done && <IconCheck size={18} strokeWidth={2.2} />} আজ করেছি
     </button>
   );
 }

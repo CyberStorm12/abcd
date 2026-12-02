@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { DEED_BY_ID } from "@/content/deeds";
 import { update, updateSettings, useAppState, type AppState } from "@/lib/store";
@@ -9,7 +9,9 @@ import { TRANSLATIONS, type Translation } from "@/lib/settings";
 import { hijriLabel, hijriOf } from "@/lib/hijri";
 import { zoneFormat } from "@/lib/time";
 import { bn, bnClock } from "@/lib/bn";
-import { Channels, DeedPicker, PlacePicker, TonePicker, type ToneExample } from "./settings-parts";
+import { Channels, DeedPicker, PauseRow, PlacePicker, TonePicker, deedCostLine, type ToneExample } from "./settings-parts";
+import { QadaSettings } from "./qada";
+import { alarmPrefs } from "@/lib/wake-plan";
 import dynamic from "next/dynamic";
 import { IS_APP } from "@/lib/target";
 import { Credit } from "./credit";
@@ -22,8 +24,8 @@ type InboxItem = { at: number; deed: string; ref: string; title: string; url: st
 
 /** What "delete all my data" deletes: in the app everything is on the phone; the website also keeps reminder settings on its server. */
 export const WIPE_TEXT = {
-  app: "এই ফোনে রাখা সব তথ্য মুছে যাবে: বাছাই করা আমল, সময়, এলাকা, নামাজের হিসাব, বুকমার্ক আর সাজানো রিমাইন্ডার। এটি আর ফেরানো যাবে না।",
-  web: "এই ডিভাইসের সব তথ্য আর সার্ভারে রাখা রিমাইন্ডার সেটিংস মুছে যাবে। এটি আর ফেরানো যাবে না।",
+  app: "এই ফোনে রাখা সব তথ্য মুছে যাবে: বাছাই করা আমল, সময়, এলাকা, নামাজের হিসাব, কাযা হিসাব, বুকমার্ক আর সাজানো রিমাইন্ডার। এটি আর ফেরানো যাবে না।",
+  web: "এই ডিভাইসের সব তথ্য (কাযা হিসাবসহ) আর সার্ভারে রাখা রিমাইন্ডার সেটিংস মুছে যাবে। এটি আর ফেরানো যাবে না।",
 };
 
 /** The moon-sighting adjustment's choices; Bangladesh usually begins the months a day after Umm al-Qura. */
@@ -73,6 +75,14 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app?.id]);
+
+  // what the chosen deeds bring a day, by the full-screen choice (a week of reminders worked out: kept until they change)
+  const settings = app?.settings;
+  const screen = app ? { overlay: app.overlay, screen: app.screen } : null;
+  const costLine = useMemo(
+    () => (settings ? deedCostLine(settings, screen, new Date()) : ""),
+    [settings, screen?.overlay, screen?.screen], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   if (!app) return <div className="min-h-dvh" aria-busy />;
   if (!app.onboarded) {
@@ -124,7 +134,15 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
             ["#tone", "ধরন"],
             ["#location", "এলাকা"],
             ["#channels", "নোটিফিকেশন"],
+            // the app's alarm and jamaat-silence cards, at the end of the notification section
+            ...(IS_APP
+              ? [
+                  ["#alarm", "অ্যালার্ম"],
+                  ["#quiet", "জামাতে নীরব"],
+                ]
+              : []),
             ["#reading", "পড়ার সেটিংস"],
+            ["#qada", "কাযা হিসাব"],
             ["#history", IS_APP ? "আগামী রিমাইন্ডার" : "পাঠানো রিমাইন্ডার"],
           ].map(([h, l]) => (
             <a key={h} href={h} className="chip relative !min-h-9 after:absolute after:inset-x-0 after:-inset-y-1">
@@ -136,7 +154,8 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
 
       {notice && <p className="rounded-xl bg-green-wash px-4 py-3 text-[0.92rem] text-green">{notice}</p>}
 
-      <Section id="deeds" title="আমল" sub={`${bn(s.deeds.length)}টি আমল চালু আছে।`}>
+      <Section id="deeds" title="আমল" sub={costLine}>
+        <PauseRow settings={s} sehriAlarm={IS_APP && alarmPrefs(app.alarm).sehri.on} />
         <DeedPicker settings={s} />
       </Section>
 
@@ -233,6 +252,10 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
             </div>
           </div>
         </div>
+      </Section>
+
+      <Section id="qada" title="কাযা হিসাব">
+        <QadaSettings app={app} />
       </Section>
 
       <Section id="history" title={IS_APP ? "আগামী রিমাইন্ডার" : "পাঠানো রিমাইন্ডার"}>

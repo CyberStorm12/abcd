@@ -13,6 +13,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import androidx.core.content.ContextCompat;
 import java.util.function.Consumer;
+import org.json.JSONObject;
 
 /**
  * A reminder in a window of its own over everything on screen while the phone is in use ("display
@@ -79,9 +80,9 @@ final class ReminderWindow {
         try {
             windows().addView(v, params);
         } catch (RuntimeException e) {
-            // the permission was withdrawn meanwhile: a full-screen notification is what's left
+            // the permission was withdrawn meanwhile: a full-screen notification is what's left (an alarm has its own)
             params = null;
-            return ReminderAlarmReceiver.notifyFullScreen(app, json);
+            return WakeAlarm.isAlarm(json) || ReminderAlarmReceiver.notifyFullScreen(app, json);
         }
         view = v;
         added = true;
@@ -95,6 +96,35 @@ final class ReminderWindow {
         watch();
         keepAwake();
         return true;
+    }
+
+    /** The reminder (or alarm) in the window now, or null. */
+    static String shownJson() {
+        return view == null ? null : view.json();
+    }
+
+    /**
+     * An alarm in the window has been answered (WakeAlarm.answer): the reminder held back meanwhile
+     * takes its place, or the window goes. Whether the window was showing an alarm.
+     */
+    static boolean swapAlarm(String next) {
+        if (view == null || !view.isAlarm()) return false;
+        if (next != null && view.bind(next, ReminderView.READ_SECONDS)) {
+            keepAwake();
+            ReminderAlarmReceiver.playAudio(app, next);
+        } else {
+            hide();
+        }
+        return true;
+    }
+
+    /** Closes the window if it shows the reminder {@code id} (its prayer marked from the notification). */
+    static void closeIfShowing(int id) {
+        if (view == null || view.isAlarm() || view.json() == null) return;
+        JSONObject r = WakeAlarm.parse(view.json());
+        if (r == null || r.optInt("id") != id) return;
+        RecitationService.stop(app);
+        hide();
     }
 
     static void hide() {
@@ -183,9 +213,11 @@ final class ReminderWindow {
     private static void stepAsideForCall() {
         if (view == null) return;
         String json = view.json();
+        boolean alarm = view.isAlarm();
         RecitationService.stop(app); // no reminder audio under a call, even where Android doesn't stop it
         hide();
-        ReminderStore.armRetryShown(app, json);
+        // an alarm waits in its notification (AlarmService), quiet during the call
+        if (!alarm) ReminderStore.armRetryShown(app, json);
     }
 
     /* ─────────────── window ─────────────── */

@@ -1,26 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { LibraryPassage } from "@/content/library-types";
 import { DEED_BY_ID, type PrayerName } from "@/content/deeds";
-import { toggleTrack, useAppState, type AppState } from "@/lib/store";
+import { pausedOn, setPause, toggleDone, toggleTrack, useAppState, type AppState } from "@/lib/store";
 import { dayTimes, timeSettings, type DayTimes } from "@/lib/prayer";
-import { addDays, weekday, ymdIn, ymdKey, type YMD } from "@/lib/time";
+import { addDays, parseYmd, weekday, ymdIn, ymdKey, type YMD } from "@/lib/time";
 import { gregorianLabel, hijriLabel, hijriOf } from "@/lib/hijri";
 import { BN_WEEKDAYS, BN_WEEKDAYS_SHORT, bn, bnClock, bnTime } from "@/lib/bn";
 import { PRAYERS, PRAYER_BN, type Settings, type Translation } from "@/lib/settings";
-import { FOLLOW_UP_MIN, fastSehriAhead, occurrencesOn, passagesForDay, type Occurrence } from "@/lib/schedule";
+import { FOLLOW_UP_MIN, doneKey, fastSehriAhead, isDone, occurrencesOn, passagesForDay, type Occurrence } from "@/lib/schedule";
 import { passageBn, reminderTitle, reminderUrl } from "@/lib/message";
 import { localDayIndex } from "@/lib/daily";
 import { deliveryState } from "@/lib/delivery";
+import { activePause, dayMonthBn, pauseLine } from "@/lib/pause";
 import { Quote } from "./passage";
 import { IS_APP } from "@/lib/target";
 import { Divider, Star } from "./ornament";
-import { IconBell, IconCheck, IconChevron, IconPin } from "./icons";
+import { IconBell, IconCheck, IconChevron, IconClose, IconPin } from "./icons";
 import { EnglishToggleText } from "./client-bits";
 import { excerptQuote } from "./reminder-view";
 import { RamadanCard } from "./ramadan";
+import { QadaHome } from "./qada";
 
 type Daily = { deedTitle: string; passage: LibraryPassage; citation: string; href: string } | null;
 type Epigraph = { ar: string; bn: string; citation: string; href: string };
@@ -227,6 +229,8 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
   const fastAhead = useMemo(() => fastSehriAhead(s, now), [s, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const delivery = deliveryState(app, IS_APP, typeof Notification === "undefined" ? undefined : Notification.permission);
+  // the pause going on (its last day not yet past)
+  const pause = activePause(s.pause, todayKey);
 
   return (
     <div className="rise mx-auto max-w-2xl space-y-8 px-4 pt-6 sm:px-6 sm:pt-10">
@@ -241,6 +245,20 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
           </p>
         ) : null}
       </header>
+
+      {pause && (
+        <p className="flex flex-wrap items-center gap-x-2 rounded-xl bg-paper-sunk px-4 py-1.5 text-[0.9rem] text-ink-2">
+          <span>{pauseLine(pause)}</span>
+          <span aria-hidden>·</span>
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center font-medium text-green-2 underline underline-offset-2"
+            onClick={() => setPause(null, todayKey)}
+          >
+            এখনই চালু করুন
+          </button>
+        </p>
+      )}
 
       {delivery !== "on" && (
         <Link href="/amal#channels" className="flex items-center gap-3 rounded-xl bg-madder-wash px-4 py-3 text-[0.9rem] text-madder">
@@ -325,6 +343,8 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
         </section>
       )}
 
+      <QadaHome app={app} today={todayKey} />
+
       <section aria-labelledby="todays-reminders">
         <div className="mb-3 flex items-baseline justify-between">
           <h2 id="todays-reminders" className="display text-[1.3rem]">
@@ -336,32 +356,41 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
         </div>
         {reminders.length === 0 ? (
           <p className="sunk px-4 py-5 text-[0.92rem] text-ink-3">
-            আজ কোনো রিমাইন্ডার নেই।{" "}
-            <Link href="/amal" className="link">
-              আমল বেছে নিন
-            </Link>
+            আজ কোনো রিমাইন্ডার নেই।
+            {!pause && (
+              <>
+                {" "}
+                <Link href="/amal" className="link">
+                  আমল বেছে নিন
+                </Link>
+              </>
+            )}
           </p>
         ) : (
           <ol className="relative space-y-0">
             {reminders.map(({ o, passage }) => {
+              // "আজ করেছি" for a deed done at one sitting: its reminders still to come that day are then not sent
+              const key = o.kind === "main" ? doneKey(o) : null;
+              const marked = key !== null && isDone(app.done, o.day, o);
               const past = o.at <= now;
+              const quiet = past || marked;
               const title = reminderTitle(o);
               const deed = DEED_BY_ID[o.deedId];
               const sub = o.kind === "followup" ? "আদায় করে টিক না দিলে" : deed && deed.title !== title ? deed.title : null;
               const [period, ...clock] = bnClock(o.at, tz).split(" ");
               const row = (
                 <>
-                  <span className={`w-[4.6rem] shrink-0 pt-3 text-right text-[0.85rem] tabular-nums ${past ? "text-ink-3" : "text-ink"}`}>
+                  <span className={`w-[4.6rem] shrink-0 pt-3 text-right text-[0.85rem] tabular-nums ${quiet ? "text-ink-3" : "text-ink"}`}>
                     {clock.join(" ")}
                     <span className="block text-[0.8rem] text-ink-3">{period}</span>
                   </span>
                   <span className="relative flex flex-col items-center" aria-hidden>
-                    <span className={`mt-4 size-2.5 rotate-45 ${past ? "bg-rule-strong" : o.kind === "followup" ? "bg-madder" : "bg-green"}`} />
+                    <span className={`mt-4 size-2.5 rotate-45 ${quiet ? "bg-rule-strong" : o.kind === "followup" ? "bg-madder" : "bg-green"}`} />
                     <span className="w-px flex-1 bg-rule" />
                   </span>
                   <span className="flex flex-1 items-center gap-2 border-b border-rule/60 py-2.5">
                     <span className="flex-1">
-                      <span className={`block font-medium ${past ? "text-ink-2" : "text-ink"}`}>{title}</span>
+                      <span className={`block font-medium ${quiet ? "text-ink-2" : "text-ink"}`}>{title}</span>
                       {sub && <span className="text-[0.84rem] text-ink-3">{sub}</span>}
                     </span>
                     {passage && <IconChevron size={16} className="shrink-0 text-ink-3" />}
@@ -369,14 +398,30 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
                 </>
               );
               return (
-                <li key={o.slot}>
+                <li key={o.slot} className="flex">
                   {passage ? (
                     // opens what the reminder brought (or will bring), even after its notification is gone
-                    <Link href={reminderUrl(o, passage.ref)} className="flex gap-4 rounded-lg pb-1 transition hover:bg-paper-sunk/60">
+                    <Link href={reminderUrl(o, passage.ref)} className="flex flex-1 gap-4 rounded-lg pb-1 transition hover:bg-paper-sunk/60">
                       {row}
                     </Link>
                   ) : (
-                    <div className="flex gap-4 pb-1">{row}</div>
+                    <div className="flex flex-1 gap-4 pb-1">{row}</div>
+                  )}
+                  {key !== null && (
+                    <span className="mb-1 flex items-center border-b border-rule/60 pl-2">
+                      <button
+                        type="button"
+                        aria-pressed={marked}
+                        aria-label={`${title}: আজ করেছি`}
+                        onClick={() => void toggleDone(o.day, key)}
+                        className={`relative inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-[0.82rem] font-medium transition after:absolute after:inset-x-0 after:-inset-y-1 ${
+                          marked ? "border-green bg-green text-on-green" : "border-rule-strong text-ink-2 hover:border-ink-3 hover:text-ink"
+                        }`}
+                      >
+                        {marked && <IconCheck size={14} strokeWidth={2.4} />}
+                        আজ করেছি
+                      </button>
+                    </span>
                   )}
                 </li>
               );
@@ -393,50 +438,147 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
 }
 
 /**
+ * The week's count: the prayers ticked, of those that count. A day reminders were paused counts only its
+ * ticks, so a prayer not ticked then is never one missed.
+ */
+export function weekCount(days: string[], doneOn: (day: string) => PrayerName[], paused: (day: string) => boolean): { done: number; of: number } {
+  let done = 0;
+  let of = 0;
+  for (const d of days) {
+    const n = doneOn(d).length;
+    done += n;
+    of += paused(d) ? n : PRAYERS.length;
+  }
+  return { done, of };
+}
+
+/** A day's line for screen readers: its ticks, or on a paused day the pause and what was ticked. */
+export function weekDayLabel(day: YMD, done: PrayerName[], paused: boolean): string {
+  const names = done.map((p) => PRAYER_BN[p]).join(", ");
+  if (paused) return `${BN_WEEKDAYS[weekday(day)]}: রিমাইন্ডার বিরতি${done.length ? `; আদায়: ${names}` : ""}`;
+  return `${BN_WEEKDAYS[weekday(day)]}: ${bn(done.length)}/${bn(PRAYERS.length)} ওয়াক্ত${done.length ? ` (${names})` : ""}`;
+}
+
+/**
  * The last seven days' ticks: a green diamond for a prayer ticked, an outline for one whose time came
- * without a tick, a faint one for one still to come. Screen readers get each day's count instead.
+ * without a tick, a faint one for one still to come or on a day reminders were paused (greyed, never
+ * counted as missed). A day opens a sheet of its five prayers, so a day gone by can be ticked too.
+ * Screen readers get each day's count instead.
  */
 function WeekStrip({ app, today, prayerDay, times, now }: { app: AppState; today: YMD; prayerDay: string; times: DayTimes | null; now: Date }) {
+  const sheet = useRef<HTMLDialogElement>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const todayKey = ymdKey(today);
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const doneOn = (key: string) => PRAYERS.filter((p) => (app.tracks[key] ?? []).includes(p));
   const came = (key: string, p: PrayerName) => key < prayerDay || (key === prayerDay && times !== null && times[p] <= now);
-  const total = days.reduce((n, d) => n + doneOn(ymdKey(d)).length, 0);
+  const paused = (key: string) => pausedOn(app, key, todayKey);
+  const count = weekCount(days.map(ymdKey), doneOn, paused);
+  const open = (key: string) => {
+    setPicked(key);
+    const d = sheet.current;
+    if (d && !d.open) d.showModal();
+  };
+  const close = () => sheet.current?.close();
   return (
     <section aria-labelledby="week" className="leaf p-5">
       <div className="flex items-baseline justify-between">
         <h2 id="week" className="display text-[1.15rem]">
           গত ৭ দিনের নামাজ
         </h2>
-        <span className="text-[0.85rem] text-ink-3">
-          {bn(total)}/{bn(35)} ওয়াক্ত
-        </span>
+        {count.of > 0 && (
+          <span className="text-[0.85rem] text-ink-3">
+            {bn(count.done)}/{bn(count.of)} ওয়াক্ত
+          </span>
+        )}
       </div>
-      <div className="mt-4 grid grid-cols-7 gap-2">
+      <div className="mt-3 grid grid-cols-7 gap-1">
         {days.map((d) => {
           const key = ymdKey(d);
           const done = doneOn(key);
+          const off = paused(key);
           return (
-            <div key={key} className="flex flex-col items-center gap-1.5">
-              <span className="sr-only">
-                {`${BN_WEEKDAYS[weekday(d)]}: ${bn(done.length)}/${bn(PRAYERS.length)} ওয়াক্ত${done.length ? ` (${done.map((p) => PRAYER_BN[p]).join(", ")})` : ""}`}
-              </span>
-              <div className="flex flex-col gap-1" aria-hidden>
+            <button
+              key={key}
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => open(key)}
+              className="flex flex-col items-center gap-1.5 rounded-lg py-1.5 transition hover:bg-paper-sunk"
+            >
+              <span className="sr-only">{weekDayLabel(d, done, off)}</span>
+              <span className="flex flex-col gap-1" aria-hidden>
                 {PRAYERS.map((p) => (
                   <span
                     key={p}
                     className={`block size-[0.7rem] rotate-45 rounded-[2px] ${
-                      done.includes(p) ? "bg-green" : came(key, p) ? "border border-ink-3" : "bg-rule"
+                      done.includes(p) ? "bg-green" : off ? "bg-rule opacity-60" : came(key, p) ? "border border-ink-3" : "bg-rule"
                     }`}
                   />
                 ))}
-              </div>
-              <span className="text-[0.8rem] text-ink-3" aria-hidden>
+              </span>
+              <span className={`text-[0.8rem] ${off ? "text-ink-3/70" : "text-ink-3"}`} aria-hidden>
                 {BN_WEEKDAYS_SHORT[weekday(d)]}
               </span>
-            </div>
+            </button>
           );
         })}
       </div>
+      <dialog
+        ref={sheet}
+        aria-labelledby="day-sheet-h"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) close(); // the dimmed page around the sheet
+        }}
+        onClose={() => setPicked(null)}
+        className="mx-auto mt-auto mb-0 w-full max-w-lg rounded-t-2xl border border-b-0 border-rule bg-leaf p-0 text-ink shadow-xl backdrop:bg-[rgb(0_0_0/0.25)]"
+      >
+        {picked && (
+          <div className="px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+            <div className="flex items-center justify-between">
+              <h2 id="day-sheet-h" className="text-[1.05rem] font-semibold">
+                {BN_WEEKDAYS[weekday(parseYmd(picked))]}, {dayMonthBn(picked)}
+              </h2>
+              <button
+                type="button"
+                onClick={close}
+                aria-label="বন্ধ করুন"
+                className="-mr-2.5 grid size-11 place-items-center rounded-full text-ink-3 transition hover:bg-paper-sunk hover:text-ink"
+              >
+                <IconClose size={20} />
+              </button>
+            </div>
+            <ul className="mt-1 divide-y divide-rule">
+              {PRAYERS.map((p) => {
+                const done = doneOn(picked).includes(p);
+                // a tick already made can always be taken back; a prayer still to come can't be ticked
+                const can = done || came(picked, p);
+                return (
+                  <li key={p}>
+                    <button
+                      type="button"
+                      disabled={!can}
+                      aria-pressed={done}
+                      aria-label={`${PRAYER_BN[p]} ${done ? "আদায় হয়েছে" : can ? "আদায় করেছি হিসেবে চিহ্নিত করুন" : "এখনো সময় হয়নি"}`}
+                      onClick={() => void toggleTrack(picked, p)}
+                      className="flex min-h-12 w-full items-center justify-between gap-4 py-1 text-left disabled:opacity-50"
+                    >
+                      <span className="font-medium text-ink">{PRAYER_BN[p]}</span>
+                      <span
+                        className={`grid size-7 place-items-center rounded-full border transition ${
+                          done ? "border-green bg-green text-on-green" : can ? "border-ink-3 text-transparent" : "border-dashed border-rule text-transparent"
+                        }`}
+                        aria-hidden
+                      >
+                        <IconCheck size={15} strokeWidth={2.4} />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </dialog>
     </section>
   );
 }

@@ -103,15 +103,16 @@ export function reminderTitle(o: ReminderOf): string {
 }
 
 /**
- * The reminder page for an occurrence. A prayer's link carries the day it belongs to (`day=YYYY-MM-DD`,
- * Occurrence.day), so "prayed" marks that day even when Isha or its follow-up comes after midnight. An
- * occasion's link carries it (`o`) and the Hijri day it is for (`n`), so its page has the same title.
+ * The reminder page for an occurrence. Its link carries the day it belongs to (`day=YYYY-MM-DD`,
+ * Occurrence.day), so "prayed" marks that day even when Isha or its follow-up comes after midnight, and
+ * "আজ করেছি" on a late evening's reminder opened after midnight never marks the new day's (client-bits.tsx
+ * doneDay). An occasion's link carries it (`o`) and the Hijri day it is for (`n`), so its page has the same title.
  */
 export function reminderUrl(o: ReminderOf, ref: string): string {
   const q = new URLSearchParams({ d: o.deedId, ref });
   if (o.prayer) q.set("p", o.prayer);
   if (o.kind === "followup") q.set("k", "followup");
-  if (o.prayer && o.day) q.set("day", o.day);
+  if (o.day) q.set("day", o.day);
   if (o.occasion) {
     q.set("o", o.occasion);
     if (o.hijri) q.set("n", String(o.hijri.day));

@@ -9,7 +9,7 @@ import { linkOccasion } from "@/lib/message";
 
 export const metadata: Metadata = { title: "রিমাইন্ডার" };
 
-type Search = Promise<{ d?: string; ref?: string; p?: string; k?: string; day?: string; test?: string; o?: string; n?: string }>;
+type Search = Promise<{ d?: string; ref?: string; p?: string; k?: string; day?: string; test?: string; o?: string; n?: string; mark?: string }>;
 
 export default async function ReminderPage({ searchParams }: { searchParams: Search }) {
   const q = await searchParams;
@@ -31,6 +31,7 @@ export default async function ReminderPage({ searchParams }: { searchParams: Sea
       test={q.test === "1"}
       another={another}
       occasion={occasion}
+      mark={q.mark === "1"}
     />
   );
 }

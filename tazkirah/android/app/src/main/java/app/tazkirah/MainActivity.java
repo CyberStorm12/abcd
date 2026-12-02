@@ -29,6 +29,7 @@ public class MainActivity extends BridgeActivity {
         // local plugins must be registered before the bridge starts
         registerPlugin(ReminderOverlayPlugin.class);
         registerPlugin(RecitationPlugin.class);
+        registerPlugin(PhoneCarePlugin.class);
         super.onCreate(savedInstanceState);
         paintBehindPage();
         paintBars();

@@ -5,6 +5,10 @@ import { DEFAULT_SETTINGS, type Settings } from "./settings";
 import type { PrayerName } from "@/content/deeds";
 import { IS_APP } from "./target";
 import { SETUP_VERSION } from "./setup";
+// reminder control
+import type { Pause } from "./settings";
+import { addDays, parseYmd, ymdKey } from "./time";
+import { madeUp, qadaOf } from "./qada";
 
 /**
  * Device-local state. The profile id is a random UUID that acts as the key for
@@ -31,9 +35,53 @@ export type AppState = {
   recite: boolean;
   /** Android app: read a reminder's Bengali text aloud — an ayah's translation or a hadith (off unless turned on). */
   speak: boolean;
+  /* ── reminder control: the full-screen choice, "আজ করেছি", the paused days, the make-up counter ── */
+  /** Android app: which reminders cover the whole screen (notify-plan.ts screenChoice); unset in an older state, where `overlay` says it. */
+  screen?: ScreenChoice;
+  /** "আজ করেছি": "2026-12-02" → what was marked that day (schedule.ts doneKey); only the last few days are kept. */
+  done?: Record<string, string[]>;
+  /** The days reminders were paused (Settings.pause holds the pause itself), so the week strip never counts them as missed. */
+  pauses?: PausedDays[];
+  /** The private make-up (qada) counter (qada.ts): on this device only, never sent anywhere. */
+  qada?: Qada;
+  /* ── end of reminder control ── */
+  /* ── alarm and sound (Android app; read through wake-plan.ts alarmPrefs and quiet-plan.ts quietPrefs, which fill in what is missing) ── */
+  /** The Fajr and sehri alarms; missing parts are off. */
+  alarm?: { fajr?: { on?: boolean; base?: "fajr" | "sunrise"; offset?: number }; sehri?: { on?: boolean } };
+  /** The phone quiet for the mosque's jamaat: which ones, for how long (minutes), and Do Not Disturb rather than vibrate. */
+  quiet?: {
+    on?: Partial<Record<PrayerName | "jumuah" | "tarawih", boolean>>;
+    minutes?: Partial<Record<"prayer" | "jumuah" | "tarawih", number>>;
+    dnd?: boolean;
+  };
+  /** A prayer reminder's audio opens with its title said ("first"), or is only that ("only"); missing: "off". */
+  sayTitle?: "off" | "first" | "only";
+  /** The prayers' reminders with the app's own heavier tone and a long vibration ("জোরালো সতর্কতা"). */
+  loud?: boolean;
+  /** The phone maker's own page for apps running in the background has been opened from the app (phone-health.ts mayStop). */
+  makerOpened?: boolean;
+  /* ── end of alarm and sound ── */
   /** One-time changes already made to state an older version saved (see migrate). */
   migrated?: number;
 };
+
+/* ── reminder control's types ── */
+/** Which reminders cover the whole screen: the prayers' (schedule.ts PRAYER_DEEDS), all, or none. */
+export type ScreenChoice = "salah" | "all" | "off";
+/** Local dates, both inclusive. */
+export type PausedDays = { from: string; until: string };
+/** What the make-up counter counts: each prayer, and the fasts. */
+export type QadaKind = PrayerName | "fast";
+export type Qada = {
+  on: boolean;
+  /** what is left of each, as the user typed it and changed it by their own taps; never worked out by the app */
+  left: Partial<Record<QadaKind, number>>;
+  /** made up per day by "+১ আদায় করেছি", prayers and fasts apart: the pace for the estimate (only recent days are kept) */
+  log: Record<string, { salah?: number; fast?: number }>;
+  /** show when, at that pace, the rest would be made up */
+  estimate: boolean;
+};
+/* ── end of reminder control's types ── */
 
 const KEY = "tazkirah:v1";
 
@@ -206,4 +254,99 @@ export function applyTheme(theme: AppState["theme"]) {
   const root = document.documentElement;
   if (theme === "system") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", theme);
+}
+
+/* ───────────── reminder control: full screen, "আজ করেছি", the pause, the make-up counter ───────────── */
+
+/** Which reminders cover the whole screen; `overlay` follows (on for the prayers' and for all) for whatever reads it. */
+export function setScreen(choice: ScreenChoice) {
+  update((s) => ({ ...s, screen: choice, overlay: choice !== "off" }), { sync: true });
+}
+
+/** A prayer marked prayed on `day` unless it already is: "আদায় করেছি" on a reminder (its link's mark=1) only ever marks. */
+export async function markPrayed(day: string, prayer: PrayerName) {
+  if ((getAppState().tracks[day] ?? []).includes(prayer)) return;
+  await toggleTrack(day, prayer);
+}
+
+/** Days of "আজ করেছি" kept: only today's and yesterday's matter to the reminders, and there is no history. */
+const DONE_DAYS = 3;
+
+/**
+ * "আজ করেছি" for `key` (schedule.ts doneKey) on `day`, the date it is where the user lives, or that taken
+ * back. That day's reminders of it still to come are then not sent: the phone's are arranged again, and
+ * the website's server is told, as of a prayer's tick.
+ */
+export async function toggleDone(day: string, key: string) {
+  const s = getAppState();
+  const was = s.done ?? {};
+  const list = Object.prototype.hasOwnProperty.call(was, day) && Array.isArray(was[day]) ? was[day] : [];
+  const marked = !list.includes(key);
+  const done: Record<string, string[]> = {};
+  for (const k of Object.keys(was).filter((k) => k !== day && /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().slice(1 - DONE_DAYS)) done[k] = was[k];
+  done[day] = marked ? [...list, key] : list.filter((x) => x !== key);
+  update((st) => ({ ...st, done }));
+  if (IS_APP) {
+    appHook?.();
+    return;
+  }
+  try {
+    await fetch("/api/track", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: s.id, day, item: `done:${key}`, done: marked }),
+    });
+  } catch {
+    /* offline */
+  }
+}
+
+/** How long the paused days are kept for the week strip. */
+const PAUSED_DAYS_KEPT = 14;
+
+/**
+ * The noted paused days after setting `pause` on `today` (the local date): a new pause from today, a
+ * change to the one going on (from when it began), or (null, or a last day already past) the one going on
+ * ended now, so it was paused until yesterday. Only the last two weeks are kept.
+ */
+export function pausedDaysAfter(was: PausedDays[] | undefined, pause: Pause | null, today: string): PausedDays[] {
+  const list = Array.isArray(was) ? was : [];
+  const last = list[list.length - 1];
+  const going = last && last.until >= today ? last : null;
+  const out = going ? list.slice(0, -1) : [...list];
+  const yesterday = ymdKey(addDays(parseYmd(today), -1));
+  if (pause && pause.until >= today) out.push({ from: going ? going.from : today, until: pause.until });
+  else if (going && going.from <= yesterday) out.push({ from: going.from, until: yesterday });
+  const keep = ymdKey(addDays(parseYmd(today), -PAUSED_DAYS_KEPT));
+  return out.filter((p) => p.until >= keep);
+}
+
+/**
+ * Pauses the reminders through `pause.until`, changes the pause going on, or (null) ends it now. Every
+ * channel follows at once: the phone's reminders are arranged again, the website's server is told.
+ */
+export function setPause(pause: Pause | null, today: string) {
+  update((s) => ({
+    ...s,
+    settings: { ...s.settings, pause: pause && pause.until >= today ? pause : null },
+    pauses: pausedDaysAfter(s.pauses, pause, today),
+  }));
+  void syncProfile();
+}
+
+/** Whether reminders were paused on `day` (the week strip's): the days noted, and today while a pause goes on. */
+export function pausedOn(s: Pick<AppState, "pauses" | "settings">, day: string, today: string): boolean {
+  if ((Array.isArray(s.pauses) ? s.pauses : []).some((p) => p.from <= day && day <= p.until)) return true;
+  const p = s.settings.pause;
+  return day === today && Boolean(p && today <= p.until);
+}
+
+/** Changes the make-up counter (never synced: it stays on this device). */
+export function updateQada(fn: (q: Qada) => Qada) {
+  update((s) => ({ ...s, qada: fn(qadaOf(s.qada)) }));
+}
+
+/** "+১ আদায় করেছি" for one prayer (or fast) on `today`, or (−1) that tap taken back. */
+export function qadaMadeUp(kind: QadaKind, today: string, step: 1 | -1 = 1) {
+  updateQada((q) => madeUp(q, kind, today, step));
 }

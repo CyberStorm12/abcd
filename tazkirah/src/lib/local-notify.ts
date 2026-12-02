@@ -14,6 +14,8 @@ import { getAppState, needsSetup, setAppHook, update } from "./store";
 import { getJson } from "./app-data";
 import { ReminderOverlay, type OverlayReminder, type ScheduledReminder } from "./overlay";
 import { buildPlan, placeDay, serialized, shouldRefresh, testReminder, TEST_SECONDS, type Arranged } from "./notify-plan";
+import { handPhone } from "./phone-care";
+import { PRAYER_DEEDS } from "./schedule";
 
 export { notificationId } from "./notify-plan";
 
@@ -119,7 +121,8 @@ const arranging = serialized(arrange, () => {
 /**
  * Hands Android every reminder of the coming weeks (notify-plan.ts), replacing what it holds: on
  * every start of the app, on every change, and on coming back to it after a while (wake). Nothing
- * is armed while the setup is unfinished or the phone shows no notifications. A call during a run
+ * is armed while the setup is unfinished or the phone shows no notifications. The Fajr and sehri
+ * alarms and the jamaat silence go with them (phone-care.ts handPhone). A call during a run
  * gets one more run after it, shared by every call meanwhile. Resolves how many reminders the phone
  * holds now; rejects when they couldn't be handed over, and the phone then keeps the ones it had.
  */
@@ -132,6 +135,8 @@ async function arrange(): Promise<number> {
   const s = getAppState();
   const now = new Date();
   const mark: Arranged = { at: now.getTime(), day: placeDay(s.settings, now), display };
+  // the alarms only with notifications (an alarm is stopped from its screen or notification); the silence needs none
+  await handPhone(s, now, { alarms: !needsSetup(s) && display === "granted", quiet: !needsSetup(s) });
   if (needsSetup(s) || display !== "granted") {
     await ReminderOverlay.clear();
     await clearLegacy().catch(() => {});
@@ -211,18 +216,23 @@ export type TestResult = { sent: boolean; overlay: boolean; recite: boolean; rea
  * A sample reminder TEST_SECONDS from now (notify-plan.ts testReminder), which the phone delivers
  * just as it does a scheduled one: its notification and, per the settings, the full-screen view and
  * the audio. A reschedule meanwhile doesn't touch it. `kind`: an ayah or a hadith, so its audio can
- * be heard. It never asks for a permission; without one it says so in `reason`.
+ * be heard; `prayer`: one of the prayers' deeds if the user has one, so its title is said (AppState.sayTitle).
+ * It never asks for a permission; without one it says so in `reason`.
  */
-export async function sendTest(opts: { kind?: "quran" | "hadith" } = {}): Promise<TestResult> {
+export async function sendTest(opts: { kind?: "quran" | "hadith"; prayer?: boolean } = {}): Promise<TestResult> {
   const no = (reason: NonNullable<TestResult["reason"]>): TestResult => ({ sent: false, overlay: false, recite: false, reason });
   try {
     if (!getAppState().settings.deeds.length) return no("no-deeds");
     if ((await syncPermission()) !== "granted") return no("permission");
-    const reminder = testReminder(getAppState(), await loadLibrary(), new Date(), opts.kind);
+    const s = getAppState();
+    // the prayers' deeds first: the sample is then one of theirs
+    const deeds = opts.prayer ? [...s.settings.deeds].sort((a, b) => Number(PRAYER_DEEDS.has(b)) - Number(PRAYER_DEEDS.has(a))) : s.settings.deeds;
+    const reminder = testReminder({ ...s, settings: { ...s.settings, deeds } }, await loadLibrary(), new Date(), opts.kind);
     if (!reminder) return no("no-deeds");
     await ensureChannel();
     await ReminderOverlay.test({ seconds: TEST_SECONDS, reminder });
-    return { sent: true, overlay: reminder.screen, recite: Boolean(reminder.audio?.length || reminder.speak) };
+    const said = (s.sayTitle === "first" || s.sayTitle === "only") && PRAYER_DEEDS.has(new URLSearchParams(reminder.url.split("?")[1] ?? "").get("d") ?? "");
+    return { sent: true, overlay: reminder.screen, recite: Boolean(reminder.audio?.length || reminder.speak || said) };
   } catch {
     return no("error");
   }

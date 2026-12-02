@@ -28,6 +28,9 @@ import org.json.JSONObject;
 public class ReminderOverlayPlugin extends Plugin {
 
     static final String EXTRA_URL = "tazkirah_url";
+    /** A notification to take away as the app opens ("<আসর> আদায় করেছি" on it: its prayer is done): its tag and id. */
+    static final String EXTRA_CLEAR_TAG = "tazkirah_clear_tag";
+    static final String EXTRA_CLEAR_ID = "tazkirah_clear_id";
 
     @Override
     public void load() {
@@ -40,9 +43,21 @@ public class ReminderOverlayPlugin extends Plugin {
         openFrom(intent);
     }
 
-    /** A reminder's notification, or "পুরো পাঠ দেখুন" on the full-screen one, opens the app on that reminder's page. */
+    /**
+     * A reminder's notification, "পুরো পাঠ দেখুন" on the full-screen one, or "<আসর> আদায় করেছি" (its
+     * link then asks the page to mark the prayer: `mark=1`), opens the app on that reminder's page.
+     */
     private void openFrom(Intent intent) {
         if (intent == null) return;
+        String clear = intent.getStringExtra(EXTRA_CLEAR_TAG);
+        if (clear != null) {
+            int id = intent.getIntExtra(EXTRA_CLEAR_ID, 0);
+            NotificationManagerCompat.from(getContext()).cancel(clear, id);
+            intent.removeExtra(EXTRA_CLEAR_TAG);
+            // the prayer is done: the same reminder still over the screen goes too
+            ReminderWindow.closeIfShowing(id);
+            ReminderActivity.closeIfShowing(id);
+        }
         String url = intent.getStringExtra(EXTRA_URL);
         if (url == null) return;
         intent.removeExtra(EXTRA_URL);

@@ -229,13 +229,15 @@ test("the Isha follow-up names half the night, not the end of Isha's time", () =
   assert.equal(reminderTitle({ deedId: "salah", prayer: "isha", kind: "main" }), "এশার সময় হয়েছে");
 });
 
-test("a prayer's reminder link carries the day the prayer belongs to", () => {
+test("a reminder's link carries the day it belongs to (a prayer's, and every other deed's)", () => {
   assert.equal(
     reminderUrl({ deedId: "salah", prayer: "isha", kind: "followup", day: "2026-12-01" }, "q:19:59"),
     "/r?d=salah&ref=q%3A19%3A59&p=isha&k=followup&day=2026-12-01",
   );
   assert.equal(reminderUrl({ deedId: "salah", prayer: "fajr", kind: "main" }, "q:2:2"), "/r?d=salah&ref=q%3A2%3A2&p=fajr");
-  assert.equal(reminderUrl({ deedId: "quran", kind: "main", day: "2026-12-01" }, "q:2:2"), "/r?d=quran&ref=q%3A2%3A2");
+  // "আজ করেছি" on a late evening's reminder opened after midnight marks that evening's day (client-bits.tsx doneDay)
+  assert.equal(reminderUrl({ deedId: "quran", kind: "main", day: "2026-12-01" }, "q:2:2"), "/r?d=quran&ref=q%3A2%3A2&day=2026-12-01");
+  assert.equal(reminderUrl({ deedId: "quran", kind: "main" }, "q:2:2"), "/r?d=quran&ref=q%3A2%3A2", "a sample's has none");
   // Toronto, 14 March 2027: Isha's follow-up comes after midnight, and still belongs to the 14th
   const s: Settings = { ...DEFAULT_SETTINGS, place: toronto, method: "isna", deeds: ["salah"] };
   const o = occurrencesOn(s, { y: 2027, m: 3, d: 14 }).find((x) => x.prayer === "isha" && x.kind === "followup")!;

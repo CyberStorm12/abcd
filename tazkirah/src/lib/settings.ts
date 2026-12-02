@@ -45,7 +45,14 @@ export type Settings = {
   oddNights: boolean;
   /** Ramadan deed: the local mosque's tarawih time ("HH:MM"), reminded every night of Ramadan; null: off. */
   tarawih: string | null;
+  /**
+   * Reminders paused through `until` (the local date, inclusive): the prayers' (salah with its follow-ups,
+   * jamaah, Jumu'ah: schedule.ts PRAYER_DEEDS) or all of them. null: none. No reason is asked or kept.
+   */
+  pause: Pause | null;
 };
+
+export type Pause = { until: string; scope: "salah" | "all" };
 
 export const DEFAULT_SETTINGS: Settings = {
   deeds: [],
@@ -68,6 +75,7 @@ export const DEFAULT_SETTINGS: Settings = {
   zakatDate: { month: 9, day: 1 },
   oddNights: true,
   tarawih: null,
+  pause: null,
 };
 
 export const TRANSLATIONS: Record<Translation, { label: string; by: string }> = {
@@ -155,7 +163,24 @@ export function sanitizeSettings(input: unknown): Settings {
     zakatDate: hijriDate(s.zakatDate, DEFAULT_SETTINGS.zakatDate),
     oddNights: s.oddNights !== false,
     tarawih: time(s.tarawih),
+    pause: pauseOf(s.pause),
   };
+}
+
+/** A real local date ("YYYY-MM-DD"; not "2027-02-30"), else null. */
+export function dateKey(v: unknown): string | null {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const [y, m, d] = v.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  // Date.UTC reads years 0–99 as 1900s: those never match either
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? v : null;
+}
+
+/** A pause with a real last day; a scope other than the prayers' is all. */
+function pauseOf(v: unknown): Pause | null {
+  const p = (v && typeof v === "object" ? v : {}) as { until?: unknown; scope?: unknown };
+  const until = dateKey(p.until);
+  return until ? { until, scope: p.scope === "salah" ? "salah" : "all" } : null;
 }
 
 /** Real kinds, in FAST_KINDS order; none (or not a list) is the default, Monday and Thursday. */

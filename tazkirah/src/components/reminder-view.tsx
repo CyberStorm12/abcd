@@ -4,10 +4,10 @@ import type { LibraryPassage } from "@/content/library-types";
 import { parseRef } from "@/lib/refs";
 import { refHref, sunnahUrl } from "@/lib/citation";
 import { passageBn, reminderTitle, reminderUrl, type ReminderOf } from "@/lib/message";
-import { pickPassage } from "@/lib/schedule";
+import { doneKey, pickPassage } from "@/lib/schedule";
 import type { Translation } from "@/lib/settings";
 import { GradeBadge, GradeDetails, HadithBn, SourceLink } from "./passage";
-import { AyahTexts, EnglishToggleText, FastSehri, MarkPrayed, PassageShare } from "./client-bits";
+import { AyahTexts, DoneToday, EnglishToggleText, FastSehri, MarkPrayed, PassageShare } from "./client-bits";
 import { Divider } from "./ornament";
 import { TONE_LABEL } from "@/lib/tone";
 
@@ -37,9 +37,12 @@ function shareTexts(p: LibraryPassage): Record<Translation, string> {
 /**
  * What a reminder opens: the verified passage in full. Rendered from the
  * reminder library only, so the web server and the offline app show the same.
- * `day`: the day the reminder belongs to (its link's `day`), which "prayed" marks;
+ * `day`: the day the reminder belongs to (its link's `day`), which "prayed" marks (and "আজ করেছি" for
+ * last night's reminder opened before Fajr);
  * `test`: a sample reminder (its link's `test=1`), which marks nothing; `occasion`: what its
- * link says it was for (`o`, `n`: which fast, which Ramadan night), for its title.
+ * link says it was for (`o`, `n`: which fast, which Ramadan night), for its title; `mark`: the
+ * link came from the phone's own "আদায় করেছি" (`mark=1`), so the prayer is marked as it opens.
+ * A deed done at one sitting has "আজ করেছি" (schedule.ts DONE_DEEDS).
  */
 export function ReminderView({
   deedId,
@@ -50,6 +53,7 @@ export function ReminderView({
   test = false,
   another,
   occasion = {},
+  mark = false,
 }: {
   deedId: string;
   passage: LibraryPassage;
@@ -59,6 +63,7 @@ export function ReminderView({
   test?: boolean;
   another?: LibraryPassage | null;
   occasion?: Pick<ReminderOf, "occasion" | "hijri">;
+  mark?: boolean;
 }) {
   const deed = DEED_BY_ID[deedId];
   // a sample (test=1) can't claim a time of night or a Friday it doesn't know (notify-plan testTitle)
@@ -129,7 +134,13 @@ export function ReminderView({
 
       {deedId === "salah" && prayer && !test && (
         <div className="mt-10">
-          <MarkPrayed prayer={prayer} day={day} />
+          <MarkPrayed prayer={prayer} day={day} mark={mark} />
+        </div>
+      )}
+
+      {doneKey({ deedId, prayer }) !== null && !test && (
+        <div className="mt-10">
+          <DoneToday deedId={deedId} prayer={prayer} day={day} />
         </div>
       )}
 

@@ -6,9 +6,11 @@ import { IS_APP } from "@/lib/target";
 import { CATEGORY_LABELS, DEEDS, type Deed, type DeedCategory, type PrayerName } from "@/content/deeds";
 import { PLACES, type PlaceOption } from "@/content/places";
 import { METHODS, dayTimes, methodOf, timeSettings } from "@/lib/prayer";
-import { chosenPrayers, FOLLOW_UP_MIN } from "@/lib/schedule";
-import { PRAYERS, PRAYER_BN, type Settings, type Tone } from "@/lib/settings";
-import { getAppState, syncProfile, update, updateSettings, type AppState } from "@/lib/store";
+import { chosenPrayers, FOLLOW_UP_MIN, typicalDay } from "@/lib/schedule";
+import { PRAYERS, PRAYER_BN, dateKey, type Pause, type Settings, type Tone } from "@/lib/settings";
+import { getAppState, setPause, syncProfile, update, updateSettings, type AppState } from "@/lib/store";
+import { coversScreen } from "@/lib/notify-plan";
+import { PAUSE_DAYS, PAUSE_MAX_DAYS, PAUSE_SCOPE_BN, activePause, dayMonthBn, localToday, pauseUntil } from "@/lib/pause";
 import { enablePush, disablePush, PUSH_MESSAGES, isIos, isStandalone } from "@/lib/push";
 import { ymdIn } from "@/lib/time";
 import { BN_WEEKDAYS, bn, bnClock, bnTime } from "@/lib/bn";
@@ -53,6 +55,112 @@ export function followUpWhen(prayers: PrayerName[]): string {
 }
 
 /* ───────────────────────────── deeds ───────────────────────────── */
+/**
+ * The deed picker's line: how many deeds, and what a typical day of them brings (schedule.ts typicalDay),
+ * "৫টি আমল · দিনে ১৫টি রিমাইন্ডার, ১০টি পুরো স্ক্রিনে". Only the app covers the screen (`screen`: its
+ * full-screen choice); without a place the reminders can't be counted.
+ */
+export function deedCostLine(settings: Settings, screen: { overlay?: boolean; screen?: unknown } | null, now: Date, app = IS_APP): string {
+  const n = settings.deeds.length;
+  if (!n || !settings.place) return `${bn(n)}টি আমল চালু আছে।`;
+  const day = typicalDay(settings, ymdIn(now, settings.place.tz), (deedId) => app && screen !== null && coversScreen(screen, deedId));
+  if (!day.all) return `${bn(n)}টি আমল`;
+  return `${bn(n)}টি আমল · দিনে ${bn(day.all)}টি রিমাইন্ডার${day.screen ? `, ${bn(day.screen)}টি পুরো স্ক্রিনে` : ""}`;
+}
+
+/**
+ * "রিমাইন্ডার বিরতি": the prayers' reminders, or all of them, stop through a day the user picks — on every
+ * channel, the full screen and the audio too — and come back by themselves after it. No reason is asked.
+ * `sehriAlarm`: the app's sehri alarm is on; a pause of the prayers' reminders leaves it ringing (it goes
+ * with the fasts: wake-plan.ts), which is said while that scope is chosen.
+ */
+export function PauseRow({ settings, sehriAlarm = false }: { settings: Settings; sehriAlarm?: boolean }) {
+  const today = localToday(settings, new Date());
+  const active = activePause(settings.pause, today);
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<Pause["scope"]>(active?.scope ?? "salah");
+  const scope = active?.scope ?? picked;
+  const last = pauseUntil(today, PAUSE_MAX_DAYS);
+  const pauseTo = (until: string) => setPause({ until, scope }, today);
+  const chooseScope = (s: Pause["scope"]) => {
+    setPicked(s);
+    if (active) setPause({ ...active, scope: s }, today);
+  };
+  return (
+    <div id="pause" className="leaf mb-6 !shadow-none">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+        <span>
+          <span className="block font-semibold text-ink">রিমাইন্ডার বিরতি</span>
+          {active && (
+            <span className="block text-[0.85rem] text-ink-2" role="status">
+              {dayMonthBn(active.until)} পর্যন্ত · {PAUSE_SCOPE_BN[active.scope]}
+            </span>
+          )}
+        </span>
+        <span className="flex flex-wrap gap-2">
+          {active && (
+            <button type="button" className="btn btn-quiet !min-h-11 !px-3.5 !text-[0.88rem]" onClick={() => setPause(null, today)}>
+              এখনই চালু করুন
+            </button>
+          )}
+          <button type="button" className="btn btn-text !min-h-11 !px-2 text-[0.88rem]" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            {active ? "বদলান" : "বিরতি দিন"}
+          </button>
+        </span>
+      </div>
+      {open && (
+        <div className="space-y-3 border-t border-rule px-4 pt-3 pb-4">
+          <div role="group" aria-labelledby="pause-scope-l" className="flex flex-wrap items-center gap-2">
+            <span id="pause-scope-l" className="mr-1 text-[0.82rem] text-ink-2">
+              কোনগুলো
+            </span>
+            {(["salah", "all"] as const).map((s) => (
+              <button key={s} type="button" className={`chip !min-h-9 ${TALL}`} aria-pressed={scope === s} onClick={() => chooseScope(s)}>
+                {PAUSE_SCOPE_BN[s]}
+              </button>
+            ))}
+          </div>
+          {sehriAlarm && scope === "salah" && <p className="text-[0.82rem] leading-6 text-ink-2">সাহরির অ্যালার্ম বন্ধ থাকবে শুধু “সব” বেছে নিলে।</p>}
+          <div role="group" aria-labelledby="pause-days-l" className="flex flex-wrap items-center gap-2">
+            <span id="pause-days-l" className="mr-1 text-[0.82rem] text-ink-2">
+              কত দিন
+            </span>
+            {PAUSE_DAYS.map((n) => (
+              <button
+                key={n}
+                type="button"
+                className={`chip !min-h-9 ${TALL}`}
+                aria-pressed={active?.until === pauseUntil(today, n)}
+                aria-label={`${bn(n)} দিন, ${dayMonthBn(pauseUntil(today, n))} পর্যন্ত`}
+                onClick={() => {
+                  pauseTo(pauseUntil(today, n));
+                  setOpen(false);
+                }}
+              >
+                {bn(n)} দিন
+              </button>
+            ))}
+          </div>
+          <label className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <span className="text-[0.82rem] text-ink-2">অথবা যে তারিখ পর্যন্ত</span>
+            <input
+              type="date"
+              className="field !min-h-11 !w-auto !py-1"
+              min={today}
+              max={last}
+              value={active?.until ?? ""}
+              onChange={(e) => {
+                const until = dateKey(e.target.value);
+                if (until && until >= today && until <= last) pauseTo(until);
+              }}
+            />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function DeedPicker({ settings }: { settings: Settings }) {
   const selected = new Set(settings.deeds);
   const toggle = (id: string) => {

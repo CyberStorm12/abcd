@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -20,6 +21,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -28,9 +30,12 @@ import org.json.JSONObject;
 
 /**
  * A reminder as it covers the screen: the verified passage its notification carries (prepared by
- * the web app, see local-notify.ts), a short reading countdown, and the only two ways out —
- * "বুঝেছি" and "পুরো পাঠ দেখুন". Both work only once the countdown has run, and only for a
- * deliberate tap: a scroll or swipe that starts or ends on them does nothing, and neither does back.
+ * the web app, see local-notify.ts), a short reading countdown, and the only ways out — "বুঝেছি",
+ * "পুরো পাঠ দেখুন", and on a prayer's own reminder "<আসর> আদায় করেছি", which opens its page to mark
+ * the prayer (`mark=1`). They work only once the countdown has run, and only for a deliberate tap: a
+ * scroll or swipe that starts or ends on them does nothing, and neither does back.
+ * A Fajr or sehri alarm (WakeAlarm, "alarm" in its JSON) shows here too, without a passage or a
+ * countdown: its title and time, one large "উঠেছি", and "১০ মিনিট পরে" while a snooze may come.
  * Shown by ReminderActivity (lock screen) and ReminderWindow (over other apps).
  */
 final class ReminderView extends FrameLayout {
@@ -39,7 +44,7 @@ final class ReminderView extends FrameLayout {
         /** "বুঝেছি": the reminder has been read. */
         void done();
 
-        /** "পুরো পাঠ দেখুন": the full passage, in the app. */
+        /** "পুরো পাঠ দেখুন" (or "আদায় করেছি"): the reminder's page, in the app. */
         void open(String url);
     }
 
@@ -58,6 +63,9 @@ final class ReminderView extends FrameLayout {
     private static final int SCRIM_BLURRED = 0xB3101410;
     private static final int SCRIM_SOLID = 0xF5101410;
 
+    private static final String[] PRAYERS = {"fajr", "dhuhr", "asr", "maghrib", "isha"};
+    private static final String[] PRAYERS_BN = {"ফজর", "যোহর", "আসর", "মাগরিব", "এশা"};
+
     private final Host host;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final TextView deed;
@@ -66,12 +74,16 @@ final class ReminderView extends FrameLayout {
     private final TextView quote;
     private final TextView citation;
     private final TextView ok;
+    /** The second way out: "<আসর> আদায় করেছি" on a prayer's reminder, "১০ মিনিট পরে" on an alarm. */
+    private final TextView second;
     private final TextView open;
     /** "অডিও থামান": silences the recitation / Bengali reading without closing the reminder. */
     private final TextView silence;
     private final Runnable recitationChanged = this::showSilence;
     private String json;
     private JSONObject current;
+    /** A Fajr or sehri alarm, not a reminder. */
+    private boolean alarm;
     /**
      * The reminder brings audio: room for "অডিও থামান" is kept all the while it is shown, so the
      * passage doesn't move when the audio starts or stops.
@@ -140,12 +152,31 @@ final class ReminderView extends FrameLayout {
         actions.setOrientation(LinearLayout.VERTICAL);
         actions.setPadding(pad, dp(8), pad, dp(20));
         ok = button();
+        second = text(16, INK, true);
+        second.setGravity(Gravity.CENTER);
+        GradientDrawable outline = new GradientDrawable();
+        outline.setColor(0x00000000);
+        outline.setStroke(dp(1), INK_3);
+        outline.setCornerRadius(dp(26));
+        second.setBackground(outline);
+        second.setPadding(dp(16), 0, dp(16), 0);
+        second.setVisibility(View.GONE);
         open = text(15, INK_2, false);
         open.setGravity(Gravity.CENTER);
         open.setText("পুরো পাঠ দেখুন  ›");
-        onDeliberateTap(ok, host::done);
+        onDeliberateTap(ok, () -> {
+            if (alarm) WakeAlarm.answer(getContext(), json, false);
+            else host.done();
+        });
+        onDeliberateTap(second, () -> {
+            if (alarm) WakeAlarm.answer(getContext(), json, true);
+            else markPrayed();
+        });
         onDeliberateTap(open, () -> host.open(current == null ? "" : current.optString("url")));
         actions.addView(ok, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+        LinearLayout.LayoutParams secondAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+        secondAt.setMargins(0, dp(12), 0, 0);
+        actions.addView(second, secondAt);
         actions.addView(open, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
         column.addView(actions, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -159,7 +190,7 @@ final class ReminderView extends FrameLayout {
         });
     }
 
-    /** Shows a reminder (replacing the one on screen) and starts its countdown; false if it can't be read. */
+    /** Shows a reminder or an alarm (replacing what is on screen) and starts a reminder's countdown; false if it can't be read. */
     boolean bind(String json, int seconds) {
         if (json == null) return false;
         JSONObject r;
@@ -170,6 +201,16 @@ final class ReminderView extends FrameLayout {
         }
         this.json = json;
         current = r;
+        alarm = r.optBoolean("alarm");
+        handler.removeCallbacksAndMessages(null);
+        if (alarm) bindAlarm(r);
+        else bindReminder(r, json, seconds);
+        showSilence();
+        tick();
+        return true;
+    }
+
+    private void bindReminder(JSONObject r, String json, int seconds) {
         String deedName = r.optString("deed", "তাযকিরাহ");
         String heading = r.optString("title");
         deed.setText(deedName);
@@ -179,19 +220,55 @@ final class ReminderView extends FrameLayout {
         String kind = r.optString("tone", "warning");
         tone.setText("◆  " + r.optString("toneLabel"));
         tone.setTextColor("warning".equals(kind) ? MADDER : "virtue".equals(kind) ? GREEN : INK_2);
+        tone.setVisibility(View.VISIBLE);
         quote.setText("“" + r.optString("text") + "”");
+        quote.setVisibility(View.VISIBLE);
         citation.setText("— " + r.optString("citation"));
+        citation.setVisibility(View.VISIBLE);
         open.setVisibility(r.optString("url").isEmpty() ? View.GONE : View.VISIBLE);
+        String prayed = prayedLabel(r);
+        second.setText(prayed == null ? "" : prayed);
+        second.setVisibility(prayed == null ? View.GONE : View.VISIBLE);
+        sizeOk(56, 17);
         audible = RecitationService.hasAudio(getContext(), json);
-        showSilence();
-        handler.removeCallbacksAndMessages(null);
         secondsLeft = Math.max(0, Math.min(seconds, READ_SECONDS));
-        tick();
-        return true;
+    }
+
+    /** An alarm: no passage, no countdown; its words, "উঠেছি", and "১০ মিনিট পরে" while a snooze may come. */
+    private void bindAlarm(JSONObject r) {
+        String deedName = r.optString("deed");
+        deed.setText(deedName);
+        deed.setVisibility(deedName.isEmpty() ? View.GONE : View.VISIBLE);
+        title.setText(r.optString("title"));
+        tone.setVisibility(View.GONE);
+        String line = r.optString("line");
+        quote.setText(line);
+        quote.setVisibility(line.isEmpty() ? View.GONE : View.VISIBLE);
+        citation.setVisibility(View.GONE);
+        open.setVisibility(View.GONE);
+        boolean later = WakeAlarm.canSnooze(r, System.currentTimeMillis());
+        second.setText(Bn.number(r.optInt("snoozeMin", 10)) + " মিনিট পরে");
+        second.setVisibility(later ? View.VISIBLE : View.GONE);
+        sizeOk(72, 21);
+        audible = false;
+        secondsLeft = 0;
+    }
+
+    private void sizeOk(int heightDp, float sp) {
+        ViewGroup.LayoutParams params = ok.getLayoutParams();
+        if (params != null && params.height != dp(heightDp)) {
+            params.height = dp(heightDp);
+            ok.setLayoutParams(params);
+        }
+        ok.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
     }
 
     String json() {
         return json;
+    }
+
+    boolean isAlarm() {
+        return alarm;
     }
 
     /** Shows the same reminder again from the start of its countdown (it was out of sight meanwhile). */
@@ -213,8 +290,17 @@ final class ReminderView extends FrameLayout {
         handler.removeCallbacksAndMessages(null);
     }
 
+    /** "<আসর> আদায় করেছি": its notification goes, and its page opens to mark the prayer (the page does, and arranges the reminders again). */
+    private void markPrayed() {
+        String url = markUrl(current);
+        if (url == null) return;
+        String tag = current.optString("tag");
+        if (!tag.isEmpty()) NotificationManagerCompat.from(getContext()).cancel(tag, current.optInt("id"));
+        host.open(url);
+    }
+
     private void showSilence() {
-        boolean on = current != null && RecitationService.isReciting(current.optInt("id"));
+        boolean on = !alarm && current != null && RecitationService.isReciting(current.optInt("id"));
         silence.setVisibility(on ? View.VISIBLE : audible ? View.INVISIBLE : View.GONE);
     }
 
@@ -237,9 +323,10 @@ final class ReminderView extends FrameLayout {
         boolean read = isRead();
         ((GradientDrawable) ok.getBackground()).setColor(read ? PAPER : RULE);
         ok.setTextColor(read ? DEEP_GREEN : INK_3);
-        ok.setText(read ? "বুঝেছি" : "পড়ুন · " + bengali(secondsLeft));
+        ok.setText(alarm ? "উঠেছি" : read ? "বুঝেছি" : "পড়ুন · " + Bn.number(secondsLeft));
         ok.setAlpha(ok.isPressed() ? 0.75f : 1f);
         float link = read ? 1f : 0.4f;
+        second.setAlpha(second.isPressed() ? link * 0.6f : link);
         open.setAlpha(open.isPressed() ? link * 0.6f : link);
     }
 
@@ -350,10 +437,40 @@ final class ReminderView extends FrameLayout {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
     }
 
-    private static String bengali(int n) {
-        String digits = "০১২৩৪৫৬৭৮৯";
-        StringBuilder out = new StringBuilder();
-        for (char c : Integer.toString(n).toCharArray()) out.append(digits.charAt(c - '0'));
-        return out.toString();
+    /* ─────────────── what a reminder is, from its link ("/r/?d=salah&p=asr&…", notify-plan.ts) ─────────────── */
+
+    /** A parameter of the reminder's link, or "". */
+    static String linkParam(JSONObject r, String key) {
+        String url = r == null ? "" : r.optString("url");
+        if (url.isEmpty()) return "";
+        try {
+            String value = Uri.parse(url).getQueryParameter(key);
+            return value == null ? "" : value;
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
+
+    /** A reminder of the prayers: a prayer's own (and its time running out), the mosque's jamaat, Jumu'ah. */
+    static boolean isPrayerReminder(JSONObject r) {
+        String d = linkParam(r, "d");
+        return "salah".equals(d) || "jamaah".equals(d) || "jumuah".equals(d);
+    }
+
+    /** "আসর আদায় করেছি" for a prayer's own reminder (at its time, or as its time runs out); null for any other, and for a sample. */
+    static String prayedLabel(JSONObject r) {
+        if (r == null || r.optBoolean("alarm") || !"salah".equals(linkParam(r, "d")) || "1".equals(linkParam(r, "test"))) return null;
+        String p = linkParam(r, "p");
+        for (int i = 0; i < PRAYERS.length; i++) {
+            if (PRAYERS[i].equals(p)) return PRAYERS_BN[i] + " আদায় করেছি";
+        }
+        return null;
+    }
+
+    /** The reminder's page, asked to mark its prayer as prayed; null where prayedLabel is. */
+    static String markUrl(JSONObject r) {
+        if (prayedLabel(r) == null) return null;
+        String url = r.optString("url");
+        return url + (url.contains("?") ? "&" : "?") + "mark=1";
     }
 }

@@ -17,6 +17,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import java.util.function.Consumer;
+import org.json.JSONObject;
 
 /**
  * The reminder over the lock screen (it wakes the screen, as alarm clocks do), with everything
@@ -38,6 +39,8 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     private static final long KEEP_AWAKE_MS = 2 * 60_000L;
 
     private static boolean visible;
+    /** The screen up now (one at a time: singleInstance), for an alarm answered elsewhere; null for none. */
+    private static ReminderActivity current;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ReminderView view;
@@ -54,6 +57,36 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     /** Whether this screen is in front right now (a newer reminder then replaces what it shows). */
     static boolean isVisible() {
         return visible;
+    }
+
+    /** The reminder (or alarm) this screen shows, or null. Main thread. */
+    static String shownJson() {
+        return current == null || current.view == null ? null : current.view.json();
+    }
+
+    /**
+     * An alarm on this screen has been answered (WakeAlarm.answer): the reminder held back meanwhile
+     * takes its place, or the screen closes. Whether it was showing an alarm. Main thread.
+     */
+    static boolean swapAlarm(String next) {
+        ReminderActivity screen = current;
+        if (screen == null || screen.view == null || !screen.view.isAlarm() || screen.isFinishing()) return false;
+        if (next != null && screen.view.bind(next, ReminderView.READ_SECONDS)) {
+            prefs(screen).edit().putString(SHOWING, next).apply();
+            screen.keepAwake();
+            ReminderAlarmReceiver.playAudio(screen, next);
+        } else {
+            screen.done();
+        }
+        return true;
+    }
+
+    /** Closes this screen if it shows the reminder {@code id} (its prayer marked from the notification). Main thread. */
+    static void closeIfShowing(int id) {
+        ReminderActivity screen = current;
+        if (screen == null || screen.view == null || screen.view.isAlarm() || screen.isFinishing()) return;
+        JSONObject r = WakeAlarm.parse(screen.view.json());
+        if (r != null && r.optInt("id") == id) screen.done();
     }
 
     /**
@@ -79,6 +112,7 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        current = this;
         // back after Android closed the app: the reminder last on screen (a newer one than the launch's,
         // perhaps), over the lock screen without waking it
         String restored = state == null ? null : prefs(this).getString(SHOWING, null);
@@ -190,7 +224,8 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
         if (leaving || opening || isChangingConfigurations() || json == null) return;
         if (ReminderAlarmReceiver.inCall(this)) {
             RecitationService.stop(this); // no reminder audio under a call, even where Android doesn't stop it
-            ReminderStore.armRetryShown(this, json);
+            // an alarm waits in its notification (AlarmService), quiet during the call
+            if (!view.isAlarm()) ReminderStore.armRetryShown(this, json);
             leaving = true;
             finishAndRemoveTask();
             return;
@@ -218,6 +253,7 @@ public class ReminderActivity extends Activity implements ReminderView.Host {
             if (json.equals(prefs.getString(SHOWING, null))) prefs.edit().remove(SHOWING).apply();
         }
         view.release();
+        if (current == this) current = null;
         if (Build.VERSION.SDK_INT >= 31 && blurListener != null) {
             getWindowManager().removeCrossWindowBlurEnabledListener(blurListener);
         }

@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.SystemClock;
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -67,6 +68,13 @@ final class ReminderStore {
     private static final String LEGACY = "reminders";
     private static final String DELIVERED = "delivered";
     private static final String HEARD = "heard";
+    /** How late the last LOG_SIZE reminders came: "at:ms late;…", -1 for one that never came. */
+    private static final String LOG = "log";
+    /** Up to when stored reminders have been looked at for ones that never came. */
+    private static final String CHECKED = "log_checked";
+    private static final int LOG_SIZE = 150;
+    /** A reminder this late or later counts as late in the log (an exact alarm comes within seconds). */
+    static final long LOG_LATE_MS = 5 * 60_000L;
     private static final String FILE = "reminders.txt";
     private static final String HEADER = "tazkirah-reminders 1 ";
     /** A line's start: "<at, 13 digits> <id, 10> <JSON bytes, 7> ". */
@@ -140,6 +148,7 @@ final class ReminderStore {
             // stays, for the time the list took to get here
             long now = System.currentTimeMillis();
             Set<String> done = stamps(context, DELIVERED, now).keySet();
+            noteMissed(context, index(context), done, now);
             Set<Integer> held = new HashSet<>();
             for (Row row : index(context).rows) {
                 if (row.at > now) break;
@@ -182,6 +191,7 @@ final class ReminderStore {
         synchronized (LOCK) {
             Index stored = index(context); // first: moving 1.0.9's list over marks what it delivered
             Set<String> done = stamps(context, DELIVERED, now).keySet();
+            noteMissed(context, stored, done, now);
             List<Row> rows = new ArrayList<>();
             for (Row row : stored.rows) {
                 if (row.at > now + 1000) break;
@@ -263,6 +273,96 @@ final class ReminderStore {
             for (int id : ids) stamps.put(String.valueOf(id), now);
             putStamps(context, DELIVERED, stamps);
         }
+    }
+
+    /**
+     * These reminders came now ({@code ats}: their times): how late, for health(). One whose time was
+     * while the phone was off isn't counted: that is not the phone holding it back.
+     */
+    static void logDelivered(Context context, List<Long> ats, long now) {
+        if (ats.isEmpty()) return;
+        long boot = now - SystemClock.elapsedRealtime();
+        synchronized (LOCK) {
+            Map<String, Long> log = log(context);
+            for (long at : ats) if (at > boot) log.put(String.valueOf(at), Math.max(0, now - at));
+            putLog(context, log);
+        }
+    }
+
+    /** Of the reminders due in the last {@code withinMs}: {how many were logged, how many came LOG_LATE_MS or more late, or never}. */
+    static int[] lateness(Context context, long now, long withinMs) {
+        int[] out = new int[2];
+        synchronized (LOCK) {
+            for (Map.Entry<String, Long> e : log(context).entrySet()) {
+                long at;
+                try {
+                    at = Long.parseLong(e.getKey());
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+                if (now - at > withinMs || at > now) continue;
+                out[0]++;
+                if (e.getValue() < 0 || e.getValue() >= LOG_LATE_MS) out[1]++;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Stored reminders whose last chance to come (NOTIFY_LATE_MS after their time) has passed without
+     * them: logged as never come, once each — unless the phone was off at their time. Under LOCK.
+     */
+    private static void noteMissed(Context context, Index stored, Set<String> done, long now) {
+        long checked = prefs(context).getLong(CHECKED, 0);
+        long upTo = now - NOTIFY_LATE_MS;
+        if (upTo <= checked) return;
+        if (checked == 0) {
+            // the first look (a new install, or the version before this one): what came before is not known
+            prefs(context).edit().putLong(CHECKED, upTo).apply();
+            return;
+        }
+        long boot = now - SystemClock.elapsedRealtime();
+        Map<String, Long> log = null;
+        for (Row row : stored.rows) {
+            if (row.at > upTo) break;
+            if (row.at <= checked || row.at <= boot || done.contains(String.valueOf(row.id))) continue;
+            if (log == null) log = log(context);
+            log.put(String.valueOf(row.at), -1L);
+        }
+        if (log != null) putLog(context, log);
+        prefs(context).edit().putLong(CHECKED, upTo).apply();
+    }
+
+    /** The log: reminder time → how late it came (-1: never), the newest LOG_SIZE. */
+    private static Map<String, Long> log(Context context) {
+        Map<String, Long> out = new HashMap<>();
+        for (String part : prefs(context).getString(LOG, "").split(";")) {
+            int colon = part.indexOf(':');
+            if (colon <= 0) continue;
+            try {
+                out.put(part.substring(0, colon), Long.parseLong(part.substring(colon + 1)));
+            } catch (NumberFormatException ignored) {
+                // damaged: dropped
+            }
+        }
+        return out;
+    }
+
+    private static void putLog(Context context, Map<String, Long> log) {
+        List<String> times = new ArrayList<>(log.keySet());
+        Collections.sort(times, (a, b) -> {
+            try {
+                return Long.compare(Long.parseLong(a), Long.parseLong(b));
+            } catch (NumberFormatException e) {
+                return a.compareTo(b);
+            }
+        });
+        StringBuilder value = new StringBuilder();
+        for (String at : times.subList(Math.max(0, times.size() - LOG_SIZE), times.size())) {
+            if (value.length() > 0) value.append(';');
+            value.append(at).append(':').append(log.get(at));
+        }
+        prefs(context).edit().putString(LOG, value.toString()).apply();
     }
 
     /** Its audio has been started: brought back after a call, it comes without starting it again. */

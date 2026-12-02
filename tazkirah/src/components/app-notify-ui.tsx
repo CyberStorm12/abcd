@@ -21,6 +21,9 @@ import {
 import { DAYS_AHEAD, TEST_SECONDS } from "@/lib/notify-plan";
 import { ReminderOverlay, overlayStatus, type OverlayStatus } from "@/lib/overlay";
 import { IconBell, IconCheck, IconScreen, IconSound } from "./icons";
+import { ScreenChoiceChips, screenChoice } from "./screen-choice";
+import { AlarmCard, AudioExtras, PhoneHealth, QuietCard, titleOn, VolumeCheck } from "./phone-cards";
+import { phoneHealth } from "@/lib/phone-care";
 
 type Perm = { display: PermissionState; exact: string };
 type Held = { count: number; until: Date | null };
@@ -276,9 +279,12 @@ export default function AppNotifications({ fullScreen = true }: { fullScreen?: b
         </div>
       )}
 
+      {fullScreen && <PhoneHealth />}
       {fullScreen && perm && <FullScreenReminders notifications={granted} />}
       {fullScreen && perm && <ReminderAudio notifications={granted} />}
       {fullScreen && granted && <SampleReminder />}
+      {fullScreen && perm && <AlarmCard notifications={granted} />}
+      {fullScreen && perm && <QuietCard />}
     </div>
   );
 }
@@ -354,8 +360,8 @@ function ReminderAudio({ notifications, heading = true, setup = false }: { notif
     void overlayStatus().then((st) => setAvailable(st.available));
   }, []);
 
-  // whether the phone has a Bengali voice: checked when reading is on, and again on returning to the app
-  const speakOn = app?.speak ?? false;
+  // whether the phone has a Bengali voice: checked when reading (or the spoken prayer title) is on, and again on returning to the app
+  const speakOn = Boolean(app && (app.speak || titleOn(app)));
   useEffect(() => {
     if (!available || !speakOn) return;
     const check = () =>
@@ -372,13 +378,14 @@ function ReminderAudio({ notifications, heading = true, setup = false }: { notif
   if (!available || !app) return null;
   const recite = app.recite;
   const speak = app.speak;
+  const titled = titleOn(app);
 
-  // one sample: an ayah while recitation is on (its Bengali is read too, if that is on), else a hadith read aloud
+  // one sample: an ayah while recitation is on (its Bengali is read too, if that is on), else a hadith read aloud; a prayer's, to hear its title
   const tryIt = async () => {
     setBusy(true);
     setNote(null);
     try {
-      setNote(listenNote(await sendTest({ kind: recite ? "quran" : "hadith" }), setup));
+      setNote(listenNote(await sendTest({ kind: recite ? "quran" : "hadith", prayer: titled }), setup));
     } catch {
       setNote(reasonNote("error"));
     } finally {
@@ -422,7 +429,7 @@ function ReminderAudio({ notifications, heading = true, setup = false }: { notif
             </span>
             <span className="switch shrink-0" aria-checked={speak} />
           </button>
-          {speak && voice && !voice.bengali && (
+          {(speak || titled) && voice && !voice.bengali && (
             <div className="mt-3 rounded-xl bg-madder-wash p-3.5 text-[0.85rem] leading-6 text-madder">
               <p>
                 {voice.google
@@ -445,10 +452,12 @@ function ReminderAudio({ notifications, heading = true, setup = false }: { notif
             </div>
           )}
         </li>
+        <AudioExtras app={app} />
       </ul>
 
-      {(recite || speak) && (
+      {(recite || speak || titled) && (
         <>
+          <VolumeCheck sample={tryIt} className="mt-4" />
           <ul className="mt-4 space-y-1.5 border-t border-rule pt-4 text-[0.85rem] leading-6 text-ink-3">
             {!notifications && <li className="text-madder">নোটিফিকেশন চালু না থাকলে অডিওও বাজবে না।</li>}
             <li>বাজে মিডিয়া ভলিউমে। ফোন সাইলেন্ট, ভাইব্রেট বা “বিরক্ত করবেন না” মোডে থাকলে, কিংবা কলের সময় বাজে না।</li>
@@ -486,7 +495,11 @@ function FullScreenReminders({ notifications, heading = true, setup = false }: {
   const [st, setSt] = useState<OverlayStatus | null>(null);
   const [help, setHelp] = useState(false);
   const [hint, setHint] = useState<{ for: "overlay" | "fullScreen" | "app"; text: string } | null>(null);
-  const on = app?.overlay !== false;
+  // any reminder over the whole screen (the prayers' or all): then the permissions matter
+  const on = screenChoice(app ?? {}) !== "off";
+  // Android Go never lets an app show over others: that row can't be switched on there
+  const [goPhone, setGoPhone] = useState(false);
+  useEffect(() => void phoneHealth().then((h) => setGoPhone(h?.goPhone === true)), []);
 
   // the permissions are read again on coming back from the phone's settings
   useEffect(() => {
@@ -528,16 +541,7 @@ function FullScreenReminders({ notifications, heading = true, setup = false }: {
         </div>
       )}
 
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        onClick={() => update((s) => ({ ...s, overlay: !on }), { sync: true })}
-        className="flex min-h-12 w-full items-center justify-between gap-4 py-1 text-left"
-      >
-        <span className="font-medium text-ink">পুরো স্ক্রিন জুড়ে দেখান</span>
-        <span className="switch" aria-checked={on} />
-      </button>
+      <ScreenChoiceChips app={app} />
 
       {on && (
         <div className="mt-3 space-y-3 border-t border-rule pt-4 text-[0.88rem] leading-6">
@@ -563,11 +567,13 @@ function FullScreenReminders({ notifications, heading = true, setup = false }: {
               </span>
             </li>
             <li className="flex items-start gap-2.5">
-              <Dot ok={notifications && st.overlay} />
+              <Dot ok={notifications && (st.overlay || goPhone)} />
               <span className="flex-1">
                 <span className="block text-ink">ফোন ব্যবহারের মাঝেও, যেকোনো অ্যাপের উপরে</span>
                 {st.overlay ? (
                   <span className="text-ink-3">{notifications ? "চালু।" : "অনুমতি দেওয়া আছে।"}</span>
+                ) : goPhone ? (
+                  <span className="text-ink-3">এই ফোনে সম্ভব নয়; লক স্ক্রিনে পুরো স্ক্রিনে আসবে।</span>
                 ) : (
                   <>
                     <span className="block text-ink-3">

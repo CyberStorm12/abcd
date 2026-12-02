@@ -6,9 +6,13 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -37,8 +41,15 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
 
     /** The channel of the reminders, as the web app makes it (local-notify.ts ensureChannel); made here too if missing. */
     static final String CHANNEL = "reminders";
+    /** The prayers' reminders with the app's own heavier tone and a long vibration ("জোরালো সতর্কতা"): a channel's sound is fixed once it is made. */
+    static final String LOUD_CHANNEL = "reminders-loud";
     /** RecitationService's channel: its notification has "থামান". */
     private static final String RECITATION_CHANNEL = "recitation";
+    /** The sound settings made in the app (RecitationPlugin.prefs): "loud" and RecitationService's "title". */
+    static final String SOUND_PREFS = "tazkirah_sound";
+    private static final long[] LONG_VIBRATION = {0, 1000, 400, 1000, 400, 1000};
+    /** "<আসর> আদায় করেছি" on a prayer's notification: opens its page to mark it (ReminderOverlayPlugin). */
+    private static final String ACTION_MARK = "app.tazkirah.action.MARK_PRAYED";
     private static final int DEEP_GREEN = 0xFF1D4F3E;
     private static final int TEST_ID = 7;
     private static final int NUDGE_ID = 4244;
@@ -53,6 +64,13 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        // first, another chance for the jamaat silence: a window whose own alarm was lost (the app stopped)
+        // begins or ends now, before this reminder's sound
+        try {
+            QuietTimes.sync(context);
+        } catch (RuntimeException e) {
+            Log.w("Tazkirah", "quiet not checked", e);
+        }
         int rc = intent.getIntExtra("rc", ReminderStore.RC_NEXT);
         long now = System.currentTimeMillis();
         // ids whose notification from 1.0.9 (LocalNotifications) may still come, just after ours
@@ -95,6 +113,9 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
             }
         } finally {
             ReminderStore.markDelivered(context, ids, now);
+            List<Long> times = new ArrayList<>();
+            for (JSONObject r : due) times.add(r.optLong("at", now));
+            ReminderStore.logDelivered(context, times, now);
         }
     }
 
@@ -108,7 +129,7 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
      */
     static void present(Context context, JSONObject r, boolean full, long now, List<Integer> later) throws JSONException {
         boolean legacy = isLegacy(r);
-        if (!full || !(r.optBoolean("screen", true) || hasAudio(r))) {
+        if (!full || !(r.optBoolean("screen", true) || hasAudio(context, r))) {
             if (!legacy) post(context, r, false, now);
             return;
         }
@@ -127,8 +148,17 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
      * while something on screen can stop it: the view itself, or a notification whose "থামান" shows.
      */
     private static void show(Context context, JSONObject r, long now, List<Integer> later) throws JSONException {
-        ReminderStore.cancelRetry(context); // the newest takes the screen: one waiting for a call doesn't come back over it
         boolean legacy = isLegacy(r);
+        if (AlarmService.isRinging()) {
+            // a Fajr or sehri alarm is ringing: the notification now, the screen and audio once it is answered (WakeAlarm)
+            if (!legacy && !r.has("tag")) {
+                String tag = post(context, r, false, now);
+                if (tag != null) r.put("tag", tag);
+            }
+            WakeAlarm.hold(context, r.toString());
+            return;
+        }
+        ReminderStore.cancelRetry(context); // the newest takes the screen: one waiting for a call doesn't come back over it
         int id = r.optInt("id");
         boolean visible;
         if (r.optBoolean("screen", true)) {
@@ -160,8 +190,27 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
         }
         if (!visible) return;
         // its ayahs recited and its Bengali read, if the user turned that on (and the phone isn't silenced)
-        RecitationService.play(context, r.toString());
-        if (hasAudio(r)) ReminderStore.heard(context, id, r.optLong("at"));
+        playAudio(context, r.toString());
+    }
+
+    /** A reminder's audio as it takes the screen (RecitationService), noted as heard: back after a call, it comes without it. */
+    static void playAudio(Context context, String json) {
+        RecitationService.play(context, json);
+        try {
+            JSONObject r = new JSONObject(json);
+            if (hasAudio(context, r)) ReminderStore.heard(context, r.optInt("id"), r.optLong("at"));
+        } catch (JSONException ignored) {
+            // nothing played
+        }
+    }
+
+    /** A reminder held back while an alarm rang (WakeAlarm), now that it has been answered: as a due reminder comes. */
+    static void showHeld(Context context, String json) {
+        try {
+            present(context, new JSONObject(json), true, System.currentTimeMillis(), new ArrayList<>());
+        } catch (JSONException | RuntimeException e) {
+            Log.w("Tazkirah", "held reminder not shown", e);
+        }
     }
 
     /** A reminder that waited for a call to end: over the screen now, unless the call goes on or it has waited too long. */
@@ -180,6 +229,7 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
         if (ReminderStore.wasHeard(context, r.optInt("id"), r.optLong("at"))) {
             r.remove("audio");
             r.remove("speak");
+            r.put("heard", true); // nor its title said again (RecitationService.titleOf)
         }
         show(context, r, now, later);
     }
@@ -248,7 +298,8 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
         String earlier = r.optString("tag");
         // 1.0.9's reminders had no notification text of their own: the same words its notification had
         String large = r.has("largeBody") ? r.optString("largeBody") : "“" + r.optString("text") + "” — " + r.optString("citation");
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL)
+        boolean loud = loudFor(context, r);
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, loud ? LOUD_CHANNEL : CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_tazkirah)
             .setColor(DEEP_GREEN)
             .setContentTitle(r.optString("title"))
@@ -257,9 +308,25 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setWhen(at)
             .setShowWhen(true)
-            .setAutoCancel(true)
+            .setAutoCancel(true);
+        if (loud && Build.VERSION.SDK_INT < 26) {
+            // before Android 8 the notification carries its sound itself; from 8 the channel's
+            builder.setSound(toneUri(context)).setVibrate(LONG_VIBRATION).setDefaults(NotificationCompat.DEFAULT_LIGHTS);
+        } else {
             // sound, vibration and light before Android 8; from 8 the channel's
-            .setDefaults(NotificationCompat.DEFAULT_ALL);
+            builder.setDefaults(NotificationCompat.DEFAULT_ALL);
+        }
+        String markUrl = ReminderView.markUrl(r);
+        if (markUrl != null) {
+            // "<আসর> আদায় করেছি": the app opens the reminder's page, which marks the prayer; this notification goes
+            Intent mark = new Intent(context, MainActivity.class)
+                .setAction(ACTION_MARK)
+                .putExtra(ReminderOverlayPlugin.EXTRA_URL, markUrl)
+                .putExtra(ReminderOverlayPlugin.EXTRA_CLEAR_TAG, tag)
+                .putExtra(ReminderOverlayPlugin.EXTRA_CLEAR_ID, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            builder.addAction(0, ReminderView.prayedLabel(r), PendingIntent.getActivity(context, id, mark, FLAGS));
+        }
         if (fullScreen) {
             // the screen it opens knows this notification's tag: brought back after a call, it replaces it
             String json = r.toString();
@@ -336,6 +403,49 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
         return channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE;
     }
 
+    /** Whether the user asked for the prayers' "জোরালো সতর্কতা" (RecitationPlugin.prefs). */
+    static boolean loud(Context context) {
+        return sound(context).getBoolean("loud", false);
+    }
+
+    static SharedPreferences sound(Context context) {
+        return context.getSharedPreferences(SOUND_PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** A prayer's reminder, with "জোরালো সতর্কতা" on and its channel not turned off in the phone's settings. */
+    private static boolean loudFor(Context context, JSONObject r) {
+        if (!loud(context) || !ReminderView.isPrayerReminder(r)) return false;
+        ensureLoudChannel(context);
+        return !channelOff(context, LOUD_CHANNEL);
+    }
+
+    /**
+     * The tone by its name, not by R.raw's number: a channel keeps its sound for good, and a resource's number
+     * can change from one build to the next (res/raw/keep.xml keeps the file should resources ever be shrunk).
+     */
+    private static Uri toneUri(Context context) {
+        return Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context.getPackageName() + "/raw/alert_tone");
+    }
+
+    /** The prayers' loud channel: the app's own heavier tone (res/raw/alert_tone.wav) and a long vibration. */
+    private static void ensureLoudChannel(Context context) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager system = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (system == null || system.getNotificationChannel(LOUD_CHANNEL) != null) return;
+        NotificationChannel channel = new NotificationChannel(LOUD_CHANNEL, "নামাজের রিমাইন্ডার (জোরালো)", NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription("নামাজের রিমাইন্ডারে আলাদা, ভারী একটি শব্দ আর লম্বা কম্পন");
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        channel.setSound(toneUri(context), new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build());
+        channel.enableVibration(true);
+        channel.setVibrationPattern(LONG_VIBRATION);
+        channel.enableLights(true);
+        channel.setLightColor(DEEP_GREEN);
+        system.createNotificationChannel(channel);
+    }
+
     /** The reminder channel, made as the web app makes it, in case it isn't there yet. */
     static void ensureChannel(Context context) {
         if (Build.VERSION.SDK_INT < 26) return;
@@ -355,10 +465,12 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
         return !r.has("body");
     }
 
-    /** Something to play: ayahs to recite, or Bengali to read aloud. */
-    private static boolean hasAudio(JSONObject r) {
+    /** Something to play: ayahs to recite, Bengali to read aloud, or a prayer's title to say (RecitationService.titleOf). */
+    private static boolean hasAudio(Context context, JSONObject r) {
         JSONArray audio = r.optJSONArray("audio");
-        return (audio != null && audio.length() > 0) || (r.optBoolean("speak") && !r.optString("text").trim().isEmpty());
+        return (audio != null && audio.length() > 0)
+            || (r.optBoolean("speak") && !r.optString("text").trim().isEmpty())
+            || RecitationService.titleOf(context, r) != null;
     }
 
     /** "১২ জানুয়ারি", in the phone's time zone. */

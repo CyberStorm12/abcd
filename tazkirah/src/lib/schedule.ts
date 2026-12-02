@@ -44,6 +44,56 @@ const OCCASION_DATES: Record<Exclude<Occasion, "monthu">, { month: number; days:
 /** The odd nights of Ramadan's last ten. */
 export const ODD_NIGHTS = OCCASION_DATES.qadr.days;
 
+/** The deeds a choice of "the prayers'" covers (a pause, the full screen): salah with its follow-ups, jamaah and Jumu'ah. */
+export const PRAYER_DEEDS: ReadonlySet<string> = new Set(["salah", "jamaah", "jumuah"]);
+
+/**
+ * Whether `deedId`'s reminders of `day` ("YYYY-MM-DD", Occurrence.day) are paused (Settings.pause): every
+ * day through its `until`, so a night's reminder after midnight goes with its own day.
+ */
+export function isPaused(settings: Partial<Pick<Settings, "pause">>, deedId: string, day: string): boolean {
+  const p = settings.pause;
+  return Boolean(p && day <= p.until && (p.scope === "all" || PRAYER_DEEDS.has(deedId)));
+}
+
+/**
+ * The deeds done at one sitting, once a day (or once a morning and once an evening), that "আজ করেছি" can
+ * mark: that day's reminders of it still to come are then not sent. None for the deeds of avoiding
+ * something or of conduct all day, for the prayers (they have ticks of their own), nor for a reminder
+ * that comes ahead of its deed (a fast's eve, sehri, zakat's day).
+ */
+export const DONE_DEEDS: ReadonlySet<string> = new Set(["quran", "adhkar", "tahajjud", "istighfar", "salawat", "sadaqah"]);
+
+/**
+ * What "আজ করেছি" marks for one of a deed's reminders: the deed; for a deed reminded at two prayers (the
+ * morning and the evening dhikr), the deed at that prayer, so the morning's mark leaves the evening's
+ * reminder. null: nothing to mark.
+ */
+export function doneKey(o: { deedId: string; prayer?: PrayerName }): string | null {
+  if (!DONE_DEEDS.has(o.deedId)) return null;
+  const sc = deedOf(o.deedId)?.schedule;
+  if (sc?.type === "prayer" && sc.prayers.length > 1) return o.prayer && sc.prayers.includes(o.prayer) ? `${o.deedId}:${o.prayer}` : null;
+  return o.deedId;
+}
+
+/** Whether `key` is one doneKey gives (what the server keeps as a "done:" mark). */
+export function isDoneKey(key: string): boolean {
+  const [deedId, prayer, ...rest] = key.split(":");
+  return rest.length === 0 && doneKey({ deedId, prayer: prayer as PrayerName | undefined }) === key;
+}
+
+/** Whether a reminder's deed was marked "আজ করেছি" on `day` (`done`: AppState.done). Never a follow-up's. */
+export function isDone(
+  done: Record<string, string[]> | undefined,
+  day: string,
+  o: { deedId: string; prayer?: PrayerName; kind?: Occurrence["kind"] },
+): boolean {
+  if (o.kind === "followup") return false;
+  const key = doneKey(o);
+  const list = key && done && Object.prototype.hasOwnProperty.call(done, day) ? done[day] : undefined;
+  return Array.isArray(list) && list.includes(key!);
+}
+
 const onDates = (dates: { month: number; days: number[] }, h: Hijri) => (dates.month === 0 || h.month === dates.month) && dates.days.includes(h.day);
 
 /** A deed of the catalog by id; never something inherited from Object.prototype ("constructor"…). */
@@ -189,17 +239,23 @@ function ramadanNights(settings: Settings, ymd: YMD, times: DayTimes, add: Add) 
   }
 }
 
-/** All reminders that fall on the user's local calendar day `ymd`. */
+/**
+ * All reminders that fall on the user's local calendar day `ymd`; none of a deed paused that day
+ * (Settings.pause), so the phone's reminders, full screen and audio, web push and email all stop and
+ * resume together.
+ */
 export function occurrencesOn(settings: Settings, ymd: YMD): Occurrence[] {
   const place = settings.place;
   if (!place) return [];
+  const day = ymdKey(ymd);
+  if (settings.pause?.scope === "all" && isPaused(settings, "", day)) return [];
   const ts = timeSettings(settings, place);
   const times = dayTimes(ts, ymd);
   const wd = weekday(ymd);
-  const day = ymdKey(ymd);
   const out: Occurrence[] = [];
   const add: Add = (deedId, at, kind, prayer, occasion, hijri, slotTag) => {
     if (Number.isNaN(at.getTime())) return; // a time the sun doesn't give that day
+    if (isPaused(settings, deedId, day)) return;
     out.push({
       deedId,
       at,
@@ -285,6 +341,18 @@ export function occurrencesOn(settings: Settings, ymd: YMD): Occurrence[] {
     }
   }
   return out.sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
+/**
+ * A typical day of the user's reminders, for the deed picker's line: the median over the week from
+ * `from` of how many come a day, follow-ups included, and of how many of them `covers` puts over the
+ * whole screen (by deed). Without the pause: it is what the deeds themselves bring.
+ */
+export function typicalDay(settings: Settings, from: YMD, covers: (deedId: string) => boolean): { all: number; screen: number } {
+  const s: Settings = { ...settings, pause: null };
+  const days = Array.from({ length: 7 }, (_, i) => occurrencesOn(s, addDays(from, i)));
+  const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  return { all: median(days.map((d) => d.length)), screen: median(days.map((d) => d.filter((o) => covers(o.deedId)).length)) };
 }
 
 /** The tone that joins the one a user picked when a deed has too few of it: never a warning for "virtues". */

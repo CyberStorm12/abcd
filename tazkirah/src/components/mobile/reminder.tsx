@@ -36,6 +36,8 @@ export function MobileReminder() {
       test={q.get("test") === "1"}
       another={pickAnother(list, passage, Math.floor(Date.now() / 60_000), prayer, occasion.occasion)}
       occasion={occasion}
+      // the phone's own "আদায় করেছি" (the notification's action, the full-screen view's button)
+      mark={q.get("mark") === "1"}
     />
   );
 }

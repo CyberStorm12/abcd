@@ -3,6 +3,7 @@
 /**
  * Android app only: recitation through the phone's own media player (RecitationPlugin.java), for
  * when the web view can't play it. Each request carries a token; events for an older one are dropped.
+ * Also the phone's media and alarm volume, and the sound settings the reminders follow natively.
  */
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
@@ -16,8 +17,19 @@ interface RecitationPlugin {
   voice(): Promise<{ engine: boolean; bengali: boolean; google?: boolean }>;
   /** Opens where a Bengali voice comes from (Google's voice downloads, its Play Store page, or the speech settings). */
   installVoice(): Promise<{ opened?: boolean } | undefined>;
+  /** The media volume (reminders' audio) and the alarm volume (the Fajr and sehri alarms); fixed: apps can't change it. */
+  volume(): Promise<Volumes>;
+  /** Raises one to about two thirds (never lowers it), the phone's volume bar showing; only on a tap. */
+  raiseVolume(options: { stream: "music" | "alarm" }): Promise<{ level: number; max: number }>;
+  /** The sound settings the reminders follow on the phone (RecitationService, ReminderAlarmReceiver). */
+  prefs(options: SoundPrefs): Promise<void>;
   addListener(event: "state", listener: (e: { token: number; state: State }) => void): Promise<PluginListenerHandle>;
 }
+
+export type Volumes = { music: number; musicMax: number; alarm: number; alarmMax: number; fixed: boolean };
+
+/** `title`: a prayer reminder's title said first, alone, or not (AppState.sayTitle); `loud`: "জোরালো সতর্কতা" (AppState.loud). */
+export type SoundPrefs = { title: "off" | "first" | "only"; loud: boolean };
 
 const Recitation = registerPlugin<RecitationPlugin>("Recitation");
 
@@ -64,5 +76,33 @@ export async function installBengaliVoice(): Promise<boolean> {
     return (await Recitation.installVoice())?.opened !== false;
   } catch {
     return false;
+  }
+}
+
+/** The phone's media and alarm volume; null outside the app or if it couldn't be told. */
+export async function volumes(): Promise<Volumes | null> {
+  try {
+    return await Recitation.volume();
+  } catch {
+    return null;
+  }
+}
+
+/** Raises the media (or alarm) volume, after the user's tap; whether it could. */
+export async function raiseVolume(stream: "music" | "alarm"): Promise<boolean> {
+  try {
+    await Recitation.raiseVolume({ stream });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Hands the sound settings to the phone (an older app without them just ignores this). */
+export async function setSoundPrefs(prefs: SoundPrefs): Promise<void> {
+  try {
+    await Recitation.prefs(prefs);
+  } catch {
+    /* outside the app */
   }
 }

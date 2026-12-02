@@ -22,6 +22,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- the app's Do Not Disturb rule for the jamaat ("নামাজ", QuietTimes) opens the app from the phone's settings -->
+            <intent-filter>
+                <action android:name="android.app.action.AUTOMATIC_ZEN_RULE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
         </activity>
 
         <!-- Full-screen reminder over other apps and the lock screen (see ReminderActivity); each launch says whether to wake the screen -->
@@ -42,6 +48,18 @@
             android:name=".RecitationService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- The Fajr and sehri alarms: the alarm clock going off, and their notifications' buttons (see WakeAlarm) -->
+        <receiver android:name=".WakeAlarmReceiver" android:exported="false" />
+
+        <!-- Rings an alarm on the alarm stream with the screen off (see AlarmService) -->
+        <service
+            android:name=".AlarmService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- The phone quiet for the jamaat: a window's start and end, and "এখনই চালু করুন" (see QuietTimes) -->
+        <receiver android:name=".QuietReceiver" android:exported="false" />
 
         <!-- Arms the reminder chain again (see ReminderBootReceiver) -->
         <receiver android:name=".ReminderBootReceiver" android:exported="true">
@@ -87,6 +105,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- the Fajr and sehri alarms vibrate as they ring -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- optional: Do Not Disturb (alarms still sound) for the jamaat, if the user grants it; vibrate needs nothing -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- optional: "use my location" to compute prayer times -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

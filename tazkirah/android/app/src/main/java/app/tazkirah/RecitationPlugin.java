@@ -36,7 +36,9 @@ import org.json.JSONException;
  * ayahs it holds the audio focus, so music and the like pause meanwhile; a call, another player, or
  * headphones taken out stop it ("stopped": the reader just resets, with no message). Another app's
  * short sound (navigation, a notification) makes it quieter for a moment.
- * Also says whether the phone can read Bengali aloud, for the reminders (BengaliVoice).
+ * Also says whether the phone can read Bengali aloud, for the reminders (BengaliVoice); how loud the
+ * phone plays media (the reminders' audio) and alarms, raising them when the user taps for it; and
+ * keeps the sound settings the reminders follow natively (prefs).
  */
 @CapacitorPlugin(name = "Recitation")
 public class RecitationPlugin extends Plugin {
@@ -168,6 +170,68 @@ public class RecitationPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("opened", opened);
         call.resolve(result);
+    }
+
+    /**
+     * The phone's media volume (the reminders' recitation, reading and spoken title play there) and its
+     * alarm volume (the Fajr and sehri alarms): {music, musicMax, alarm, alarmMax, fixed}; fixed: the
+     * phone doesn't let apps change it.
+     */
+    @PluginMethod
+    public void volume(PluginCall call) {
+        AudioManager audio = (AudioManager) app().getSystemService(Context.AUDIO_SERVICE);
+        JSObject result = new JSObject();
+        if (audio == null) {
+            call.reject("no audio");
+            return;
+        }
+        result.put("music", audio.getStreamVolume(AudioManager.STREAM_MUSIC));
+        result.put("musicMax", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        result.put("alarm", audio.getStreamVolume(AudioManager.STREAM_ALARM));
+        result.put("alarmMax", audio.getStreamMaxVolume(AudioManager.STREAM_ALARM));
+        result.put("fixed", audio.isVolumeFixed());
+        call.resolve(result);
+    }
+
+    /**
+     * Raises the media (or, `stream: "alarm"`, the alarm) volume to about two thirds, never lowering it,
+     * with the phone's own volume bar showing. Only on the user's tap in the app. Resolves {level, max}.
+     */
+    @PluginMethod
+    public void raiseVolume(PluginCall call) {
+        AudioManager audio = (AudioManager) app().getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) {
+            call.reject("no audio");
+            return;
+        }
+        int stream = "alarm".equals(call.getString("stream")) ? AudioManager.STREAM_ALARM : AudioManager.STREAM_MUSIC;
+        int max = audio.getStreamMaxVolume(stream);
+        int target = Math.max(audio.getStreamVolume(stream), Math.round(max * 0.67f));
+        try {
+            audio.setStreamVolume(stream, target, AudioManager.FLAG_SHOW_UI);
+        } catch (SecurityException ignored) {
+            // the phone (Do Not Disturb, say) didn't allow it: what it is now is reported
+        }
+        JSObject result = new JSObject();
+        result.put("level", audio.getStreamVolume(stream));
+        result.put("max", max);
+        call.resolve(result);
+    }
+
+    /**
+     * The sound settings the reminders follow on the phone, from the app's own (store.ts): `title`, a
+     * prayer reminder's title said first ("first"), alone ("only"), or not ("off") (RecitationService);
+     * `loud`, the prayers' reminders with the app's own heavier tone and a long vibration (ReminderAlarmReceiver).
+     */
+    @PluginMethod
+    public void prefs(PluginCall call) {
+        String title = call.getString("title", "off");
+        if (!"first".equals(title) && !"only".equals(title)) title = "off";
+        ReminderAlarmReceiver.sound(app()).edit()
+            .putString(RecitationService.KEY_TITLE, title)
+            .putBoolean("loud", Boolean.TRUE.equals(call.getBoolean("loud", false)))
+            .apply();
+        call.resolve();
     }
 
     @PluginMethod
