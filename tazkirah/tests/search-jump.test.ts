@@ -33,6 +33,18 @@ test("a surah named in words: its own number opens it, any other number is one o
   for (const q of ["সূরা আল-ইমরান ১০৪", "surah mulk 1", "সূরা ফাতিহা ৮", "সূরা কলম ৫০০"]) assert.equal(parseJump(q), null, q);
 });
 
+test("a surah's own name without the word সূরা jumps the same way, and a book's name still wins", () => {
+  jumps("বাকারা ২৫৫", "/quran/2#255", "সূরা আল-বাকারা ২:২৫৫");
+  jumps("আল-বাকারা ২৫৫", "/quran/2#255");
+  jumps("বাকারা আয়াত ২৫৫", "/quran/2#255");
+  jumps("কাহফ ১০", "/quran/18#10");
+  jumps("নূর ৩৫", "/quran/24#35");
+  jumps("ইয়াসীন ৩৬", "/quran/36", "সূরা ইয়াসীন (৩৬)");
+  jumps("বুখারী ৫২৭", "/hadith/bukhari/527");
+  // an ayah the surah doesn't have, a hadith-style number, a name that isn't a surah's, or no number: no jump
+  for (const q of ["ফাতিহা ৮", "বাকারা ৮২ক", "বাকারাহ ২৫৫", "কাহফ", "আয়াত ২৫৫", "আল ২৫৫"]) assert.equal(parseJump(q), null, q);
+});
+
 test("an ayah the surah doesn't have opens the surah", () => {
   jumps("১১৪:৭", "/quran/114", "সূরা আন-নাস (১১৪)");
   jumps("2:0", "/quran/2", "সূরা আল-বাকারা (২)");

@@ -207,7 +207,7 @@ function findBook(name: string) {
 const surahLabel = (s: number) => `সূরা ${SURAH_NAMES_BN[s - 1]} (${bn(s)})`;
 
 /**
- * Direct jumps: "2:255", "২:২৫৫", "সূরা ৩৬", "bukhari 527", "বুখারী ৫২৭", "সহীহ মুসলিম ৮২ক".
+ * Direct jumps: "2:255", "২:২৫৫", "সূরা ৩৬", "বাকারা ২৫৫", "bukhari 527", "বুখারী ৫২৭", "সহীহ মুসলিম ৮২ক".
  * An ayah the surah doesn't have opens the surah.
  */
 export function parseJump(q: string): Jump | null {
@@ -231,18 +231,25 @@ export function parseJump(q: string): Jump | null {
     const named = bookKey(surah[1].replace(AYAH_WORDS, " "));
     if (!named) return n >= 1 && n <= 114 ? { href: quranHref(n), label: surahLabel(n) } : null;
     const s = SURAH_KEYS.indexOf(named) + 1;
-    if (!s) return null; // a name not known: no jump rather than a wrong one
-    if (n === s) return { href: quranHref(s), label: surahLabel(s) }; // "সূরা ইয়াসীন ৩৬"
-    // "সূরা বাকারা, আয়াত ৪৫": with the surah named, the number is one of its ayahs
-    return n >= 1 && n <= AYAH_COUNTS[s - 1] ? { href: quranHref(s, n), label: `সূরা ${SURAH_NAMES_BN[s - 1]} ${bn(s)}:${bn(n)}` } : null;
+    return s ? namedSurah(s, n) : null; // a name not known: no jump rather than a wrong one
   }
   const hm = HADITH_REF.exec(t.replace(/\(\s*\d+\s*\)/g, " ").replace(/\s+/g, " ").trim()); // "হাদীসে কুদসী (৪০) ৩"
   if (hm) {
     const ref = parseHadithNumber(hm[2]);
     const c = ref && !ref.startsWith("0") ? findBook(hm[1]) : null;
     if (c && ref) return { href: hadithHref(c.slug, ref), label: `${c.bn} ${bnHadithNumber(ref)}` };
+    // "বাকারা ২৫৫", "কাহফ আয়াত ১০": a surah's own name without the word সূরা, when it names no book
+    const s = !c && /^\d{1,3}$/.test(hm[2].trim()) ? SURAH_KEYS.indexOf(bookKey(hm[1].replace(AYAH_WORDS, " "))) + 1 : 0;
+    if (s) return namedSurah(s, Number(hm[2].trim()));
   }
   return null;
+}
+
+/** A surah named in words, then a number: its own number opens it, any other is one of its ayahs. */
+function namedSurah(s: number, n: number): Jump | null {
+  if (n === s) return { href: quranHref(s), label: surahLabel(s) }; // "সূরা ইয়াসীন ৩৬"
+  // "সূরা বাকারা, আয়াত ৪৫": with the surah named, the number is one of its ayahs
+  return n >= 1 && n <= AYAH_COUNTS[s - 1] ? { href: quranHref(s, n), label: `সূরা ${SURAH_NAMES_BN[s - 1]} ${bn(s)}:${bn(n)}` } : null;
 }
 
 // ───────────────────────────── query → terms ─────────────────────────────

@@ -65,7 +65,8 @@ export function ReminderView({
 
   return (
     <article className="rise mx-auto max-w-2xl px-4 pt-8 sm:px-6">
-      <p className="eyebrow">{deed?.title}</p>
+      {/* most deeds' heading is the deed's own name: say it once */}
+      {deed && deed.title !== title && <p className="eyebrow">{deed.title}</p>}
       <h1 className="display mt-1 text-[1.9rem] leading-snug text-ink">{title}</h1>
 
       <div className="mt-8 space-y-6">

@@ -170,8 +170,12 @@ final class ReminderView extends FrameLayout {
         }
         this.json = json;
         current = r;
-        deed.setText(r.optString("deed", "তাযকিরাহ"));
-        title.setText(r.optString("title"));
+        String deedName = r.optString("deed", "তাযকিরাহ");
+        String heading = r.optString("title");
+        deed.setText(deedName);
+        // most deeds' heading is the deed's own name: say it once
+        deed.setVisibility(deedName.equals(heading) ? View.GONE : View.VISIBLE);
+        title.setText(heading);
         String kind = r.optString("tone", "warning");
         tone.setText("◆  " + r.optString("toneLabel"));
         tone.setTextColor("warning".equals(kind) ? MADDER : "virtue".equals(kind) ? GREEN : INK_2);
