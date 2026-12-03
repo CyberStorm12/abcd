@@ -5,6 +5,7 @@ import { bnHadithNumber, sunnahUrl } from "@/lib/citation";
 import { hadithHref, quranHref } from "@/lib/hrefs";
 import { bn } from "@/lib/bn";
 import type { Grade, GradeClass } from "@/lib/grades";
+import { bookNumbersLine, type BookNum } from "@/lib/book-numbers";
 import { GradeBadge, GradeDetails, HadithBn } from "./passage";
 import { CopyButton, EnglishToggleText } from "./client-bits";
 import { ListenButton } from "./listen";
@@ -25,6 +26,8 @@ export type HadithData = {
   alias?: string;
   /** Every number this record holds, when the source merged several (["299", "300", "301"]). */
   merged?: string[];
+  /** Its numbers in the printed Bangla books (আধুনিক প্রকাশনী, ইসলামিক ফাউন্ডেশন), from the source's own brackets. */
+  bk?: BookNum[];
 };
 
 /** "২৯৯–৩০১" for a run of plain numbers, else "২৮১৫, ২৮১৫খ". */
@@ -54,6 +57,7 @@ export function HadithItem({ collection, h, standalone = false }: { collection: 
         <span className="flex-1" />
         <CopyButton text={`${h.bn ?? h.en ?? h.ar ?? ""}\n— ${citation}`} />
       </div>
+      {standalone && bookNumbersLine(h.bk) && <p className="-mt-2 mb-3 text-[0.95rem] leading-7 text-ink-3">বাংলা বইয়ে: {bookNumbersLine(h.bk)}</p>}
 
       {/* before the Arabic and the text itself: those who can't read it well find it first */}
       {h.bn && <ListenButton text={h.bn} citation={citation} className="mb-3" />}

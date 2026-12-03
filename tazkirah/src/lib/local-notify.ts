@@ -15,6 +15,7 @@ import { getJson } from "./app-data";
 import { ReminderOverlay, type OverlayReminder, type ScheduledReminder } from "./overlay";
 import { buildPlan, placeDay, serialized, shouldRefresh, testReminder, TEST_SECONDS, type Arranged } from "./notify-plan";
 import { handPhone } from "./phone-care";
+import { handWidget } from "./widget-native";
 import { PRAYER_DEEDS } from "./schedule";
 
 export { notificationId } from "./notify-plan";
@@ -134,6 +135,8 @@ async function arrange(): Promise<number> {
   const display = await syncPermission();
   const s = getAppState();
   const now = new Date();
+  // the home-screen widget's days, from the state as it is now (widget-native.ts)
+  void handWidget(s, now);
   const mark: Arranged = { at: now.getTime(), day: placeDay(s.settings, now), display };
   // the alarms only with notifications (an alarm is stopped from its screen or notification); the silence needs none
   await handPhone(s, now, { alarms: !needsSetup(s) && display === "granted", quiet: !needsSetup(s) });
@@ -182,6 +185,8 @@ async function wake() {
   if (arranging.pending()) return; // started meanwhile, with the state as it is now
   const s = getAppState();
   const now = new Date();
+  // the widget's days start from today: back after midnight, they move on with it (widget-native.ts)
+  void handWidget(s, now);
   if (shouldRefresh(last, now.getTime(), placeDay(s.settings, now), display)) await reschedule();
 }
 

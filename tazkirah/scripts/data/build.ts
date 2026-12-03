@@ -21,6 +21,7 @@ import { COLLECTIONS } from "../../src/content/collections";
 import { SURAH_NAMES_BN } from "../../src/content/surah-names";
 import { summarizeGrades, type Grade } from "../../src/lib/grades";
 import { BN_ERRATA, applyBnErrata, repairBnMarks } from "./errata";
+import { writeBookNumbers } from "./book-numbers";
 
 const RAW = path.resolve("data/raw");
 const OUT = path.resolve("data/corpus.db");
@@ -538,6 +539,14 @@ UPDATE collection SET has_en = EXISTS (SELECT 1 FROM hadith h WHERE h.collection
     )
     .all();
   must(!badAliases.length, `aliases without a record, or shadowing one: ${JSON.stringify(badAliases)}`);
+}
+
+// ─────────────── printed Bangla books' hadith numbers (book-numbers.ts) ───────────────
+console.log("Bangla book numbers…");
+{
+  const books = writeBookNumbers(db, (line) => console.log(line));
+  // the sources' brackets give আধুনিক প্রকাশনী for nearly all of Bukhari, ইসলামিক ফাউন্ডেশন for nearly all of Muslim
+  must((books["bukhari/ap"]?.records ?? 0) > 6500 && (books["muslim/if"]?.records ?? 0) > 6500, `book numbers lost: ${JSON.stringify(books)}`);
 }
 
 // ───────────────────────────── full-text search ─────────────────────────────

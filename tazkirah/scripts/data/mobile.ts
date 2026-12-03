@@ -11,6 +11,9 @@
  *   search/hadith/{bn,en,ar}/{c}.json  [ref, chapter, text, grade] for each narration that has that text
  *                                 (Bengali, English, normalised Arabic)
  *   search/hadith/index.json      the collections with a file for each script, in collection order
+ *   books/{c}.json                the printed Bangla books' numbers (bukhari, muslim): edition → number →
+ *                                 ["ref", "ref|part"], for "বুখারী আধুনিক ৬৯৫" (scripts/data/book-numbers.ts);
+ *                                 the chapter files give each record its own as `bk`
  *   library.json                  the verified reminder library
  *   duas.json                     the dua pages (দোয়া ও যিকির, সকাল-সন্ধ্যার আমল, কুরআনের দোয়া), from
  *                                 src/content/generated/duas.json (scripts/data/duas.ts)
@@ -21,6 +24,7 @@ import path from "node:path";
 import { corpus } from "@/server/corpus";
 import { citeBn } from "@/lib/citation";
 import { quoteExcerpt } from "@/lib/arabic";
+import type { BookIndex, BookNum } from "@/lib/book-numbers";
 
 const OUT = path.resolve(process.argv[2] ?? "out/data");
 const db = corpus();
@@ -118,6 +122,23 @@ for (const { slug } of collections) {
   const merged = new Map<string, { ref: string; seq: number }[]>();
   for (const a of aliases) merged.set(a.canonical, [...(merged.get(a.canonical) ?? []), { ref: a.ref, seq: a.seq }]);
 
+  // the printed Bangla books' numbers (hadith_book, when this corpus has it)
+  const bookRows = (
+    db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'hadith_book'`).get()
+      ? db.prepare(`SELECT ref, edition, num, part FROM hadith_book WHERE collection = ? ORDER BY edition, num, ord`).all(slug)
+      : []
+  ) as { ref: string; edition: BookNum["e"]; num: number; part: string | null }[];
+  const bookNums = new Map<string, BookNum[]>();
+  const bookIndex: BookIndex = {};
+  for (const b of bookRows) {
+    bookNums.set(b.ref, [...(bookNums.get(b.ref) ?? []), b.part ? { e: b.edition, n: b.num, p: b.part } : { e: b.edition, n: b.num }]);
+    const byNum = (bookIndex[b.edition] ??= {});
+    const entry = b.part ? `${b.ref}|${b.part}` : b.ref;
+    const list = (byNum[String(b.num)] ??= []);
+    if (!list.some((x) => x === b.ref || x.startsWith(`${b.ref}|`))) list.push(entry);
+  }
+  if (bookRows.length) write(`books/${slug}.json`, bookIndex);
+
   const chapters = new Map<number, { ref: string }[]>();
   const refs: Record<string, number | string> = {};
   const search: Record<(typeof SCRIPTS)[number], SearchRow[]> = { bn: [], en: [], ar: [] };
@@ -133,6 +154,7 @@ for (const { slug } of collections) {
       g: h.grade_class,
       gr: h.grades ? JSON.parse(h.grades) : [],
       q: quoted.get(h.id) ?? [],
+      ...(bookNums.has(h.ref) ? { bk: bookNums.get(h.ref) } : {}),
       ...(m ? { merged: [...m, { ref: h.ref, seq: h.seq }].sort((x, y) => x.seq - y.seq).map((x) => x.ref) } : {}),
     } as { ref: string });
     chapters.set(h.chapter, list);

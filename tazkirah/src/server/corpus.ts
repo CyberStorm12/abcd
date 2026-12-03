@@ -4,6 +4,7 @@ import path from "node:path";
 import { COLLECTION_BY_SLUG } from "@/content/collections";
 import { parseRef } from "@/lib/refs";
 import type { Grade, GradeClass } from "@/lib/grades";
+import { BOOK_COLLECTIONS, type BookCollection, type BookEdition, type BookHit, type BookNum, type BookQuery } from "@/lib/book-numbers";
 
 const CORPUS_PATH = process.env.CORPUS_DB ?? path.join(process.cwd(), "data", "corpus.db");
 
@@ -289,4 +290,37 @@ export function resolveRef(key: string): ResolvedRef | null {
   const hadith = getHadith(ref.collection, ref.number);
   if (!hadith) return null;
   return { kind: "hadith", key, hadith, collectionName: COLLECTION_BY_SLUG[ref.collection]?.bn ?? ref.collection };
+}
+
+// ───────────────────────────── printed Bangla books' numbers ─────────────────────────────
+// hadith_book (scripts/data/book-numbers.ts): "আধুনিক প্রকাশনী ৬৯৫" → bukhari 739
+
+let bookTable = false;
+function hasBookTable(): boolean {
+  // an older corpus.db has no such table; once it is there it stays
+  bookTable ||= Boolean(corpus().prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'hadith_book'`).get());
+  return bookTable;
+}
+
+/** A record's numbers in the printed Bangla books, in the order its text gives them. */
+export function bookNumbersOf(collection: string, ref: string): BookNum[] {
+  if (!hasBookTable()) return [];
+  const rows = corpus()
+    .prepare(`SELECT edition, num, part FROM hadith_book WHERE collection = ? AND ref = ? ORDER BY edition, ord`)
+    .all(collection, ref) as { edition: BookEdition; num: number; part: string | null }[];
+  return rows.map((r) => (r.part ? { e: r.edition, n: r.num, p: r.part } : { e: r.edition, n: r.num }));
+}
+
+/** The records a printed book's number covers (null when this corpus has no book numbers). */
+export function findByBookNumber(q: BookQuery): BookHit[] | null {
+  if (!hasBookTable()) return null;
+  const cols = q.collection ? [q.collection] : [...BOOK_COLLECTIONS];
+  const rows = corpus()
+    .prepare(
+      `SELECT b.collection, b.ref, b.part FROM hadith_book b JOIN hadith h ON h.collection = b.collection AND h.ref = b.ref
+       WHERE b.collection IN (${cols.map(() => "?").join(",")}) AND b.edition = ? AND b.num = ?
+       GROUP BY b.collection, b.ref ORDER BY b.collection = 'bukhari' DESC, h.seq`,
+    )
+    .all(...cols, q.edition, q.num) as { collection: BookCollection; ref: string; part: string | null }[];
+  return rows.map((r) => ({ collection: r.collection, ref: r.ref, part: r.part }));
 }
