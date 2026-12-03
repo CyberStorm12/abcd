@@ -9,6 +9,8 @@ import { SETUP_VERSION } from "./setup";
 import type { Pause } from "./settings";
 import { addDays, parseYmd, ymdKey } from "./time";
 import { madeUp, qadaOf } from "./qada";
+// the automatic qada count
+import { qadaAfterTick, qadaAfterUntick, qadaAnswered, qadaOnFront, qadaPutBack, qadaSwitched, qadaTakenBack, qadaUnanswered, type QadaAnswer } from "./qada-auto";
 // who the phone is set up for
 import { applyForWhom, type ForWhom, type PresetWas } from "./for-whom";
 // the khatm plan
@@ -49,8 +51,9 @@ export type AppState = {
   /** The private make-up (qada) counter (qada.ts): on this device only, never sent anywhere. */
   qada?: Qada;
   /**
-   * The prayer days the app was in front on, while the automatic qada count runs (qada-auto.ts; the last 40):
-   * a day over that isn't here is asked about, never counted by itself. This device's own: not in the backup.
+   * The prayer days the app was in front on, while the automatic qada count runs (qada-auto.ts; the last 40),
+   * and the days its question was answered "যোগ করুন" for: a day over that isn't here is asked about, never
+   * counted by itself. This device's own: not in the backup.
    */
   openedDays?: string[];
   /* ── end of reminder control ── */
@@ -109,7 +112,7 @@ export type Qada = {
   /** show when, at that pace, the rest would be made up */
   estimate: boolean;
   /* ── the automatic count (qada-auto.ts); a state saved before it has none of these: qadaOf fills them ── */
-  /** "টিক না দেওয়া নামাজ নিজে থেকে যোগ হবে": on when the counter is turned on, until turned off */
+  /** "টিক না দেওয়া নামাজ নিজে থেকে যোগ হবে": on unless the person turned it off (it counts only while the counter is on) */
   auto?: boolean;
   /** when the automatic count began (epoch ms): no prayer whose time began earlier is ever added; null: never */
   since?: number | null;
@@ -153,14 +156,19 @@ function fresh(): AppState {
     speak: false,
     // no khatm plan until one is started (khatm.ts)
     khatm: null,
-    // a new state needs no migration: choosing a place sets the Hijri adjustment (settings-parts.tsx placeDefaults)
-    migrated: 1,
+    // a new state needs no migration: choosing a place sets the Hijri adjustment (settings-parts.tsx placeDefaults),
+    // and a counter turned on later begins its automatic count then (qada-auto.ts qadaSwitched)
+    migrated: 2,
   };
 }
+
+/** The state's text as this tab last read or wrote it: another tab's write since shows as a difference (qadaFront). */
+let lastRaw: string | null = null;
 
 function load(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
+    lastRaw = raw;
     if (raw) {
       const loaded = filled(JSON.parse(raw) as AppState);
       const s = migrate(loaded);
@@ -191,18 +199,26 @@ export function filled(parsed: Partial<AppState>): AppState {
 /**
  * One-time changes to state saved by an older version. 1: in Bangladesh the Hijri months usually begin
  * a day after Umm al-Qura, and the adjustment was hard to find, so a place there still on the default 0
- * gets −1 (choosing a place sets it now: settings-parts.tsx placeDefaults).
+ * gets −1 (choosing a place sets it now: settings-parts.tsx placeDefaults). 2: the make-up counter gets the
+ * automatic count's parts (qada.ts qadaOf): its switch on; a counter that is on begins the count at `now`,
+ * this version's first run, so nothing from before it is ever added; one that is off, once it is turned on.
  */
-export function migrate(s: AppState): AppState {
-  if ((s.migrated ?? 0) >= 1) return s;
-  const tz = s.settings.place?.tz;
-  const bd = (tz === "Asia/Dhaka" || tz === "Asia/Dacca") && s.settings.hijriAdjust === 0;
-  return { ...s, migrated: 1, settings: bd ? { ...s.settings, hijriAdjust: -1 } : s.settings };
+export function migrate(s: AppState, now: number = Date.now()): AppState {
+  let out = s;
+  if ((out.migrated ?? 0) < 1) {
+    const tz = out.settings.place?.tz;
+    const bd = (tz === "Asia/Dhaka" || tz === "Asia/Dacca") && out.settings.hijriAdjust === 0;
+    out = { ...out, migrated: 1, settings: bd ? { ...out.settings, hijriAdjust: -1 } : out.settings };
+  }
+  if ((out.migrated ?? 0) < 2) out = { ...out, migrated: 2, ...(out.qada === undefined ? {} : { qada: qadaOf(out.qada, now) }) };
+  return out;
 }
 
 function persist(s: AppState) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    const raw = JSON.stringify(s);
+    localStorage.setItem(KEY, raw);
+    lastRaw = raw;
   } catch {
     /* private mode */
   }
@@ -287,7 +303,10 @@ export async function toggleTrack(day: string, prayer: PrayerName) {
   const tracks: AppState["tracks"] = {};
   for (const k of keys) tracks[k] = s.tracks[k];
   tracks[day] = nextList;
-  update((st) => ({ ...st, tracks }));
+  // the automatic qada count (qada-auto.ts) follows a tick given or taken away later, for a day already settled:
+  // a tick takes back the one it added, a tick taken away adds it as the settle would have
+  const qada = done ? qadaAfterTick(s.qada, day, prayer) : qadaAfterUntick({ ...s, tracks }, day, prayer, new Date());
+  update((st) => ({ ...st, tracks, ...(qada ? { qada } : {}) }));
   if (IS_APP) {
     appHook?.(); // drops the "time is running out" reminder for a ticked prayer
     return;
@@ -358,31 +377,34 @@ export async function toggleDone(day: string, key: string) {
 const PAUSED_DAYS_KEPT = 14;
 
 /**
- * The noted paused days after setting `pause` on `today` (the local date): a new pause from today, a
- * change to the one going on (from when it began), or (null, or a last day already past) the one going on
- * ended now, so it was paused until yesterday. Only the last two weeks are kept.
+ * The noted paused days after setting `pause` on `today` (the local date), in prayer day `day` (prayer.ts
+ * prayerDayOf: before Fajr, the day before; the days are prayer days, as the ticks are): a new pause from
+ * that day, a change to the one going on (from when it began), or (null, or a last day already past) the one
+ * going on ended now. A day with a pause in it, however short, is a paused day: the one it began on, and the
+ * one it ended on, so that neither the week strip nor the automatic qada count (qada-auto.ts) counts a
+ * prayer of it as missed. Only the last two weeks are kept.
  */
-export function pausedDaysAfter(was: PausedDays[] | undefined, pause: Pause | null, today: string): PausedDays[] {
+export function pausedDaysAfter(was: PausedDays[] | undefined, pause: Pause | null, today: string, day: string = today): PausedDays[] {
   const list = Array.isArray(was) ? was : [];
   const last = list[list.length - 1];
   const going = last && last.until >= today ? last : null;
   const out = going ? list.slice(0, -1) : [...list];
-  const yesterday = ymdKey(addDays(parseYmd(today), -1));
-  if (pause && pause.until >= today) out.push({ from: going ? going.from : today, until: pause.until });
-  else if (going && going.from <= yesterday) out.push({ from: going.from, until: yesterday });
+  if (pause && pause.until >= today) out.push({ from: going ? going.from : day, until: pause.until });
+  else if (going && going.from <= day) out.push({ from: going.from, until: day });
   const keep = ymdKey(addDays(parseYmd(today), -PAUSED_DAYS_KEPT));
   return out.filter((p) => p.until >= keep);
 }
 
 /**
- * Pauses the reminders through `pause.until`, changes the pause going on, or (null) ends it now. Every
- * channel follows at once: the phone's reminders are arranged again, the website's server is told.
+ * Pauses the reminders through `pause.until`, changes the pause going on, or (null) ends it now; `day`: the
+ * prayer day it is (pausedDaysAfter). Every channel follows at once: the phone's reminders are arranged
+ * again, the website's server is told.
  */
-export function setPause(pause: Pause | null, today: string) {
+export function setPause(pause: Pause | null, today: string, day: string = today) {
   update((s) => ({
     ...s,
     settings: { ...s.settings, pause: pause && pause.until >= today ? pause : null },
-    pauses: pausedDaysAfter(s.pauses, pause, today),
+    pauses: pausedDaysAfter(s.pauses, pause, today, day),
   }));
   void syncProfile();
 }
@@ -398,6 +420,68 @@ export function updateQada(fn: (q: Qada) => Qada) {
 /** "+১ আদায় করেছি" for one prayer (or fast) on `today`, or (−1) that tap taken back. */
 export function qadaMadeUp(kind: QadaKind, today: string, step: 1 | -1 = 1) {
   updateQada((q) => madeUp(q, kind, today, step));
+}
+
+/* the automatic count (qada-auto.ts): all on this device, never sent */
+
+/** What is stored, when another tab changed it since this one read it: a count is never made from an older state. */
+function readAgain() {
+  try {
+    if (state && localStorage.getItem(KEY) !== lastRaw) {
+      state = load();
+      listeners.forEach((l) => l());
+    }
+  } catch {
+    /* storage unavailable: this tab's own state */
+  }
+}
+
+/**
+ * The app is in front (components/app-shell.tsx: on loading, on coming back, and each minute while it stays,
+ * so Fajr passing while it is open counts): the prayer day is noted as one the app was opened on, and the days
+ * over are settled. Starts from what is stored, in case another tab changed it since this one read it; writes
+ * only when something changes.
+ */
+export function qadaFront(now: Date = new Date()) {
+  readAgain();
+  const next = qadaOnFront(getAppState(), now);
+  if (next) update((s) => ({ ...s, ...next }));
+}
+
+/** The counter's switch (`on`) or "টিক না দেওয়া নামাজ নিজে থেকে যোগ হবে" (`auto`) turned on or off (qada-auto.ts qadaSwitched). */
+export function setQadaSwitch(patch: { on?: boolean; auto?: boolean }, now: Date = new Date()) {
+  update((s) => ({ ...s, ...qadaSwitched(s, patch, now) }));
+}
+
+/**
+ * The question about the days the app wasn't opened on, answered: "যোগ করুন" (true) or "যোগ করবেন না"; what
+ * the answer did, for "ফেরান" (unanswerQada), or null when no question waits (another tab answered it).
+ */
+export function answerQada(yes: boolean, now: Date = new Date()): QadaAnswer | null {
+  readAgain();
+  const done = qadaAnswered(getAppState(), yes, now);
+  if (!done) return null;
+  update((s) => ({ ...s, qada: done.qada, openedDays: done.openedDays }));
+  return done.answer;
+}
+
+/** "ফেরান" after answering: what the answer did taken back, and the question asked again. */
+export function unanswerQada(answer: QadaAnswer, now: Date = new Date()) {
+  readAgain();
+  update((s) => ({ ...s, ...qadaUnanswered(s, answer, now) }));
+}
+
+/** "বাদ দিন" on one prayer the count added on `day`: one less, and off the list. Whether its count went down (none stays none). */
+export function takeBackQada(day: string, prayer: PrayerName): boolean {
+  const q = qadaOf(getAppState().qada);
+  const next = qadaTakenBack(q, day, prayer);
+  update((s) => ({ ...s, qada: next }));
+  return (next.left[prayer] ?? 0) < (q.left[prayer] ?? 0);
+}
+
+/** "ফেরান": that take back undone; one more again only if it made one less (`lowered`). */
+export function putBackQada(day: string, prayer: PrayerName, lowered = true) {
+  update((s) => ({ ...s, qada: qadaPutBack(qadaOf(s.qada), day, prayer, lowered) }));
 }
 
 /* ───────────── listening: the reader's reciter and how it goes on ───────────── */

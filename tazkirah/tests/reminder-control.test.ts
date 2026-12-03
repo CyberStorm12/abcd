@@ -119,16 +119,19 @@ test("the pause's words and days: neutral, today included", () => {
   assert.equal(localToday(settings(), new Date("2026-12-01T18:30:00Z")), "2026-12-02");
 });
 
-test("the paused days are noted for the week strip: from the day a pause began to its end, or to yesterday when ended early", () => {
+test("the paused days are noted for the week strip: from the day a pause began to its end, or to the day it was ended on", () => {
   const p = (until: string) => ({ until, scope: "salah" as const });
   const started = pausedDaysAfter(undefined, p("2026-12-07"), "2026-12-01");
   assert.deepEqual(started, [{ from: "2026-12-01", until: "2026-12-07" }]);
   // made longer, or the scope changed: from when it began
   assert.deepEqual(pausedDaysAfter(started, p("2026-12-10"), "2026-12-03"), [{ from: "2026-12-01", until: "2026-12-10" }]);
-  // ended on the 4th: paused until the 3rd
-  assert.deepEqual(pausedDaysAfter(started, null, "2026-12-04"), [{ from: "2026-12-01", until: "2026-12-03" }]);
-  // ended the day it began: nothing was paused
-  assert.deepEqual(pausedDaysAfter(started, null, "2026-12-01"), []);
+  // ended on the 4th: the 4th had a pause in it too
+  assert.deepEqual(pausedDaysAfter(started, null, "2026-12-04"), [{ from: "2026-12-01", until: "2026-12-04" }]);
+  // ended the day it began: that day was paused
+  assert.deepEqual(pausedDaysAfter(started, null, "2026-12-01"), [{ from: "2026-12-01", until: "2026-12-01" }]);
+  // the days are prayer days: begun or ended before Fajr, on the day before
+  assert.deepEqual(pausedDaysAfter(undefined, p("2026-12-07"), "2026-12-02", "2026-12-01"), started);
+  assert.deepEqual(pausedDaysAfter(started, null, "2026-12-04", "2026-12-03"), [{ from: "2026-12-01", until: "2026-12-03" }]);
   // a new pause after one that ran its course
   const two = pausedDaysAfter([{ from: "2026-11-20", until: "2026-11-22" }], p("2026-12-02"), "2026-12-01");
   assert.deepEqual(two, [

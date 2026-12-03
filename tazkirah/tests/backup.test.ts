@@ -22,6 +22,9 @@ const dhaka = { lat: 23.8103, lng: 90.4125, label: "ঢাকা", tz: "Asia/Dha
 /** 15:30 on Thursday 3 December 2026 in Dhaka. */
 const NOW = new Date("2026-12-03T09:30:00Z");
 
+/** When the automatic qada count began, in the state backed up. */
+const SINCE = Date.UTC(2026, 10, 1);
+
 /** A state with something in every field a backup keeps, each as the store reads it. */
 function full(): AppState {
   return {
@@ -52,7 +55,16 @@ function full(): AppState {
     screen: "salah",
     done: { "2026-12-03": ["quran"] },
     pauses: [{ from: "2026-11-01", until: "2026-11-03" }],
-    qada: qadaOf({ on: true, left: { fajr: 120, fast: 10 }, log: { "2026-12-02": { salah: 2 } }, estimate: true }),
+    // its automatic count running since 1 November, with a day it added
+    qada: qadaOf({
+      on: true,
+      left: { fajr: 120, asr: 3, fast: 10 },
+      log: { "2026-12-02": { salah: 2 } },
+      estimate: true,
+      since: SINCE,
+      settled: "2026-12-02",
+      added: { "2026-12-01": ["asr"] },
+    }),
     alarm: alarmPrefs({ fajr: { on: true, base: "fajr", offset: 10 }, sehri: { on: true } }),
     quiet: quietPrefs({ on: { dhuhr: true, jumuah: true }, minutes: { prayer: 20, jumuah: 60 }, dnd: false }),
     sayTitle: "first",
@@ -116,7 +128,7 @@ test("restoring puts the backup in place of this device's, keeping the device's 
   const backup = readBackup(makeBackup(full(), NOW));
   assert.ok(backup.ok);
   const here = other();
-  const s = restoredState(here, backup.backup);
+  const s = restoredState(here, backup.backup, NOW);
   // the device's own stay: its key, notifications, email, and how far its setup went
   assert.equal(s.id, here.id);
   assert.equal(s.push, true);
@@ -130,7 +142,8 @@ test("restoring puts the backup in place of this device's, keeping the device's 
   assert.deepEqual(s.settings, was.settings);
   assert.deepEqual(s.bookmarks, was.bookmarks);
   assert.deepEqual(s.tracks, was.tracks);
-  assert.deepEqual(s.qada, was.qada);
+  // the automatic qada count begins again at the restore: no day before it is counted from the file's ticks
+  assert.deepEqual(s.qada, { ...was.qada, since: NOW.getTime() });
   assert.deepEqual(s.alarm, was.alarm);
   assert.deepEqual(s.presetWas, was.presetWas);
   assert.equal(s.forWhom, "parent");
@@ -140,14 +153,14 @@ test("restoring puts the backup in place of this device's, keeping the device's 
   // and the same again from that state: nothing is lost on a second round
   const again = readBackup(makeBackup(s, NOW));
   assert.ok(again.ok);
-  assert.deepEqual(restoredState(here, again.backup), s);
+  assert.deepEqual(restoredState(here, again.backup, NOW), s);
 });
 
 test("what a backup lacks comes back as a new state has it", () => {
   const r = readBackup(file({ settings: { deeds: ["salah"], place: dhaka } }));
   assert.ok(r.ok);
   const here = { ...other(), theme: "dark" as const, bookmarks: ["q:1:1"], recite: true, screen: "all" as const, forWhom: "parent" as const };
-  const s = restoredState(here, r.backup);
+  const s = restoredState(here, r.backup, NOW);
   assert.deepEqual(s.settings, { ...DEFAULT_SETTINGS, deeds: ["salah"], place: dhaka, hijriAdjust: -1 }, "Bangladesh's Hijri day, as for an older state");
   assert.equal(s.theme, "system");
   assert.deepEqual(s.bookmarks, []);
@@ -157,7 +170,7 @@ test("what a backup lacks comes back as a new state has it", () => {
   assert.equal(s.recite, false);
   assert.equal(s.screen, undefined);
   assert.equal(s.forWhom, undefined);
-  assert.equal(s.migrated, 1);
+  assert.equal(s.migrated, 2);
   assert.equal(s.id, here.id);
 });
 

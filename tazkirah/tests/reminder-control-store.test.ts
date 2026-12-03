@@ -81,7 +81,7 @@ test("a pause is set, changed and ended at once, its days noted, and the server 
   assert.deepEqual(getAppState().pauses, [{ from: "2026-12-01", until: "2026-12-05" }]);
   setPause(null, "2026-12-03");
   assert.equal(getAppState().settings.pause, null);
-  assert.deepEqual(getAppState().pauses, [{ from: "2026-12-01", until: "2026-12-02" }]);
+  assert.deepEqual(getAppState().pauses, [{ from: "2026-12-01", until: "2026-12-03" }], "the day it was ended on had a pause in it");
   // a last day already past ends it as well
   setPause({ until: "2026-12-06", scope: "all" }, "2026-12-04");
   setPause({ until: "2026-12-03", scope: "all" }, "2026-12-05");

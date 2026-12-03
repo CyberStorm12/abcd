@@ -11,6 +11,7 @@ import { zoneFormat } from "@/lib/time";
 import { bn, bnClock } from "@/lib/bn";
 import { Channels, DeedPicker, PauseRow, PlacePicker, TonePicker, deedCostLine, type ToneExample } from "./settings-parts";
 import { QadaSettings } from "./qada";
+import { localToday } from "@/lib/pause";
 import { alarmPrefs } from "@/lib/wake-plan";
 import dynamic from "next/dynamic";
 import { IS_APP } from "@/lib/target";
@@ -273,7 +274,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
       </Section>
 
       <Section id="qada" title="কাযা হিসাব">
-        <QadaSettings app={app} />
+        <QadaSettings app={app} today={localToday(s, new Date())} />
       </Section>
 
       <Section id="history" title={IS_APP ? "আগামী রিমাইন্ডার" : "পাঠানো রিমাইন্ডার"}>

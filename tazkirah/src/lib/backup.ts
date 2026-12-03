@@ -5,7 +5,8 @@
  * the paused days, the make-up counts, the alarm, silence, audio and full-screen choices, the reciter and
  * the listening choices, the theme, who the phone is set up for, and the khatm plan with its paras read.
  * Never the device's own: its random key on the server, its push subscription, its email and whether that
- * is verified, how far its setup went, or what was opened on it. Reading one back checks all of it: the
+ * is verified, how far its setup went, or what was opened on it (the phone maker's page, the days the app
+ * was opened for the automatic qada count). Reading one back checks all of it: the
  * format and its version, then every field through the same reading the store gives it (sanitizeSettings,
  * alarmPrefs, quietPrefs, qadaOf, reciterOf, listenPrefs, presetWasOf, khatmOf), anything missing filled
  * in as a new state has it (store.ts filled), and migrate. A file that isn't one, or is damaged, is refused
@@ -17,6 +18,8 @@ import type { PrayerName } from "@/content/deeds";
 import { alarmPrefs } from "./wake-plan";
 import { quietPrefs } from "./quiet-plan";
 import { qadaOf } from "./qada";
+import { openedWith, qadaRestored, qadaRunsAt } from "./qada-auto";
+import { prayerDayOf } from "./prayer";
 import { reciterOf } from "./recitation";
 import { listenPrefs } from "./listen-plan";
 import { forWhomOf, presetWasOf } from "./for-whom";
@@ -181,12 +184,20 @@ export function backupPreview(b: Backup): { date: Date; place: string | null; de
 }
 
 /**
- * The state after restoring `b` on this device: what the backup holds replaces this device's (what it
- * lacks comes back as a new state has it), while the device's own stays: its key, notifications, email,
- * how far its setup went, the maker's page opened on it, and anything a backup doesn't hold. Then migrate.
+ * The state after restoring `b` on this device at `now`: what the backup holds replaces this device's (what
+ * it lacks comes back as a new state has it), while the device's own stays: its key, notifications, email,
+ * how far its setup went, the maker's page and the days the app was opened on it, and anything a backup
+ * doesn't hold. Then migrate. The automatic qada count, if it runs, begins again at `now`: the ticks the
+ * file brings may lack later ones, so no day before the restore is counted from them, and no day already
+ * settled, on this device or in the file, is looked at again (qada-auto.ts qadaRestored); and the app is in
+ * front for the restore, so its prayer day is noted as opened (as qadaOnFront notes it).
  */
-export function restoredState(current: AppState, b: Backup): AppState {
+export function restoredState(current: AppState, b: Backup, now: Date = new Date()): AppState {
   const own: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(current)) if (!has(KEPT, k)) own[k] = v;
-  return migrate(filled({ ...(own as Partial<AppState>), ...b.state }));
+  const s = migrate(filled({ ...(own as Partial<AppState>), ...b.state }), now.getTime());
+  if (s.qada === undefined) return s;
+  const qada = qadaRestored(current.qada, s.qada, now);
+  const day = qadaRunsAt(qada, now) && s.settings.place ? ymdKey(prayerDayOf(s.settings, now)) : null;
+  return { ...s, qada, ...(day ? { openedDays: openedWith(s.openedDays, day) } : {}) };
 }

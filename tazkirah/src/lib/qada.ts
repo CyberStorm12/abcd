@@ -31,8 +31,11 @@ export const QADA_ADDED_DAYS = 30;
 /** A run of pending days is kept only this long (a few years, prayer by prayer); the runs themselves, at most this many. */
 const RUN_DAYS_MAX = 3660;
 const RUNS_MAX = 200;
-/** Before any version of the app could have set it: a `since` earlier than this is no moment the count began. */
-const SINCE_MIN = Date.UTC(2024, 0, 1);
+/**
+ * The automatic count came with the version of December 2026: a `since` earlier than this is no moment it
+ * began, and a clock that reads earlier is wrong (one reset to a default date), so the count waits for it.
+ */
+export const SINCE_MIN = Date.UTC(2026, 10, 1);
 
 /** Real prayers, each once, in the day's order; null when there are none. */
 function prayersOf(v: unknown): PrayerName[] | null {
@@ -73,9 +76,11 @@ function addedOf(v: unknown): Record<string, PrayerName[]> {
 
 /**
  * The counter as kept, or off and empty: whatever an older or broken state holds. The automatic count's parts
- * a state lacks (one saved before it) or holds broken: its switch on only if the counter is on; its moment
- * `now` (this version's first run: nothing earlier is ever added) while both are on, else none until they are
- * turned on; a moment still to come (a clock set wrong) is now; nothing settled, added or pending.
+ * a state lacks (one saved before it) or holds broken: its switch on (the owner's choice: on unless the person
+ * turned it off, which then stays off; it counts only while the counter is on too); its moment `now` (this
+ * version's first run: nothing earlier is ever added) while both are on, else none until they are turned on;
+ * nothing settled, added or pending. A moment kept is never moved: while the clock reads earlier (set back,
+ * or one that was ahead when the count began), the count waits (qada-auto.ts).
  */
 export function qadaOf(v: unknown, now: number = Date.now()): QadaState {
   const q = record(v);
@@ -92,9 +97,9 @@ export function qadaOf(v: unknown, now: number = Date.now()): QadaState {
     if (salah || fast) log[day] = { ...(salah ? { salah } : {}), ...(fast ? { fast } : {}) };
   }
   const on = q.on === true;
-  const auto = typeof q.auto === "boolean" ? q.auto : on;
+  const auto = typeof q.auto === "boolean" ? q.auto : true;
   const given = typeof q.since === "number" && Number.isFinite(q.since) && q.since >= SINCE_MIN ? Math.floor(q.since) : null;
-  const since = given !== null ? Math.min(given, now) : on && auto ? now : null;
+  const since = given ?? (on && auto && now >= SINCE_MIN ? now : null);
   return {
     on,
     left,

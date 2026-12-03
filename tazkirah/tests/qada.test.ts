@@ -17,12 +17,16 @@ import {
 const q = (left: Qada["left"], log: Qada["log"] = {}, more: Partial<Qada> = {}): Qada => ({ on: true, left, log, estimate: false, ...more });
 
 test("the counter as kept: off and empty unless the user turned it on and typed numbers", () => {
-  assert.deepEqual(qadaOf(undefined), { on: false, left: {}, log: {}, estimate: false });
+  // the automatic count's parts (qada-auto.ts): its switch on unless turned off (it counts only with the
+  // counter on), no moment while the counter is off, nothing settled, added or asked
+  const none = { auto: true, since: null, settled: null, added: {}, pending: [] };
+  assert.deepEqual(qadaOf(undefined), { on: false, left: {}, log: {}, estimate: false, ...none });
   assert.deepEqual(qadaOf({ on: "yes", left: { fajr: -3, dhuhr: 2.5, asr: "7", witr: 4, fast: 30, isha: 0 } }), {
     on: false,
     left: { fast: 30 },
     log: {},
     estimate: false,
+    ...none,
   });
   assert.equal(qadaOf({ left: { fajr: 10 ** 9 } }).left.fajr, QADA_MAX);
   assert.deepEqual(qadaOf({ on: true, log: { "2026-12-01": { salah: 3, fast: -1 }, bad: { salah: 1 }, "2026-12-02": { salah: 0 } } }).log, {

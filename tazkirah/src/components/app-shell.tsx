@@ -6,7 +6,7 @@ import { IS_APP } from "@/lib/target";
 import { useEffect, useRef } from "react";
 import { IconAmal, IconMoon, IconMushaf, IconScroll, IconSearch, IconSun, IconToday } from "./icons";
 import { Mark } from "./ornament";
-import { applyTheme, needsSetup, update, useAppState } from "@/lib/store";
+import { applyTheme, needsSetup, qadaFront, update, useAppState } from "@/lib/store";
 
 const TABS = [
   { href: "/", label: "আজ", Icon: IconToday },
@@ -110,6 +110,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // web push: once per load, check that reminders can still arrive (permission, subscription, server key)
     void import("@/lib/push").then((m) => m.checkPush()).catch(() => {});
   }, [router]);
+
+  // the automatic qada count (lib/qada-auto.ts) while the app is in front: on loading, on coming back, and each
+  // minute while it stays, so Fajr passing while it is open settles the day just over (writes only on a change)
+  useEffect(() => {
+    const front = () => {
+      if (document.visibilityState === "visible") qadaFront();
+    };
+    front();
+    const t = setInterval(front, 60_000);
+    document.addEventListener("visibilitychange", front);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", front);
+    };
+  }, []);
 
   // Android's back button: back through the pages, and out of the app (to the background) from the first one.
   // The setup handles it itself (onboarding.tsx); every listener hears each press.

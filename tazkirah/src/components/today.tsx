@@ -27,6 +27,7 @@ import { EnglishToggleText } from "./client-bits";
 import { excerptQuote } from "./reminder-view";
 import { RamadanCard } from "./ramadan";
 import { QadaHome } from "./qada";
+import { qadaHeadsUp } from "@/lib/qada-auto";
 import { ReadLink } from "./quran-reader";
 import { isAyah } from "./quran-index";
 import { DUA_HREF, HomeDuaRows } from "./dua-links";
@@ -251,7 +252,7 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
           <button
             type="button"
             className="inline-flex min-h-12 items-center font-medium text-green-2 underline underline-offset-2"
-            onClick={() => setPause(null, todayKey)}
+            onClick={() => setPause(null, todayKey, dayKey)}
           >
             এখনই চালু করুন
           </button>
@@ -294,7 +295,13 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
               <span className="font-semibold text-ink tabular-nums">{bnTime(fastAhead.sehri, tz)}</span>
             </p>
           )}
-          {late && <p className="border-t border-rule gutter-5 py-2 text-[0.95rem] text-ink-2">ফজরের আগ পর্যন্ত গতকালের ওয়াক্তে টিক দেওয়া যাবে।</p>}
+          {late && (
+            <p className="border-t border-rule gutter-5 py-2 text-[0.95rem] text-ink-2">
+              ফজরের আগ পর্যন্ত গতকালের ওয়াক্তে টিক দেওয়া যাবে।
+              {/* the automatic qada count (lib/qada-auto.ts), only while some of them would be added */}
+              {qadaHeadsUp(app, dayKey, now) ? " টিক না দিলে ফজরের পর এগুলো কাযার হিসাবে যোগ হবে।" : ""}
+            </p>
+          )}
           <ul className="grid grid-cols-5 border-t border-rule @max-2xs:grid-cols-1">
             {PRAYERS.map((p) => {
               const started = times[p] <= now;
@@ -357,7 +364,7 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
 
       <NextReminders app={app} next={next} todays={todays} now={now} tz={tz} paused={Boolean(pause)} />
 
-      <QadaHome app={app} today={todayKey} />
+      <QadaHome app={app} today={todayKey} day={dayKey} />
 
       <WeekStrip app={app} today={today} prayerDay={dayKey} times={times} now={now} />
 

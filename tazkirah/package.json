@@ -1,6 +1,6 @@
 {
   "name": "tazkirah",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "private": true,
   "description": "তাযকিরাহ — কুরআন ও হাদিসের সরাসরি উদ্ধৃতি দিয়ে আমলের রিমাইন্ডার",
   "scripts": {

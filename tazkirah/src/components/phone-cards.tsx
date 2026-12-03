@@ -20,6 +20,7 @@ import { openExactAlarmSettings } from "@/lib/local-notify";
 import { ReminderOverlay } from "@/lib/overlay";
 import { screenChoice } from "@/lib/notify-plan";
 import { IconMoon, IconSun } from "./icons";
+import { useJumpTarget } from "./jump-target";
 
 /** The style of an action that opens a phone setting (as app-notify-ui.tsx's). */
 const SUB = "btn btn-quiet !px-3.5";
@@ -36,18 +37,6 @@ function useOnVisible(check: () => void) {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-}
-
-/**
- * A jump to this card from another page ("/amal#alarm": the Ramadan card) or a quick link: the card comes
- * after the page's first paint, later than the browser looks for it, so once it is there it scrolls into view.
- */
-function useJumpTarget(id: string, ready: boolean) {
-  useEffect(() => {
-    if (!ready || window.location.hash !== `#${id}`) return;
-    const t = setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "start" }), 60);
-    return () => clearTimeout(t);
-  }, [id, ready]);
 }
 
 /** "বৃহঃ ৩ ডিসে, ভোর ৫:১৫": when an alarm rings next, where the user lives. */

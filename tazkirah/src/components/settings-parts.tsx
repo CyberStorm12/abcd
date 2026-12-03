@@ -5,14 +5,14 @@ import dynamic from "next/dynamic";
 import { IS_APP } from "@/lib/target";
 import { CATEGORY_LABELS, DEEDS, type Deed, type DeedCategory, type PrayerName } from "@/content/deeds";
 import { PLACES, type PlaceOption } from "@/content/places";
-import { METHODS, dayTimes, methodOf, timeSettings } from "@/lib/prayer";
+import { METHODS, dayTimes, methodOf, prayerDayOf, timeSettings } from "@/lib/prayer";
 import { chosenPrayers, FOLLOW_UP_MIN, typicalDay } from "@/lib/schedule";
 import { PRAYERS, PRAYER_BN, dateKey, type Pause, type Settings, type Tone } from "@/lib/settings";
 import { getAppState, setPause, syncProfile, update, updateSettings, type AppState } from "@/lib/store";
 import { coversScreen } from "@/lib/notify-plan";
 import { PAUSE_DAYS, PAUSE_MAX_DAYS, PAUSE_SCOPE_BN, activePause, dayMonthBn, localToday, pauseUntil } from "@/lib/pause";
 import { enablePush, disablePush, PUSH_MESSAGES, isIos, isStandalone } from "@/lib/push";
-import { ymdIn } from "@/lib/time";
+import { ymdIn, ymdKey } from "@/lib/time";
 import { BN_WEEKDAYS, bn, bnClock, bnTime } from "@/lib/bn";
 import { IconBell, IconCheck, IconMail, IconPin } from "./icons";
 import { DeedOptions, deedLine } from "./deed-options";
@@ -73,15 +73,17 @@ export function deedCostLine(settings: Settings, screen: { overlay?: boolean; sc
  */
 export function PauseRow({ settings, sehriAlarm = false }: { settings: Settings; sehriAlarm?: boolean }) {
   const today = localToday(settings, new Date());
+  // the prayer day it is (before Fajr, yesterday's): the paused days are noted by it (store.ts pausedDaysAfter)
+  const day = ymdKey(prayerDayOf(settings, new Date()));
   const active = activePause(settings.pause, today);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Pause["scope"]>(active?.scope ?? "salah");
   const scope = active?.scope ?? picked;
   const last = pauseUntil(today, PAUSE_MAX_DAYS);
-  const pauseTo = (until: string) => setPause({ until, scope }, today);
+  const pauseTo = (until: string) => setPause({ until, scope }, today, day);
   const chooseScope = (s: Pause["scope"]) => {
     setPicked(s);
-    if (active) setPause({ ...active, scope: s }, today);
+    if (active) setPause({ ...active, scope: s }, today, day);
   };
   return (
     <div id="pause" className="leaf mb-6 !shadow-none">
@@ -96,7 +98,7 @@ export function PauseRow({ settings, sehriAlarm = false }: { settings: Settings;
         </div>
         <span className="flex flex-wrap gap-2">
           {active && (
-            <button type="button" className="btn btn-quiet !px-3.5" onClick={() => setPause(null, today)}>
+            <button type="button" className="btn btn-quiet !px-3.5" onClick={() => setPause(null, today, day)}>
               এখনই চালু করুন
             </button>
           )}

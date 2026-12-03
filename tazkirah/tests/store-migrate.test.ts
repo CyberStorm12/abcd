@@ -40,7 +40,7 @@ test("a saved state in Bangladesh still on the default Hijri date moves a day ba
   const { migrate } = await import("@/lib/store");
   const s = migrate({ ...old({ place: dhaka, hijriAdjust: 0 }), migrated: 0 });
   assert.equal(s.settings.hijriAdjust, -1);
-  assert.equal(s.migrated, 1);
+  assert.equal(s.migrated, 2);
   // done once: a later choice of 0 stays
   const again = { ...s, settings: { ...s.settings, hijriAdjust: 0 } };
   assert.equal(migrate(again), again);
@@ -58,7 +58,7 @@ test("other saved states keep their Hijri date", async () => {
     const s = migrate(before);
     assert.equal(s.settings.hijriAdjust, adjust);
     assert.equal(s.settings, before.settings, "the settings object is kept, so nothing is synced");
-    assert.equal(s.migrated, 1);
+    assert.equal(s.migrated, 2);
   }
 });
 
@@ -67,10 +67,10 @@ test("loading a 1.0.9 state applies the migration and saves it", async () => {
   const { getAppState } = await import("@/lib/store");
   const s = getAppState();
   assert.equal(s.settings.hijriAdjust, -1);
-  assert.equal(s.migrated, 1);
+  assert.equal(s.migrated, 2);
   assert.equal(s.onboarded, true);
   assert.deepEqual(s.settings.deeds, ["salah"]);
   const stored = JSON.parse(saved.get("tazkirah:v1") ?? "{}") as AppState;
   assert.equal(stored.settings.hijriAdjust, -1);
-  assert.equal(stored.migrated, 1);
+  assert.equal(stored.migrated, 2);
 });

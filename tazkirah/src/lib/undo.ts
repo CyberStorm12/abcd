@@ -46,10 +46,11 @@ const APP_SLOTS: Record<string, Slot> = {
   loud: own("loud"),
   alarm: own("alarm"),
   quiet: own("quiet"),
-  // the make-up counter's two switches, never its counts
+  // the make-up counter's switches (the counter, the estimate, "টিক না দেওয়া নামাজ নিজে থেকে যোগ হবে"), never its
+  // counts; put back as they were, with the automatic count's moment kept as it is (qada-auto.ts qadaSwitched)
   qadaOn: {
-    read: (s) => ({ on: s.qada?.on, estimate: s.qada?.estimate }),
-    write: (s, v) => (s.qada ? { ...s, qada: { ...s.qada, ...(v as { on?: boolean; estimate?: boolean }) } } : s),
+    read: (s) => ({ on: s.qada?.on, estimate: s.qada?.estimate, auto: s.qada?.auto }),
+    write: (s, v) => (s.qada ? { ...s, qada: { ...s.qada, ...(v as { on?: boolean; estimate?: boolean; auto?: boolean }) } } : s),
     server: false,
   },
   // the paused days the week strip greys go with the pause (Settings.pause)
