@@ -11,7 +11,8 @@ import { bn } from "@/lib/bn";
 
 /** This version's new things, a plain line each; `app`: only in the Android app. Checked at each release. */
 const WHATS_NEW: { line: string; app?: boolean }[] = [
-  { line: "কাযা হিসাব চালু থাকলে টিক না দেওয়া নামাজ পরদিন ফজরের পর নিজে থেকে যোগ হয়; প্রতিটি দেখে বাদ দেওয়া যায়, চাইলে এটি বন্ধও রাখা যায়।" },
+  { line: "ভয়েসে বলুন: মাইক চাপুন, বাংলায় বা ইংরেজিতে বলুন কী চান। অ্যাপ উত্তর দেখায় ও মুখে বলে।", app: true },
+  { line: "রিমাইন্ডার বন্ধ রাখার মতো বড় কাজের আগে জিজ্ঞেস করে নেয়।", app: true },
 ];
 
 export function AboutVersion({ webVersion }: { webVersion: string }) {
@@ -37,17 +38,24 @@ export function AboutVersion({ webVersion }: { webVersion: string }) {
     setStoreFailed(!(await openStorePage()));
   };
 
+  // the website shows only what is new there too (voice control is the app's only)
+  const news = WHATS_NEW.filter((n) => IS_APP || !n.app);
+
   return (
     <section aria-labelledby="version">
       <h2 id="version" className="display text-[1.4rem]">
         সংস্করণ{version ? ` ${bn(version)}` : ""}
       </h2>
-      <h3 className="eyebrow mt-4">এই সংস্করণে নতুন</h3>
-      <ul className="mt-2 list-disc space-y-2 pl-5 leading-7 text-ink-2">
-        {WHATS_NEW.filter((n) => IS_APP || !n.app).map((n) => (
-          <li key={n.line}>{n.line}</li>
-        ))}
-      </ul>
+      {news.length > 0 && (
+        <>
+          <h3 className="eyebrow mt-4">এই সংস্করণে নতুন</h3>
+          <ul className="mt-2 list-disc space-y-2 pl-5 leading-7 text-ink-2">
+            {news.map((n) => (
+              <li key={n.line}>{n.line}</li>
+            ))}
+          </ul>
+        </>
+      )}
       {IS_APP && (
         <div className="mt-5">
           <button type="button" className="btn btn-quiet" onClick={() => void openStore()}>

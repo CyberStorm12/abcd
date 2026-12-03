@@ -2,7 +2,8 @@
 <!--
   The home-screen widget (PrayerWidget.java fills it in: the texts, their sizes, which lines show). Its padding and
   the gaps above the lines are PrayerWidget's PADDING_DP and *_GAP_DP; the texts are one item for TalkBack, read
-  from the whole widget's description.
+  from the whole widget's description. Voice control's mic sits beside the prayer's name (PrayerWidget's MIC_DP
+  and MIC_GAP_DP), a button of its own: the app opens listening.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -18,10 +19,30 @@
         style="@style/TazkirahWidget.Eyebrow"
         android:text="@string/app_name" />
 
-    <TextView
-        android:id="@+id/widget_name"
-        style="@style/TazkirahWidget.Name"
-        android:text="@string/widget_open_app" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/widget_name"
+            style="@style/TazkirahWidget.Name"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="@string/widget_open_app" />
+
+        <ImageView
+            android:id="@+id/widget_mic"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/widget_mic_background"
+            android:contentDescription="@string/voice_long"
+            android:padding="10dp"
+            android:src="@drawable/ic_widget_mic"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/widget_when"

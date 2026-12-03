@@ -24,6 +24,8 @@ import { BackupCard } from "./backup-ui";
 import { DuaRow, QIBLA_HREF } from "./dua-links";
 
 const UpcomingReminders = dynamic(() => import("./app-notify-ui").then((m) => m.UpcomingReminders), { ssr: false });
+// voice control's choices and what the phone can do for them (the app's only)
+const VoiceSettings = dynamic(() => import("./voice/voice-settings").then((m) => m.VoiceSettings), { ssr: false });
 
 type InboxItem = { at: number; deed: string; ref: string; title: string; url: string };
 
@@ -146,6 +148,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
                 ]
               : []),
             ["#reading", "পড়ার সেটিংস"],
+            ...(IS_APP ? [["#voice", "ভয়েস"]] : []),
             ["#qada", "কাযা হিসাব"],
             ["#history", IS_APP ? "আগামী রিমাইন্ডার" : "পাঠানো রিমাইন্ডার"],
             ["#backup", "ব্যাকআপ"],
@@ -272,6 +275,13 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
           </div>
         </div>
       </Section>
+
+      {/* the Android app's only: the website has no mic */}
+      {IS_APP && (
+        <Section id="voice" title="ভয়েস" sub="মাইক বোতাম চেপে বলুন কী চান। অ্যাপ কাজটা করে দেয়, পর্দায় দেখায়, আর চাইলে মুখেও বলে।">
+          <VoiceSettings app={app} />
+        </Section>
+      )}
 
       <Section id="qada" title="কাযা হিসাব">
         <QadaSettings app={app} today={localToday(s, new Date())} />

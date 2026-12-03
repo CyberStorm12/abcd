@@ -1,5 +1,6 @@
 package app.tazkirah;
 
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -35,6 +36,12 @@ public class MainActivity extends BridgeActivity {
         // the home-screen widget's days (src/lib/widget-native.ts), and the app's Play Store page from About
         registerPlugin(WidgetPlugin.class);
         registerPlugin(StorePlugin.class);
+        // voice control: the phone hears what is said while the mic is pressed, and says the answer (src/lib/voice-native.ts)
+        registerPlugin(VoicePlugin.class);
+        // made again rather than opened: from the recent apps, or after Android let the app go in the background
+        if (savedInstanceState != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            ReminderOverlayPlugin.forgetVoice(getIntent());
+        }
         super.onCreate(savedInstanceState);
         paintBehindPage();
         paintBars();

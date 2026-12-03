@@ -206,6 +206,11 @@ final class BengaliVoice {
         ducked = false;
     }
 
+    /** Whether the search for a voice found none (a voice installed since is found only by a new search). */
+    boolean unavailable() {
+        return state == UNAVAILABLE;
+    }
+
     private void whenReady(Runnable then) {
         if (state == READY || state == UNAVAILABLE) {
             then.run();

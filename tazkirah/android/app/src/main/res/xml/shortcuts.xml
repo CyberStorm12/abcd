@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app icon's long-press menu (Android 7.1+): "ভয়েসে বলুন" opens the app listening, as the widget's mic does.
+  The link reaches the page through ReminderOverlayPlugin.openFrom (src/components/voice/open.ts reads it); a
+  launcher that drops the extra still sends the action, which openFrom reads as the same link.
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_voice"
+        android:shortcutId="voice"
+        android:shortcutLongLabel="@string/voice_long"
+        android:shortcutShortLabel="@string/voice_short">
+        <intent
+            android:action="app.tazkirah.action.VOICE"
+            android:targetClass="app.tazkirah.MainActivity"
+            android:targetPackage="app.tazkirah">
+            <extra
+                android:name="tazkirah_url"
+                android:value="/?voice=1" />
+        </intent>
+    </shortcut>
+</shortcuts>

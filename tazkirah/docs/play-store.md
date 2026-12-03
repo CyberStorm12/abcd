@@ -1,7 +1,7 @@
 # Play Store: listing, declarations and release checklist
 
-Everything here describes what the code does as of versionName 1.0.14 (versionCode 15) plus this wave's work
-(widget, khatm plan, book numbers, search, share, qibla). Change it when the code changes, together with the privacy page
+Everything here describes what the code does as of versionName 1.0.14 (versionCode 15) plus later work
+(widget, khatm plan, book numbers, search, share, qibla; voice control, Android only: microphone, section 3 and 4). Change it when the code changes, together with the privacy page
 (`src/app/privacy/page.tsx`), which is also the store's privacy-policy address: `https://<website>/privacy`.
 
 Package: `app.tazkirah` · minSdk 24 (Android 7.0) · targetSdk 36 (Android 16) · no native libraries (`.so`),
@@ -92,11 +92,13 @@ The release build is signed only when `android/keystore.properties` exists (git-
 > সবার জন্য সহজ
 > • বড় লেখা, বড় বোতাম, সহজ বাংলা; ফোনের লেখার আকার মেনে চলে।
 > • মা-বাবার ফোনে সাজিয়ে দেওয়ার জন্য আলাদা সেটআপ।
+> • মুখে বলে চালানো: মাইক চেপে বাংলায় বা ইংরেজিতে বলুন, যেমন “আসর কখন” বা “সূরা ইয়াসিন শোনাও”। উত্তর পর্দায় দেখায়, মুখেও বলে।
 > • সব ঠিকমতো চলছে কি না, এক পাতায় দেখা যায়।
 >
 > আপনার তথ্য আপনার ফোনে
 > • কোনো বিজ্ঞাপন নেই, কোনো ট্র্যাকিং নেই, অ্যাকাউন্ট লাগে না।
-> • সব তথ্য শুধু এই ফোনে থাকে; ইন্টারনেট লাগে শুধু তিলাওয়াতের অডিও আনতে।
+> • সব তথ্য শুধু এই ফোনে থাকে; অ্যাপ নিজে ইন্টারনেট ব্যবহার করে শুধু তিলাওয়াতের অডিও আনতে।
+> • মাইক শোনে শুধু মাইক বোতাম চাপলে। কথাটা লেখায় রূপ দেয় ফোনের কথা চেনার সেবা (বেশিরভাগ ফোনে Google-এর); অ্যাপ আপনার কণ্ঠ রাখে না।
 > • নিজের ব্যাকআপ ফাইল দিয়ে নতুন ফোনে সব ফিরিয়ে আনা যায়।
 >
 > মাসআলা বা ফতোয়ার জন্য বিজ্ঞ আলেমের শরণাপন্ন হোন।
@@ -174,6 +176,28 @@ while another app is open. Not available on Android Go phones; the app then uses
 No declaration. Used to arrange the reminders, alarms, congregation silence and the widget again after a restart,
 an app update or a change of clock or time zone.
 
+### Microphone: `RECORD_AUDIO` (voice control)
+
+No Play form (it is a runtime permission, not a restricted one). Optional: asked only the first time the person
+presses a mic button, after the voice sheet has said in Bengali what happens (it listens only once a mic button is
+pressed, for a few seconds; only what is said goes to the phone's speech recognition service, Google's on most
+phones, to be turned into text; the app keeps no voice and sends it to no server of its own; button "ঠিক আছে, শুরু
+করুন"). That screen is the in-app disclosure before Android's own prompt. Used only through Android's
+`SpeechRecognizer` while the sheet listens (it stops by itself when the person stops speaking): no background
+listening, no wake word, never listening again by itself, nothing recorded or kept. Refused: no voice control, the
+rest of the app unchanged; refused for good: আমল › ভয়েস says how to allow it in the phone's settings.
+`android.hardware.microphone` is `required="false"`, so phones without a microphone still install the app (no mic
+buttons). `<queries>` names only `android.speech.RecognitionService` and `TTS_SERVICE` (Android 11+ package
+visibility, to find the phone's speech recognition and text-to-speech services); no `QUERY_ALL_PACKAGES`.
+Answers are spoken by the phone's own text-to-speech (no permission).
+
+If a reviewer asks, the short version:
+
+> Voice control is optional. The microphone is used only after the user presses a mic button, for a few seconds,
+> through Android's SpeechRecognizer, to understand a short spoken request such as "when is Asr". The app receives
+> only the text, acts on it on the device and keeps nothing; it never records, stores or uploads audio, and never
+> listens in the background.
+
 ### Location
 
 Foreground only (`ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`), optional, never `ACCESS_BACKGROUND_LOCATION`,
@@ -196,10 +220,34 @@ prayer times and the qibla direction; it stays on the phone. The qibla page's co
 
 | Question | Answer | Why |
 |---|---|---|
-| Does your app collect or share any of the required user data types? | **No** | Everything the app keeps is on the phone (WebView storage, shared preferences, `files/`). Location is used on the phone only (on-device processing is not collection). The only network use is fetching recitation audio from everyayah.com and the same recordings' mirrors (cdn.islamic.network, verses.quran.com, quranicaudio.com): the request names an ayah and carries no user data. Links, sharing and the Play Store page open only when tapped. |
-| Is all user data encrypted in transit? | Not asked when nothing is collected; all requests are HTTPS anyway. | |
-| Do you provide a way for users to request deletion? | Not asked; the app has "আমার সব তথ্য মুছে ফেলুন" (আমল page), and uninstalling removes everything. | |
+| Does your app collect or share any of the required user data types? | **No** for everything but audio; for audio see "Voice control" below (recommended: **Yes**, Audio only) | Everything the app keeps is on the phone (WebView storage, shared preferences, `files/`). Location is used on the phone only (on-device processing is not collection). The app's own only network use is fetching recitation audio from everyayah.com and the same recordings' mirrors (cdn.islamic.network, verses.quran.com, quranicaudio.com): the request names an ayah and carries no user data. Links, sharing and the Play Store page open only when tapped. |
+| Is all user data encrypted in transit? | Yes (asked once anything is declared): all requests are HTTPS, and the speech recognition service's too. | |
+| Do you provide a way for users to request deletion? | Nothing is kept anywhere but on the phone: the app has "আমার সব তথ্য মুছে ফেলুন" (আমল page), and uninstalling removes everything. No spoken audio or text is kept at all. Answer with the form's wording at the time. | |
 | Data shared with third parties | None | |
+
+### Voice control (the microphone): the owner's decision
+
+What happens, exactly: while the person presses a mic button, the phone's own speech recognition service (a separate
+app with its own privacy policy: Google's speech services on most phones, over the internet; on some phones, with the
+language downloaded, on the phone itself) records the speech and turns it into text. The app never receives the
+audio, only up to five versions of the text; it matches them on the phone at once, keeps none of it (no history, no
+logs, nothing in the backup) and sends nothing to any server of its own. Answers are spoken by the phone's own
+text-to-speech, on the phone.
+
+So, strictly, the app collects no audio: it never handles or transmits the recording, and the recognition service
+is not an SDK inside the app. But Play's reviewers see `RECORD_AUDIO` in the manifest, and on most phones the speech
+does leave the phone, started from this app. **Recommended answer (the owner decides): declare it, conservatively.**
+
+- Data types: **Audio › Voice or sound recordings**: collected **Yes**, shared **No** (the person starts each
+  transfer by pressing the mic, and it goes to the phone's own service).
+- Is this data processed ephemerally? **Yes** (nothing is kept).
+- Is this data required or optional? **Optional** (users can choose: voice control is never needed).
+- Why is it collected? **App functionality** only (not analytics, ads, personalization or account management).
+- Nothing else changes: no text of what was said is declared, as it never leaves the phone from the app.
+
+The other answer, **No** (as before voice control), is defensible on the reading above, but it is the one a reviewer
+may question; if it is chosen, keep the explanation above ready for them. Either way the privacy page
+(`src/app/privacy/page.tsx`, "ভয়েসে বলা (মাইক)") already says all of this in Bengali and in its English summary.
 
 Android's own Auto Backup (on in the manifest, recitation downloads excluded) is the phone's backup service in the
 person's Google account, end-to-end encrypted on Android 9+ with a screen lock; the developer can't read it, and it
@@ -263,3 +311,19 @@ Android 11 and Android 12**:
     (no "কিবলার দিকে", no degrees to turn) until the phone says its compass is good again.
 14. Share: an ayah, a hadith and a dua as text and as a picture to WhatsApp and Messenger; a long hadith comes as
     two or three pictures, each with the citation and grade.
+15. Voice (on at least one phone with Google's speech services and one without, or with them turned off: there no
+    mic buttons, and আমল › ভয়েস says so):
+    - First press of the home's "বলুন": the intro, then Android's microphone prompt; "Deny" once asks again at the
+      next press; "Don't allow" for good shows the note in আমল › ভয়েস.
+    - "আসর কখন" answered on screen and aloud in Bengali; with the Bengali voice removed, shown only, with the
+      note and "কণ্ঠ নামানোর উপায় দেখুন" (opens আমল › ভয়েস). The same in English with "ভয়েসের ভাষা" English.
+    - "যোহর পড়েছি" ticks with "ফিরিয়ে নিন" for 10 seconds; "তিন দিন নামাজের রিমাইন্ডার বন্ধ রাখো" asks first,
+      and "বন্ধ রাখো" said back is a yes, "চালু রাখো" a no; "সূরা কাফ শোনাও" offers two, "আঠারো" said back picks
+      আল-কাহফ; "সব তথ্য মুছে দাও" only opens the page.
+    - A recitation playing: it holds while the sheet listens and goes on afterwards; "থামো" pauses it.
+    - The widget's mic and the app icon's long-press "ভয়েসে বলুন" open the app listening; the back button
+      closes the sheet; the mic never starts by itself, and nothing listens after the sheet closes (the
+      status bar's mic dot goes out).
+    - Airplane mode: "ইন্টারনেট নেই। ভয়েস বুঝতে ইন্টারনেট লাগে।" unless the language is downloaded (the sheet and
+      আমল › ভয়েস offer it where the phone can); the largest font: the home's mic is round, the sheet scrolls and its buttons stay reachable; TalkBack
+      reads the sheet.

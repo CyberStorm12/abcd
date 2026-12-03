@@ -36,7 +36,7 @@ test("once the setup is done nothing is redirected", () => {
   for (const p of ["/", "/start/", "/r/", "/quran/2/", "/amal/"]) assert.equal(landing(p, null, false), null, p);
 });
 
-test("the tab bar: the dua pages under আজ (opened from the home), the status page under আমল", () => {
+test("the tab bar: the dua pages under আজ (opened from the home), the status and voice pages under আমল", () => {
   const tab = (path: string) => ["/", "/quran", "/hadith", "/search", "/amal"].filter((h) => isActive(path, h));
   assert.deepEqual(tab("/"), ["/"]);
   assert.deepEqual(tab("/r/"), ["/"]);
@@ -49,6 +49,9 @@ test("the tab bar: the dua pages under আজ (opened from the home), the status
   // the khatm plan is the Quran's
   assert.deepEqual(tab("/quran/khatm/"), ["/quran"]);
   assert.deepEqual(tab("/status/"), ["/amal"]);
+  // what voice control understands: opened from the Amal page's voice settings
+  assert.deepEqual(tab("/voice/"), ["/amal"]);
+  assert.deepEqual(tab("/voice"), ["/amal"]);
   assert.deepEqual(tab("/amal/"), ["/amal"]);
   assert.deepEqual(tab("/quran/2/"), ["/quran"]);
   assert.deepEqual(tab("/hadith/bukhari/"), ["/hadith"]);

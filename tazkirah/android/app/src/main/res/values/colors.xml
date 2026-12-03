@@ -7,4 +7,8 @@
     <!-- for a theme picked in the app rather than the phone's (MainActivity) -->
     <color name="launch_background_light">#F3EDE2</color>
     <color name="launch_background_dark">#10130F</color>
+    <!-- the app icon's "ভয়েসে বলুন" shortcut (drawable/ic_shortcut_voice.xml): the app's green mic on the page's paper,
+         the same in the phone's dark theme, as the app icon is -->
+    <color name="shortcut_background">#F3EDE2</color>
+    <color name="shortcut_mark">#1D4F3E</color>
 </resources>

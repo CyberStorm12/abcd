@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LibraryPassage } from "@/content/library-types";
 import { DEED_BY_ID, type PrayerName } from "@/content/deeds";
@@ -33,6 +34,9 @@ import { isAyah } from "./quran-index";
 import { DUA_HREF, HomeDuaRows } from "./dua-links";
 // the khatm plan's line
 import { KhatmHomeLine } from "./khatm";
+
+// the voice mic (the Android app's only): its bridge to the phone never loads on the website's home
+const HomeVoiceButton = dynamic(() => import("./voice/voice-button").then((m) => m.HomeVoiceButton), { ssr: false });
 
 type Daily = { deedTitle: string; passage: LibraryPassage; citation: string; href: string } | null;
 type Epigraph = { ar: string; bn: string; citation: string; href: string };
@@ -229,150 +233,155 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
   const last = isAyah(app.lastRead, AYAH_COUNTS) ? app.lastRead : null;
 
   return (
-    <div className="rise mx-auto max-w-2xl space-y-[min(2rem,32px)] gutter pt-[min(1.5rem,24px)] sm:px-6 sm:pt-10">
-      <header>
-        <p className="eyebrow">
-          {hijriLabel(hijri)}
-          {bangla && ` · ${banglaLabel(bangla)}`}
-        </p>
-        <h1 className="display mt-1 text-[max(min(1.7rem,7vw),0.95rem)] text-ink">
-          {BN_WEEKDAYS[weekday(today)]}, {gregorianLabel(now, tz)}
-        </h1>
-        {place ? (
-          <p className="mt-1 flex items-center gap-1.5 text-[0.95rem] text-ink-2">
-            <IconPin size={16} /> {place.label}
+    <>
+      <div className="rise mx-auto max-w-2xl space-y-[min(2rem,32px)] gutter pt-[min(1.5rem,24px)] sm:px-6 sm:pt-10">
+        <header>
+          <p className="eyebrow">
+            {hijriLabel(hijri)}
+            {bangla && ` · ${banglaLabel(bangla)}`}
           </p>
-        ) : null}
-      </header>
-
-      {pause && (
-        <p className="flex flex-wrap items-center gap-x-2 rounded-xl bg-paper-sunk px-4 py-1 text-[0.95rem] text-ink-2">
-          <span>{pauseLine(pause)}</span>
-          <span aria-hidden>·</span>
-          <button
-            type="button"
-            className="inline-flex min-h-12 items-center font-medium text-green-2 underline underline-offset-2"
-            onClick={() => setPause(null, todayKey, dayKey)}
-          >
-            এখনই চালু করুন
-          </button>
-        </p>
-      )}
-
-      {delivery !== "on" && (
-        <Link href="/amal#channels" className="flex min-h-12 items-center gap-3 rounded-xl bg-madder-wash px-4 py-3 text-[0.95rem] text-madder">
-          <IconBell size={20} />
-          <span className="flex-1">
-            {delivery === "pending-email"
-              ? "ইমেইল যাচাই বাকি। লিংকে ক্লিক না করা পর্যন্ত রিমাইন্ডার পৌঁছাবে না।"
-              : IS_APP
-                ? "নোটিফিকেশন চালু নেই, তাই রিমাইন্ডার আসবে না।"
-                : "নোটিফিকেশন বা ইমেইল চালু নেই, তাই রিমাইন্ডার পৌঁছাবে না।"}
-          </span>
-          <IconChevron size={18} />
-        </Link>
-      )}
-
-      {place && <RamadanCard settings={s} now={now} />}
-
-      {!place || !times ? (
-        <Link href="/amal#location" className="leaf flex items-center justify-between gap-4 gutter-5 py-5">
-          <span>
-            <span className="block font-semibold">নামাজের সময়ের জন্য এলাকা দিন</span>
-            <span className="text-[0.95rem] text-ink-2">এলাকা ছাড়া ওয়াক্তভিত্তিক রিমাইন্ডার পাঠানো যায় না।</span>
-          </span>
-          <IconChevron />
-        </Link>
-      ) : (
-        // a container: with a large font the five prayers stand one under another (without container queries,
-        // in an older WebView, they stay side by side)
-        <section className="leaf @container overflow-hidden" aria-labelledby="prayer-head">
-          {head && <PrayerHead head={head} tz={tz} now={now} paused={Boolean(pause)} onPrayed={(p) => void toggleTrack(dayKey, p)} />}
-          {fastAhead && (
-            <p className="border-t border-rule gutter-5 py-2 text-[0.95rem] text-ink-2">
-              {ymdKey(fastAhead.ymd) === todayKey ? "" : "আগামীকাল "}
-              {reminderTitle({ deedId: "fasting-sunnah", kind: "main", occasion: fastAhead.occasion, hijri: fastAhead.hijri })}: সাহরি শেষ{" "}
-              <span className="font-semibold text-ink tabular-nums">{bnTime(fastAhead.sehri, tz)}</span>
+          <h1 className="display mt-1 text-[max(min(1.7rem,7vw),0.95rem)] text-ink">
+            {BN_WEEKDAYS[weekday(today)]}, {gregorianLabel(now, tz)}
+          </h1>
+          {place ? (
+            <p className="mt-1 flex items-center gap-1.5 text-[0.95rem] text-ink-2">
+              <IconPin size={16} /> {place.label}
             </p>
-          )}
-          {late && (
-            <p className="border-t border-rule gutter-5 py-2 text-[0.95rem] text-ink-2">
-              ফজরের আগ পর্যন্ত গতকালের ওয়াক্তে টিক দেওয়া যাবে।
-              {/* the automatic qada count (lib/qada-auto.ts), only while some of them would be added */}
-              {qadaHeadsUp(app, dayKey, now) ? " টিক না দিলে ফজরের পর এগুলো কাযার হিসাবে যোগ হবে।" : ""}
-            </p>
-          )}
-          <ul className="grid grid-cols-5 border-t border-rule @max-2xs:grid-cols-1">
-            {PRAYERS.map((p) => {
-              const started = times[p] <= now;
-              const done = doneToday.includes(p);
-              const isHead = head?.prayer === p && (head.kind === "now" || head.at.getTime() === times[p].getTime());
-              // a tick made before its time (by an older version) can still be taken back
-              const open = started || done;
-              return (
-                <li key={p} className="border-r border-rule last:border-r-0 @max-2xs:border-r-0 @max-2xs:border-b @max-2xs:last:border-b-0">
-                  <button
-                    type="button"
-                    disabled={!open}
-                    onClick={() => void toggleTrack(dayKey, p)}
-                    aria-pressed={done}
-                    aria-label={`${late ? "গতকালের " : ""}${PRAYER_BN[p]} ${bnTime(times[p], tz)}, ${done ? "আদায় হয়েছে" : started ? "আদায় করেছি হিসেবে চিহ্নিত করুন" : "এখনো সময় হয়নি"}`}
-                    className={`flex min-h-12 w-full flex-col items-center justify-center gap-1 py-2.5 transition @max-2xs:flex-row @max-2xs:justify-between @max-2xs:gap-3 @max-2xs:gutter @max-2xs:py-2 ${isHead ? "bg-green-wash/60" : ""} ${open ? "hover:bg-paper-sunk" : "cursor-default"}`}
-                  >
-                    <span className="flex min-w-0 flex-col items-center gap-1 @max-2xs:flex-row @max-2xs:flex-wrap @max-2xs:items-baseline @max-2xs:gap-x-3 @max-2xs:gap-y-0">
-                      <span className={`text-[0.95rem] font-semibold ${isHead ? "text-green" : "text-ink"}`}>{PRAYER_BN[p]}</span>
-                      <span className="text-[0.95rem] text-ink-2 tabular-nums">{bnTime(times[p], tz)}</span>
-                    </span>
-                    <span
-                      className={`grid size-7 shrink-0 place-items-center rounded-full border transition ${
-                        done ? "border-green bg-green text-on-green" : started ? "border-ink-3 text-transparent" : "border-dashed border-rule-strong text-transparent"
-                      }`}
+          ) : null}
+        </header>
+
+        {pause && (
+          <p className="flex flex-wrap items-center gap-x-2 rounded-xl bg-paper-sunk px-4 py-1 text-[0.95rem] text-ink-2">
+            <span>{pauseLine(pause)}</span>
+            <span aria-hidden>·</span>
+            <button
+              type="button"
+              className="inline-flex min-h-12 items-center font-medium text-green-2 underline underline-offset-2"
+              onClick={() => setPause(null, todayKey, dayKey)}
+            >
+              এখনই চালু করুন
+            </button>
+          </p>
+        )}
+
+        {delivery !== "on" && (
+          <Link href="/amal#channels" className="flex min-h-12 items-center gap-3 rounded-xl bg-madder-wash px-4 py-3 text-[0.95rem] text-madder">
+            <IconBell size={20} />
+            <span className="flex-1">
+              {delivery === "pending-email"
+                ? "ইমেইল যাচাই বাকি। লিংকে ক্লিক না করা পর্যন্ত রিমাইন্ডার পৌঁছাবে না।"
+                : IS_APP
+                  ? "নোটিফিকেশন চালু নেই, তাই রিমাইন্ডার আসবে না।"
+                  : "নোটিফিকেশন বা ইমেইল চালু নেই, তাই রিমাইন্ডার পৌঁছাবে না।"}
+            </span>
+            <IconChevron size={18} />
+          </Link>
+        )}
+
+        {place && <RamadanCard settings={s} now={now} />}
+
+        {!place || !times ? (
+          <Link href="/amal#location" className="leaf flex items-center justify-between gap-4 gutter-5 py-5">
+            <span>
+              <span className="block font-semibold">নামাজের সময়ের জন্য এলাকা দিন</span>
+              <span className="text-[0.95rem] text-ink-2">এলাকা ছাড়া ওয়াক্তভিত্তিক রিমাইন্ডার পাঠানো যায় না।</span>
+            </span>
+            <IconChevron />
+          </Link>
+        ) : (
+          // a container: with a large font the five prayers stand one under another (without container queries,
+          // in an older WebView, they stay side by side)
+          <section className="leaf @container overflow-hidden" aria-labelledby="prayer-head">
+            {head && <PrayerHead head={head} tz={tz} now={now} paused={Boolean(pause)} onPrayed={(p) => void toggleTrack(dayKey, p)} />}
+            {fastAhead && (
+              <p className="border-t border-rule gutter-5 py-2 text-[0.95rem] text-ink-2">
+                {ymdKey(fastAhead.ymd) === todayKey ? "" : "আগামীকাল "}
+                {reminderTitle({ deedId: "fasting-sunnah", kind: "main", occasion: fastAhead.occasion, hijri: fastAhead.hijri })}: সাহরি শেষ{" "}
+                <span className="font-semibold text-ink tabular-nums">{bnTime(fastAhead.sehri, tz)}</span>
+              </p>
+            )}
+            {late && (
+              <p className="border-t border-rule gutter-5 py-2 text-[0.95rem] text-ink-2">
+                ফজরের আগ পর্যন্ত গতকালের ওয়াক্তে টিক দেওয়া যাবে।
+                {/* the automatic qada count (lib/qada-auto.ts), only while some of them would be added */}
+                {qadaHeadsUp(app, dayKey, now) ? " টিক না দিলে ফজরের পর এগুলো কাযার হিসাবে যোগ হবে।" : ""}
+              </p>
+            )}
+            <ul className="grid grid-cols-5 border-t border-rule @max-2xs:grid-cols-1">
+              {PRAYERS.map((p) => {
+                const started = times[p] <= now;
+                const done = doneToday.includes(p);
+                const isHead = head?.prayer === p && (head.kind === "now" || head.at.getTime() === times[p].getTime());
+                // a tick made before its time (by an older version) can still be taken back
+                const open = started || done;
+                return (
+                  <li key={p} className="border-r border-rule last:border-r-0 @max-2xs:border-r-0 @max-2xs:border-b @max-2xs:last:border-b-0">
+                    <button
+                      type="button"
+                      disabled={!open}
+                      onClick={() => void toggleTrack(dayKey, p)}
+                      aria-pressed={done}
+                      aria-label={`${late ? "গতকালের " : ""}${PRAYER_BN[p]} ${bnTime(times[p], tz)}, ${done ? "আদায় হয়েছে" : started ? "আদায় করেছি হিসেবে চিহ্নিত করুন" : "এখনো সময় হয়নি"}`}
+                      className={`flex min-h-12 w-full flex-col items-center justify-center gap-1 py-2.5 transition @max-2xs:flex-row @max-2xs:justify-between @max-2xs:gap-3 @max-2xs:gutter @max-2xs:py-2 ${isHead ? "bg-green-wash/60" : ""} ${open ? "hover:bg-paper-sunk" : "cursor-default"}`}
                     >
-                      <IconCheck size={15} strokeWidth={2.4} />
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+                      <span className="flex min-w-0 flex-col items-center gap-1 @max-2xs:flex-row @max-2xs:flex-wrap @max-2xs:items-baseline @max-2xs:gap-x-3 @max-2xs:gap-y-0">
+                        <span className={`text-[0.95rem] font-semibold ${isHead ? "text-green" : "text-ink"}`}>{PRAYER_BN[p]}</span>
+                        <span className="text-[0.95rem] text-ink-2 tabular-nums">{bnTime(times[p], tz)}</span>
+                      </span>
+                      <span
+                        className={`grid size-7 shrink-0 place-items-center rounded-full border transition ${
+                          done ? "border-green bg-green text-on-green" : started ? "border-ink-3 text-transparent" : "border-dashed border-rule-strong text-transparent"
+                        }`}
+                      >
+                        <IconCheck size={15} strokeWidth={2.4} />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
-      {/* today's passage right under the card, on the first screen */}
-      {daily && <DailyPassage daily={daily} translation={s.translation} />}
+        {/* today's passage right under the card, on the first screen */}
+        {daily && <DailyPassage daily={daily} translation={s.translation} />}
 
-      {last && (
-        <ReadLink
-          surah={last.surah}
-          href={quranHref(last.surah, last.ayah)}
-          className="leaf flex min-h-14 items-center justify-between gap-4 gutter-5 py-3 !shadow-none transition hover:!border-rule-strong"
-        >
-          <span className="font-medium text-ink">
-            কুরআন: সূরা {SURAH_NAMES_BN[last.surah - 1]} {bn(last.ayah)} থেকে পড়ুন
-          </span>
-          <IconChevron size={18} className="shrink-0 text-ink-3" />
-        </ReadLink>
-      )}
+        {last && (
+          <ReadLink
+            surah={last.surah}
+            href={quranHref(last.surah, last.ayah)}
+            className="leaf flex min-h-14 items-center justify-between gap-4 gutter-5 py-3 !shadow-none transition hover:!border-rule-strong"
+          >
+            <span className="font-medium text-ink">
+              কুরআন: সূরা {SURAH_NAMES_BN[last.surah - 1]} {bn(last.ayah)} থেকে পড়ুন
+            </span>
+            <IconChevron size={18} className="shrink-0 text-ink-3" />
+          </ReadLink>
+        )}
 
-      {/* the khatm plan, only while one goes on: "খতম: ১২/৩০ পারা · আজ ১৩তম পারা" (khatm.tsx) */}
-      <KhatmHomeLine app={app} today={todayKey} />
+        {/* the khatm plan, only while one goes on: "খতম: ১২/৩০ পারা · আজ ১৩তম পারা" (khatm.tsx) */}
+        <KhatmHomeLine app={app} today={todayKey} />
 
-      {/* দোয়া ও যিকির, and the morning and evening amal at those times by the clock (dua-links.tsx) */}
-      <HomeDuaRows now={now} tz={tz} />
+        {/* দোয়া ও যিকির, and the morning and evening amal at those times by the clock (dua-links.tsx) */}
+        <HomeDuaRows now={now} tz={tz} />
 
-      {sun && <SunMoments sun={sun} tz={tz} />}
+        {sun && <SunMoments sun={sun} tz={tz} />}
 
-      <NextReminders app={app} next={next} todays={todays} now={now} tz={tz} paused={Boolean(pause)} />
+        <NextReminders app={app} next={next} todays={todays} now={now} tz={tz} paused={Boolean(pause)} />
 
-      <QadaHome app={app} today={todayKey} day={dayKey} />
+        <QadaHome app={app} today={todayKey} day={dayKey} />
 
-      <WeekStrip app={app} today={today} prayerDay={dayKey} times={times} now={now} />
+        <WeekStrip app={app} today={today} prayerDay={dayKey} times={times} now={now} />
 
-      {/* until the first tick ever, and only with the second reminders on */}
-      {!everTicked && followUps.length > 0 && (
-        <p className="sunk gutter-5 py-2.5 text-[0.95rem] text-ink-2">আদায় করা ওয়াক্তে টিক দিন। {followUpLine(followUps)}</p>
-      )}
-    </div>
+        {/* until the first tick ever, and only with the second reminders on */}
+        {!everTicked && followUps.length > 0 && (
+          <p className="sunk gutter-5 py-2.5 text-[0.95rem] text-ink-2">আদায় করা ওয়াক্তে টিক দিন। {followUpLine(followUps)}</p>
+        )}
+      </div>
+      {/* "বলুন" over the tab bar, with room under the last card (voice-button.tsx); outside the entrance animation,
+          whose transform would hold a fixed button to the page while it runs */}
+      {IS_APP && <HomeVoiceButton />}
+    </>
   );
 }
 

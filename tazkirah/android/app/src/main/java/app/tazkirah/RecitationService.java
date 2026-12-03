@@ -678,7 +678,9 @@ public class RecitationService extends Service {
         ensureSession();
         String id = stepOf(q);
         if (paused) {
-            if (id.equals(userNow) && !q.meaningPart && player.pause()) {
+            // already held (for a call, or while voice control listens: then "থামো" pauses it for good, and the
+            // focus coming back doesn't start it) it stays held where it is, to go on from there at "চালু"
+            if (id.equals(userNow) && !q.meaningPart && (heldMid || player.pause())) {
                 heldMid = true; // goes on from here
             } else if (userNow != null) {
                 stopSounds();

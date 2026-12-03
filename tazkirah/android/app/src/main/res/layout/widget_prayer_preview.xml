@@ -9,7 +9,27 @@
     android:padding="16dp">
 
     <TextView style="@style/TazkirahWidget.Eyebrow" android:text="@string/widget_preview_eyebrow" />
-    <TextView style="@style/TazkirahWidget.Name" android:text="@string/widget_preview_name" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            style="@style/TazkirahWidget.Name"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="@string/widget_preview_name" />
+
+        <ImageView
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/widget_mic_background"
+            android:importantForAccessibility="no"
+            android:padding="10dp"
+            android:src="@drawable/ic_widget_mic" />
+    </LinearLayout>
     <TextView style="@style/TazkirahWidget.When" android:layout_marginTop="2dp" android:text="@string/widget_preview_when" />
     <TextView style="@style/TazkirahWidget.Line" android:layout_marginTop="12dp" android:text="@string/widget_preview_date1" />
     <TextView style="@style/TazkirahWidget.Line" android:layout_marginTop="2dp" android:text="@string/widget_preview_date2" />

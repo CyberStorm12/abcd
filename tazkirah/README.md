@@ -263,6 +263,43 @@
   রিমাইন্ডার আবার সাজানো হয় (ওয়েবে সার্ভারের কপিও) আর “সব ঠিক আছে কি না” দেখায়। প্রথমবারের সেটআপে প্রথম পর্দায়, এলাকার নিচে,
   “আগের ফোনের ব্যাকআপ আছে?” (বেশিরভাগ মানুষের থাকে না, তাই পর্দার নিজের প্রশ্নের পরে)। ফোন বদলালে Android-এর নিজের ব্যাকআপও
   আছে — নিচে “ফোন বদলালে” দেখুন।
+- **ভয়েসে বলুন** (শুধু Android অ্যাপে; বোঝা ও উত্তর `src/lib/voice/`, শিট `src/components/voice/`, ফোনের দিক `VoicePlugin.java`,
+  সেতু `src/lib/voice-native.ts`) — মাইক বোতাম চাপুন (হোমের সবুজ “বলুন”, খোঁজার বাক্সের মাইক, কুরআন পাতার মাইক, উইজেটের মাইক, বা
+  অ্যাপের আইকন চেপে ধরে “ভয়েসে বলুন”), তারপর বাংলায় বা ইংরেজিতে বলুন কী চান। ফোনের কথা চেনার সেবা (বেশিরভাগ ফোনে Google-এর)
+  কথাটা লেখায় রূপ দেয়, পাঁচটি পর্যন্ত রূপে; অ্যাপ নিজের তালিকা মিলিয়ে বোঝে কী চাওয়া হলো (`catalog.ts`, `understand.ts`; কোনো LLM
+  নয়), উত্তর ঠিক করে (`plan.ts`), পর্দায় দেখায় আর ফোনের কণ্ঠে মুখে বলে, দরকারে পাতাটি খোলে। কী কী বলা যায় (পুরো তালিকা `/voice`
+  পাতায়, আমল › ভয়েস থেকে):
+  - নামাজ: “পরের নামাজ কখন”, “এশা কখন”, “আসর কখন শেষ” (ওয়াক্ত শুরুর আগে শুরু ও শেষ দুটোই বলে, চলার সময় কতক্ষণ বাকি;
+    এশার শেষ কখনো বলে না, শুধু মধ্যরাতের সময় দেখায়), “যোহর পড়েছি”, “আসরের টিক তুলে দাও”, “নিষিদ্ধ সময় কখন”, “জুমা কখন”।
+    সুন্নত, নফল বা বিতর পড়ার কথা ফরজের টিক নয়।
+  - কুরআন: “সূরা কাহফ খোলো”, “সূরা ইয়াসিন শোনাও”, “বাকারা ২৫৫ খোলো”, “৩০ নম্বর পারা খোলো”, “থামো”, “আবার চালাও”, “পরের
+    সূরা”, “যেখানে পড়া থেমেছিল”, “এই আয়াতের অর্থ পড়ে শোনাও”, “ক্বারী বদলাও” বা “হুসারির কণ্ঠে”, “আস্তে পড়ো”।
+  - দোয়া ও যিকির: “সকালের আমল”, “ঘুমানোর দোয়া”, “নামাজের পরের যিকির”, “আয়াতুল কুরসি”, “গোনার পর্দা খোলো”।
+  - খোঁজা ও হাদিস: “ধৈর্য নিয়ে হাদিস খোঁজো”, “বুখারী ১”, “আমার বুকমার্ক”, “এটা বুকমার্ক করো”।
+  - কিবলা, তারিখ ও রোজা: “কিবলা কোন দিকে”, “আজ হিজরি কত তারিখ”, “সাহরি কখন শেষ”, “পরের নফল রোজা কবে”, “রমজান আর কত দিন বাকি”।
+  - খতম ও কাযা: “আজ কত পারা পড়তে হবে”, “আজকের অংশ পড়া হয়েছে”, “৩০ দিনে খতম শুরু করো”, “ফজরের একটা কাযা আদায় করেছি”।
+  - রিমাইন্ডার ও সেটিংস: “তিন দিন নামাজের রিমাইন্ডার বন্ধ রাখো”, “রিমাইন্ডার আবার চালু করো”, “পরের রিমাইন্ডার কখন”,
+    “তাহাজ্জুদের রিমাইন্ডার বন্ধ করো”, “লেখা বড় করো”, “অন্ধকার রং”।
+
+  তিন রকম কাজ (`types.ts` `INTENT_CLASS`): ছোট বদল এখনই হয়, সাথে ১০ সেকেন্ড “ফিরিয়ে নিন” (নামাজের টিক, কাযা আদায়, খতমের আজকের
+  অংশ, লেখার আকার, থিম, ক্বারী, বুকমার্ক, তিলাওয়াত চালানো বা থামিয়ে রাখা); বড় বদল আগে জিজ্ঞেস করে (রিমাইন্ডার বন্ধ রাখা, কোনো আমলের
+  রিমাইন্ডার চালু বা বন্ধ, নতুন খতম) — বোতামে, বা মাইক চেপে “হ্যাঁ”, “না”, কিংবা কাজটার নিজের কথায় (“বন্ধ রাখো”; `replies.ts`), আর
+  প্রশ্নটি থাকে শুধু শিট খোলা থাকা পর্যন্ত, একই পাতায়; আর কিছু কাজ ভয়েসে কখনো হয় না, শুধু তার পাতাটি খোলে (সব তথ্য মোছা, ব্যাকআপ
+  ফেরত আনা, কাযার মোট সংখ্যা বসানো, নামাজের সময়ের হিসাবপদ্ধতি বা মাযহাব বদলানো, শেয়ার)। কাছাকাছি দুটি মানে হলে জিজ্ঞেস করে কোনটা
+  (“সূরা কাফ”: আল-কাহফ না ক্বাফ; বোতামে, বা বলে: “আঠারো”, “প্রথমটা”, “কাহফ”; কত দিন, তাও বলে দেওয়া যায়: “তিন দিন”); কিছুই না মিললে
+  “দুঃখিত, বুঝতে পারিনি। এগুলোর কোনোটা বলতে চেয়েছিলেন?” আর কয়েকটি প্রস্তাব। বদলের কাজে কখনো আন্দাজ করে না: প্রশ্ন বা না-বোধক কথা
+  (“আসর কি পড়েছি”, “আসর পড়িনি”) থেকে কিছু বদলায় না, ফোন যে রূপগুলো শুনেছে তার কোনোটায় “না” থাকলে শুধু জিজ্ঞেস করে।
+
+  নিয়ম, যা বলাই হোক: মাইক চাপলেই শুধু শোনে, কয়েক সেকেন্ড, নিজে থেকে আবার শোনে না, ডেকে চালু করার কোনো শব্দ নেই; শোনার সময়
+  তিলাওয়াত থেমে থাকে, পরে নিজেই চলে; আরবি কখনো ফোনের কণ্ঠে বলা হয় না; দ্বীনের মাসআলায় অ্যাপ নিজে উত্তর দেয় না, ঠিক এই কথা বলে —
+  “এমন প্রশ্নের উত্তর অ্যাপ নিজে দেয় না। এ বিষয়ের হাদিস দেখাচ্ছি। মাসআলার জন্য একজন আলেমকে জিজ্ঞেস করুন।” — আর বিষয়টি যাচাই করা
+  খোঁজে খোলে (`religious.ts`); কাযার সংখ্যা, বা আদৌ বাকি আছে কি না, কখনো মুখে বলা হয় না, শুধু পর্দায়; যিকির গোনা হয় শুধু বোতাম
+  চেপে, ভয়েস শুধু গোনার পর্দা খোলে; রিমাইন্ডার বন্ধ রাখতে কখনো কারণ জিজ্ঞেস করে না; কণ্ঠ অ্যাপ রেকর্ড করে না, রাখে না, নিজের কোনো
+  সার্ভারে পাঠায় না। আমল › ভয়েস-এ আছে “উত্তর মুখে বলুন” (চালু থাকে, বন্ধ করা যায়), “ভয়েসের ভাষা” (বাংলা বা English),
+  মাইকের অনুমতির অবস্থা, ফোনে বাংলা কণ্ঠ আছে কি না, আর ইন্টারনেট ছাড়া শোনার জন্য ভাষাটা নামানোর বোতাম। যা লাগে: ফোনে কথা চেনার একটি সেবা (না থাকলে মাইক
+  বোতামই দেখা যায় না), বেশিরভাগ ফোনে ইন্টারনেট (কিছু ফোনে ভাষাটা নামানো থাকলে ছাড়াও চলে), আর মাইক্রোফোনের অনুমতি (`RECORD_AUDIO`;
+  প্রথমবার মাইক চাপলে আগে বলে কী হবে, তারপর ফোন অনুমতি চায়)। উত্তর মুখে বলতে ফোনে বাংলা (বা ইংরেজি) কণ্ঠ লাগে; না থাকলে উত্তর শুধু
+  পর্দায় আসে, আর শিটে ছোট একটি লেখা তা জানিয়ে কণ্ঠ নামানোর পথ দেখায়।
 - **গোপনীয়তা নীতি** (`/privacy`, About থেকে) — কী ফোনে থাকে, কী সার্ভারে যায়, প্রতিটি অনুমতি কেন; Play Store-এর privacy policy-র
   ঠিকানাও এটি। About-এ “সংস্করণ” (অ্যাপে Android যে সংস্করণ বলে, ওয়েবে `package.json`-এর), “এই সংস্করণে নতুন”
   (`src/components/about-version.tsx` `WHATS_NEW`, প্রতি রিলিজে মিলিয়ে নিন) আর অ্যাপে “Play Store-এ আপডেট দেখুন” (`StorePlugin`; অ্যাপ নিজে
@@ -486,11 +523,15 @@ Android Go, আর গত সপ্তাহের রিমাইন্ডা�
 | `VIBRATE` | অ্যালার্মের কম্পন; দোয়ার গণনার ছোট কম্পন |
 | `ACCESS_NOTIFICATION_POLICY` (ঐচ্ছিক, ব্যবহারকারী Settings-এ “Do Not Disturb access” দেন) | জামাতে “বিরক্ত করবেন না”; না দিলে ভাইব্রেট |
 | `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` (ঐচ্ছিক) | শুধু “আমার লোকেশন” দিয়ে এলাকা বের করা (নামাজের সময় আর কিবলার দিকের হিসাব); নীরবতা কখনো অবস্থান ধরে নয় |
+| `RECORD_AUDIO` (ঐচ্ছিক, প্রথমবার মাইক চাপলে ব্যবহারকারী দেন) | ভয়েসে বলা: মাইক বোতাম চাপলে শুধু তখন, কয়েক সেকেন্ড; না দিলে ভয়েস ছাড়া বাকি সব চলে |
 
 Play Store-এ `USE_EXACT_ALARM` ও full-screen intent-এর জন্য ঘোষণা লাগে; অ্যালার্মের কাজটি তার পক্ষে যেতে পারে, সিদ্ধান্ত Play-এর।
 শোনা ও ডাউনলোডের জন্য নতুন কোনো অনুমতি লাগেনি (ডাউনলোড অ্যাপের নিজের জায়গায়, `INTERNET` আগে থেকেই); ব্যাকআপ ফাইলের জন্যও নয়
 (Android-এর নিজের “Save as” ও “Open” পাতা অ্যাপকে শুধু সেই একটি ফাইল দেয়)। কিবলার কম্পাস (ফোনের সেন্সর, শুধু পাতাটি খোলা থাকলে),
 উইজেট আর ছবি শেয়ারের জন্যও নয় (ছবি অ্যাপের cache-এ, `FileProvider` দিয়ে শুধু সেই ফাইলগুলো দেওয়া হয়)।
+ভয়েসের জন্য ম্যানিফেস্টে `RECORD_AUDIO` আর `<uses-feature android:name="android.hardware.microphone" android:required="false">`
+(মাইক ছাড়া ফোনেও অ্যাপ ইনস্টল হয়, শুধু মাইক বোতাম থাকে না), আর `<queries>`-এ `android.speech.RecognitionService` (Android ১১+
+ফোনে কথা চেনার সেবা আছে কি না দেখতে; না থাকলে মাইক বোতাম দেখায় না) ও `TTS_SERVICE` (উত্তর মুখে বলার কণ্ঠ খুঁজতে)।
 
 ### ফোন বদলালে (Android-এর নিজের ব্যাকআপ)
 
@@ -511,8 +552,9 @@ BrowserMetrics)। `cache/`, `code_cache/`, `no_backup/` Android কখনো �
 `openedDays` (স্বয়ংক্রিয় কাযা গণনার জন্য যে নামাজ-দিনগুলোয় অ্যাপ খোলা হয়েছিল বা প্রশ্নের উত্তরে “যোগ করুন” বলা হয়েছিল, শেষ ৪০টি;
 ব্যাকআপে যায় না), `reciter` (কুরআন পাতার তিলাওয়াতকারী), `listen` (প্রতি আয়াত কতবার, অর্থসহ ও তার গতি, সূরার শেষে কী),
 `forWhom` (ফোনটি কার জন্য), `presetWas` (মা-বাবার প্রিসেট যা বদলেছিল, তার আগের মান) ও `khatm` (খতমের পরিকল্পনা), আর
-অ্যাপে `alarm`, `quiet`, `sayTitle`, `loud`, `makerOpened`; এগুলোর ক্ষতিগ্রস্ত বা অনুপস্থিত অংশ `alarmPrefs`, `quietPrefs`, `qadaOf`,
-`reciterOf`, `listenPrefs`, `forWhomOf`, `presetWasOf`, `khatmOf` বন্ধ, খালি বা ডিফল্ট হিসেবে পড়ে। ব্যাকআপ ফাইলে কী যায়, তা `src/lib/backup.ts`-এর
+অ্যাপে `alarm`, `quiet`, `sayTitle`, `loud`, `makerOpened` ও `voice` (ভয়েসের দুই পছন্দ: উত্তর মুখে বলা আর ভাষা; ব্যাকআপে যায়); এগুলোর
+ক্ষতিগ্রস্ত বা অনুপস্থিত অংশ `alarmPrefs`, `quietPrefs`, `qadaOf`, `reciterOf`, `listenPrefs`, `forWhomOf`, `presetWasOf`, `khatmOf`,
+`voicePrefs` বন্ধ, খালি বা ডিফল্ট হিসেবে পড়ে। ভয়েসে যা শোনা হয়, তা কোথাও রাখা হয় না। ব্যাকআপ ফাইলে কী যায়, তা `src/lib/backup.ts`-এর
 `KEPT`-এ (নতুন কোনো অবস্থা যোগ করলে সেখানেও যোগ করুন, নইলে তা ব্যাকআপে যাবে না); দোয়ার গণনা কিছুই রাখে না।
 
 ## কাজের স্ক্রিপ্ট
@@ -679,6 +721,23 @@ by para (30 or 60 days or to a date; a missed day adds nothing to the next), a p
 policy address) and About's version with what is new. A release is signed from `android/keystore.properties`
 (git-ignored); `cd android && ./gradlew bundleRelease` gives the Play bundle, and `docs/play-store.md` holds the listing,
 the declarations and the release checklist.
+
+Voice control (Android app only; `src/lib/voice/`, `src/components/voice/`, `VoicePlugin.java`): press a mic button (the home's
+"বলুন", the search box's, the reader's, the widget's, or the app icon's "ভয়েসে বলুন" shortcut) and say what you want in Bengali
+or English. The phone's speech recognition service (Google's on most phones, over the internet; on some phones on the phone
+itself when the language is downloaded) turns it into up to five versions of text; the app matches them against its own catalog
+(no LLM), shows the answer, says it in the phone's own text-to-speech and opens the page. Small changes are made at once with a
+10-second undo, larger ones (pausing reminders, a reminder on or off, a new khatm) are asked about first and answered by a
+button, "yes"/"no" or the change's own words, and some are never done by voice, only their page opened (erasing data, restoring
+a backup, qada totals, the calculation method or madhab, sharing). Close readings are asked about ("which did you mean?",
+answered by a tap or by saying the number or "the first one"), and nothing is guessed for a change. It listens only after a mic
+is pressed, for a few seconds (no hotword, no listening again by itself), holds the recitation still meanwhile, never says
+Arabic aloud, never answers a question of rulings itself (it gives one fixed line, shows the verified passages on the subject
+and points to a scholar), never says a qada count aloud, counts dhikr only by taps and never asks why reminders are paused. The
+app keeps no recording and sends nothing to a server of its own. It needs a speech recognition service on the phone, the
+internet on most phones, and the optional `RECORD_AUDIO` permission (with `android.hardware.microphone` not required, and the
+recognition and TTS services in `<queries>`); its two choices (answers aloud, the language) are kept on the device as `voice`
+and go into the backup.
 
 Stack: Next.js 16 (App Router), React 19, Tailwind CSS 4, SQLite (better-sqlite3, FTS5), adhan-js, web-push, nodemailer.
 Run `npm install && npm run data && npm run dev`. See the tables above for configuration and deployment.

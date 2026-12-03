@@ -15,9 +15,11 @@
  *
  * "গুনুন" opens the counter: the whole screen one button that counts, a short buzz at each 33 and a longer one
  * at the card's own count (a dhikr its hadith counts in steps, 34 + 33 + 33: at the end of each, the last
- * longer), the screen kept on while it is open, and nothing kept once it closes.
+ * longer), the screen kept on while it is open, and nothing kept once it closes. "?count=1" opens a plain one
+ * (voice control's "গোনার পর্দা খোলো").
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { DuaHadith, DuaPassage, DuaQuran, DuaSection, DuaSource } from "@/content/duas-types";
 import { COLLECTION_BY_SLUG } from "@/content/collections";
 import { bn } from "@/lib/bn";
@@ -305,6 +307,31 @@ function CountButton(c: CounterOf) {
   );
 }
 
+/** The plain counter: a heading, no words to count by, no count to reach. */
+const PLAIN_COUNTER: CounterOf = { title: "গণনা", lines: [], sub: null, goal: null, steps: null };
+
+/**
+ * "?count=1" on a dua page ("/dua/?count=1#salah", voice's "গোনার পর্দা খোলো": voice only opens it, the counting
+ * stays a tap): the plain counter, opened over the page. The address then loses its `count`, so going back to the
+ * page or reloading it doesn't open the counter again, and the next "গোনার পর্দা খোলো" on this page does.
+ */
+function CountLink({ open }: { open: (c: CounterOf) => void }) {
+  const params = useSearchParams();
+  const asked = params?.get("count") === "1";
+  useEffect(() => {
+    if (!asked) return;
+    open(PLAIN_COUNTER);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("count");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    } catch {
+      /* history unavailable: the counter is open all the same */
+    }
+  }, [asked, open]);
+  return null;
+}
+
 /** One buzz: the phone's own in the app (PhoneCarePlugin.vibrate), the browser's where it has one. */
 function buzz(ms: number) {
   if (IS_APP) {
@@ -371,6 +398,10 @@ function CounterHost({ children }: { children: React.ReactNode }) {
   return (
     <CounterCtx.Provider value={open}>
       {children}
+      {/* reading the address's query needs its own boundary (Next.js useSearchParams) */}
+      <Suspense fallback={null}>
+        <CountLink open={open} />
+      </Suspense>
       <dialog
         ref={dialog}
         aria-labelledby="counter-title"

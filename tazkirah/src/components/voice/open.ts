@@ -8,7 +8,6 @@
  */
 import { useEffect, useState } from "react";
 import { IS_APP } from "@/lib/target";
-import { voiceSupport } from "@/lib/voice-native";
 import { RECOGNITION_TAG, voicePrefs } from "@/lib/voice/prefs";
 import { getAppState } from "@/lib/store";
 import type { VoicePage } from "@/lib/voice/types";
@@ -33,7 +32,9 @@ let recognizer: Promise<boolean> | null = null;
 /** Whether this phone can hear speech at all (asked once per run): false outside the app. */
 export function voiceAvailable(): Promise<boolean> {
   if (!IS_APP) return Promise.resolve(false);
-  recognizer ??= voiceSupport(RECOGNITION_TAG[voicePrefs(getAppState().voice).lang])
+  // the bridge loads here, in the app only: the reader's mic, on the website too, costs it nothing
+  recognizer ??= import("@/lib/voice-native")
+    .then((m) => m.voiceSupport(RECOGNITION_TAG[voicePrefs(getAppState().voice).lang]))
     .then((s) => Boolean(s?.recognizer))
     .catch(() => false);
   return recognizer;

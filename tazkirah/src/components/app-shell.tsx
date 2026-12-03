@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { IS_APP } from "@/lib/target";
@@ -7,6 +8,9 @@ import { useEffect, useRef } from "react";
 import { IconAmal, IconMoon, IconMushaf, IconScroll, IconSearch, IconSun, IconToday } from "./icons";
 import { Mark } from "./ornament";
 import { applyTheme, needsSetup, qadaFront, update, useAppState } from "@/lib/store";
+
+// voice control is the app's only: the website never loads it
+const VoiceHost = dynamic(() => import("./voice/voice-host").then((m) => m.VoiceHost), { ssr: false });
 
 const TABS = [
   { href: "/", label: "আজ", Icon: IconToday },
@@ -18,13 +22,13 @@ const TABS = [
 
 /**
  * Whether a tab is the page's own: আজ also for a reminder's page and the pages opened from the home (রমজান,
- * দোয়া ও যিকির with কুরআনের দোয়া, সকাল-সন্ধ্যার আমল, কিবলার দিক), আমল also for "সব ঠিক আছে কি না" (/status),
- * opened from it.
+ * দোয়া ও যিকির with কুরআনের দোয়া, সকাল-সন্ধ্যার আমল, কিবলার দিক), আমল also for "সব ঠিক আছে কি না" (/status)
+ * and what voice control understands (/voice), opened from it.
  */
 export function isActive(pathname: string, href: string) {
   const at = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
   if (href === "/") return pathname === "/" || isReminderPath(pathname) || at("/ramadan") || at("/dua") || at("/adhkar") || at("/qibla");
-  if (href === "/amal") return at("/amal") || at("/status");
+  if (href === "/amal") return at("/amal") || at("/status") || at("/voice");
   return pathname.startsWith(href);
 }
 
@@ -101,7 +105,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (IS_APP) {
       // offline app: reminders are local notifications scheduled on the phone
-      void import("@/lib/local-notify").then((m) => m.startLocalReminders((url) => router.push(url)));
+      // a link to the page already open ("/?voice=1" from the widget's mic over the home) replaces it: one Back leaves
+      void import("@/lib/local-notify").then((m) =>
+        m.startLocalReminders((url) => (new URL(url, window.location.href).pathname === window.location.pathname ? router.replace(url) : router.push(url))),
+      );
       return;
     }
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
@@ -136,8 +143,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .then(async ({ App }) => {
         const h = await App.addListener("backButton", ({ canGoBack }) => {
           if (window.location.pathname.startsWith("/start")) return;
-          // an open sheet closes first, as Esc closes it
-          const sheet = document.querySelector<HTMLDialogElement>("dialog[open]");
+          // an open sheet closes first, as Esc closes it: the topmost one only. That is the one holding the focus
+          // (the dua counter opened over the voice sheet comes earlier in the page but later on screen), else the last
+          const open = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")];
+          const sheet = open.find((d) => d.contains(document.activeElement)) ?? open[open.length - 1] ?? null;
           if (sheet) {
             sheet.close();
             return;
@@ -353,6 +362,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </ul>
         </nav>
       )}
+
+      {/* voice control (components/voice): the sheet the mic buttons, the widget's mic and the shortcut open */}
+      {IS_APP && app !== null && !gated && <VoiceHost />}
     </>
   );
 }

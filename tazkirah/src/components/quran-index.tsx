@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { update, useAppState } from "@/lib/store";
 import { bn, fromBnDigits } from "@/lib/bn";
 import { quranHref } from "@/lib/hrefs";
 import { ReadLink } from "./quran-reader";
 import { Star } from "./ornament";
 import { IconChevron, IconClose, IconSearch } from "./icons";
+import { useJumpTarget } from "./jump-target";
 
 export type SurahItem = { id: number; bn: string; ar: string; en: string; ayahs: number; makki: boolean };
 export type JuzItem = { id: number; surah: number; ayah: number; surahBn: string };
@@ -39,6 +40,8 @@ export function bookmarkList(keys: unknown, counts: number[]): (Place & { key: s
 
 /** Bookmarks shown before "সবগুলো দেখুন". */
 const FEW = 3;
+/** The bookmarks' heading, the list's address on the page ("/quran/#bookmarks-h"). */
+const BOOKMARKS_ID = "bookmarks-h";
 
 export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[] }) {
   const app = useAppState();
@@ -49,6 +52,11 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
   const lastRead = app?.lastRead;
   const last = isAyah(lastRead, counts) ? lastRead : null;
   const marks = useMemo(() => bookmarkList(app?.bookmarks, counts), [app?.bookmarks, counts]);
+  // "/quran/#bookmarks-h" (voice's "আমার বুকমার্ক"): the list, all of it, in view once it is there
+  useJumpTarget(BOOKMARKS_ID, marks.length > 0);
+  useEffect(() => {
+    if (window.location.hash === `#${BOOKMARKS_ID}`) setAllMarks(true);
+  }, []);
 
   const list = useMemo(() => {
     const t = fromBnDigits(q.trim()).toLowerCase();
@@ -74,8 +82,8 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
       )}
 
       {marks.length > 0 && (
-        <section aria-labelledby="bookmarks-h">
-          <h2 id="bookmarks-h" className="eyebrow mb-2">
+        <section aria-labelledby={BOOKMARKS_ID}>
+          <h2 id={BOOKMARKS_ID} className="eyebrow mb-2">
             বুকমার্ক
           </h2>
           <ul className="leaf divide-y divide-rule !shadow-none">

@@ -18,8 +18,10 @@ import { playFirst, type Run } from "@/lib/web-player";
 import { TRANSLATIONS, type Settings, type Translation } from "@/lib/settings";
 import { IS_APP } from "@/lib/target";
 import { SURAH_NAMES_BN } from "@/content/surah-names";
-import { IconBookmark, IconCheck, IconClose, IconCopy, IconPause, IconPlay, IconScroll, IconText } from "./icons";
+import { IconBookmark, IconCheck, IconClose, IconCopy, IconMic, IconPause, IconPlay, IconScroll, IconText } from "./icons";
 import { ShareMenu } from "./share-menu";
+import { openVoice, useVoiceAvailable } from "./voice/open";
+import { registerReader, takePlayIntent, willPlay } from "@/lib/voice/reader-handle";
 
 type Alt = Record<string, string[]>; // field → texts indexed by ayah-1
 
@@ -648,6 +650,42 @@ export function ReaderProvider({ surah, total, children, observeKey = 0 }: { sur
     [say],
   );
 
+  // voice control (lib/voice/reader-handle.ts): which surah, which ayah, whether it plays, and the player's own
+  // buttons, for the voice sheet
+  useEffect(
+    () =>
+      registerReader({
+        surah,
+        ayah: () => {
+          const l = live.get();
+          if (l.ayah !== null && l.surah === surah) return l.ayah;
+          const el = ayahAtTop(ayahEls.current);
+          return el ? Number(el.dataset.ayah) : null;
+        },
+        state: () => {
+          const l = live.get();
+          return l.ayah === null ? "idle" : l.paused ? "paused" : "playing";
+        },
+        play: (ayah) => {
+          // the app's ayahs arrive after the page: played once they are there (below)
+          if (ayahEls.current.length) play(ayah);
+          else willPlay(surah, ayah);
+        },
+        toggle,
+        stop,
+        mark: toggleMark,
+      }),
+    [surah, live, play, toggle, stop, toggleMark],
+  );
+
+  // the page opened to play ("সূরা ইয়াসীন শোনাও"): from that ayah once the ayahs are found (the effect above that
+  // finds them runs first)
+  useEffect(() => {
+    if (!ayahEls.current.length) return;
+    const from = takePlayIntent(surah);
+    if (from !== null) play(Math.min(Math.max(1, from), total));
+  }, [observeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // the app: the phone's player's news; a listening already going on (back to the page) is taken up
   useEffect(() => {
     if (!IS_APP) return;
@@ -753,6 +791,7 @@ const PlayerBar = memo(function PlayerBar({ surah, live, toggle, stop, follow }:
   const app = useAppState();
   const prefs = listenPrefs(app?.listen);
   const voice = useBengaliVoice();
+  const mic = useVoiceAvailable();
   const [help, setHelp] = useState(false);
   if (l.ayah === null || l.surah === null) return null;
   const elsewhere = l.surah !== surah;
@@ -793,7 +832,17 @@ const PlayerBar = memo(function PlayerBar({ surah, live, toggle, stop, follow }:
             <span className="block text-[1rem] font-semibold text-ink">{where}</span>
             {detail && <span className="block text-[0.95rem] text-ink-3">{detail}</span>}
           </p>
-          <button type="button" onClick={stop} className={`${BAR_BTN} border border-rule-strong text-ink @max-[11rem]:ml-auto`}>
+          {mic && (
+            <button
+              type="button"
+              onClick={() => openVoice({ page: "quran" })}
+              aria-label="ভয়েসে বলুন"
+              className={`${BAR_BTN} border border-rule-strong text-ink @max-[11rem]:ml-auto`}
+            >
+              <IconMic size={18} />
+            </button>
+          )}
+          <button type="button" onClick={stop} className={`${BAR_BTN} border border-rule-strong text-ink ${mic ? "" : "@max-[11rem]:ml-auto"}`}>
             থামান
           </button>
         </div>
@@ -838,11 +887,21 @@ export function PlaySurah() {
   const { surah, live, play, stop } = useReader();
   const on = useLive(live, (l) => l.ayah !== null && l.surah === surah);
   const loading = useLive(live, (l) => l.loading && l.surah === surah);
+  // the app, on a phone that can hear speech: the voice sheet ("সূরা ইয়াসীন শোনাও", "থামো", "এই আয়াতের অর্থ")
+  const mic = useVoiceAvailable();
   return (
-    <button type="button" onClick={() => (on ? stop() : play(1))} className="btn btn-quiet mt-5 gap-2 !px-5">
-      {on ? loading ? <Loading size={17} /> : <IconPause size={17} /> : <IconPlay size={17} />}
-      {on ? "তিলাওয়াত থামান" : "পুরো সূরা শুনুন"}
-    </button>
+    <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+      <button type="button" onClick={() => (on ? stop() : play(1))} className="btn btn-quiet gap-2 !px-5">
+        {on ? loading ? <Loading size={17} /> : <IconPause size={17} /> : <IconPlay size={17} />}
+        {on ? "তিলাওয়াত থামান" : "পুরো সূরা শুনুন"}
+      </button>
+      {mic && (
+        <button type="button" onClick={() => openVoice({ page: "quran" })} className="btn btn-quiet gap-2 !px-4">
+          <IconMic size={18} />
+          ভয়েসে বলুন
+        </button>
+      )}
+    </div>
   );
 }
 

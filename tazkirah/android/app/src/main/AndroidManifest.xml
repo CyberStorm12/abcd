@@ -31,6 +31,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
+            <!-- "ভয়েসে বলুন" on the app icon's long-press menu (Android 7.1+): the app opens listening (res/xml/shortcuts.xml) -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+
         </activity>
 
         <!-- Full-screen reminder over other apps and the lock screen (see ReminderActivity); each launch says whether to wake the screen -->
@@ -102,10 +105,14 @@
         </provider>
     </application>
 
-    <!-- reading a reminder's Bengali text aloud: the phone's text-to-speech engines must be visible (Android 11+) -->
+    <!-- reading a reminder's Bengali text aloud: the phone's text-to-speech engines must be visible (Android 11+); and
+         voice control: its speech recognition service (VoicePlugin), without which the mic button doesn't show -->
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 
@@ -127,6 +134,10 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- optional: Do Not Disturb (alarms still sound) for the jamaat, if the user grants it; vibrate needs nothing -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- voice control: the microphone, only while the mic button is pressed; the phone's speech recognition hears it,
+         and the app keeps nothing of the voice. A phone without a microphone still installs the app (no mic button). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- optional: "use my location" to compute prayer times -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

@@ -79,7 +79,7 @@ export type Intent =
   /* নামাজ */
   | { id: "prayer.next" } // পরের নামাজ কখন
   | { id: "prayer.today" } // আজকের নামাজের সময়গুলো বলো
-  | { id: "prayer.when"; prayer: PrayerName } // আসর কখন
+  | { id: "prayer.when"; prayer: PrayerName; end?: true } // আসর কখন; `end`: when its time runs out (আসর কখন শেষ)
   | { id: "prayer.tick"; prayer: PrayerName } // আসর পড়েছি
   | { id: "prayer.untick"; prayer: PrayerName } // আসরের টিক তুলে দাও
   | { id: "prayer.forbidden" } // নিষিদ্ধ সময় কখন (Muslim 831's three moments)
@@ -95,7 +95,7 @@ export type Intent =
   | { id: "quran.prevSurah" } // আগের সূরা
   | { id: "quran.continue" } // যেখানে পড়া থেমেছিল
   | { id: "quran.meaning" } // এই আয়াতের অর্থ পড়ে শোনাও
-  | { id: "quran.reciter" } // ক্বারী বদলাও
+  | { id: "quran.reciter"; reciter?: ReciterId } // ক্বারী বদলাও; `reciter`: the one named (হুসারির কণ্ঠে)
   | { id: "quran.slower" } // আস্তে পড়ো
   | { id: "quran.normalSpeed" } // স্বাভাবিক গতিতে পড়ো
   /* দোয়া ও যিকির */

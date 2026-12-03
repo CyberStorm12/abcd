@@ -28,6 +28,10 @@ import org.json.JSONObject;
 public class ReminderOverlayPlugin extends Plugin {
 
     static final String EXTRA_URL = "tazkirah_url";
+    /** The page opened listening: voice control's sheet (src/components/voice/open.ts), from the widget's mic or the app icon's shortcut. */
+    static final String VOICE_URL = "/?voice=1";
+    /** The app icon's "ভয়েসে বলুন" (res/xml/shortcuts.xml): its link is VOICE_URL even when a launcher drops the extra. */
+    static final String ACTION_VOICE = "app.tazkirah.action.VOICE";
     /** A notification to take away as the app opens ("<আসর> আদায় করেছি" on it: its prayer is done): its tag and id. */
     static final String EXTRA_CLEAR_TAG = "tazkirah_clear_tag";
     static final String EXTRA_CLEAR_ID = "tazkirah_clear_id";
@@ -45,7 +49,8 @@ public class ReminderOverlayPlugin extends Plugin {
 
     /**
      * A reminder's notification, "পুরো পাঠ দেখুন" on the full-screen one, or "<আসর> আদায় করেছি" (its
-     * link then asks the page to mark the prayer: `mark=1`), opens the app on that reminder's page.
+     * link then asks the page to mark the prayer: `mark=1`), opens the app on that reminder's page. The widget's
+     * mic and the app icon's "ভয়েসে বলুন" open it listening (VOICE_URL).
      */
     private void openFrom(Intent intent) {
         if (intent == null) return;
@@ -59,11 +64,24 @@ public class ReminderOverlayPlugin extends Plugin {
             ReminderActivity.closeIfShowing(id);
         }
         String url = intent.getStringExtra(EXTRA_URL);
+        if (url == null && ACTION_VOICE.equals(intent.getAction())) url = VOICE_URL;
         if (url == null) return;
         intent.removeExtra(EXTRA_URL);
+        if (ACTION_VOICE.equals(intent.getAction())) intent.setAction(Intent.ACTION_MAIN);
         JSObject data = new JSObject();
         data.put("url", url);
         notifyListeners("open", data, true);
+    }
+
+    /**
+     * The app made again as it was first opened (brought back from the recent apps, or after Android let it go in
+     * the background; MainActivity): a voice link it was opened with was followed then, and is not now, as nothing
+     * listens without the mic pressed.
+     */
+    static void forgetVoice(Intent intent) {
+        if (intent == null) return;
+        if (VOICE_URL.equals(intent.getStringExtra(EXTRA_URL))) intent.removeExtra(EXTRA_URL);
+        if (ACTION_VOICE.equals(intent.getAction())) intent.setAction(Intent.ACTION_MAIN);
     }
 
     @PluginMethod

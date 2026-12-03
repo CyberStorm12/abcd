@@ -4,4 +4,7 @@
     <string name="title_activity_main">তাযকিরাহ</string>
     <string name="package_name">app.tazkirah</string>
     <string name="custom_url_scheme">app.tazkirah</string>
+    <!-- voice control's way in from outside the app: the app icon's shortcut (xml/shortcuts.xml) and the widget's mic -->
+    <string name="voice_short">ভয়েস</string>
+    <string name="voice_long">ভয়েসে বলুন</string>
 </resources>

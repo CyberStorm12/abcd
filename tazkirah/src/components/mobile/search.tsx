@@ -30,6 +30,9 @@ import { getJson } from "@/lib/app-data";
 import { bn } from "@/lib/bn";
 import { IconArrowUpRight, IconSearch } from "../icons";
 import { BookSection, LibrarySection, NearSection, PasteIntro, RowList, pasteList, type Row } from "../search-parts";
+// the mic at the end of the box: the voice sheet's answer opens "/search/?q=…" itself
+import { useVoiceAvailable } from "../voice/open";
+import { SEARCH_MIC_ROOM, SearchVoiceButton } from "../voice/voice-button";
 
 type QuranRow = [number, number, number, string, string, string, string]; // id, surah, ayah, zakaria, taisirul, en, ar_plain
 type HadithRow = [string, number, string, GradeClass]; // ref, chapter, text, grade: one file per book and script
@@ -469,6 +472,8 @@ export function MobileSearch() {
   const q = asked.slice(0, PASTE_MAX);
   const sahihOnly = params.get("s") === "1";
   const [input, setInput] = useState(q);
+  // room in the box for the mic, once the phone is known to hear speech (the button itself waits for the same)
+  const mic = useVoiceAvailable();
 
   useEffect(() => setInput(q), [q]);
 
@@ -510,12 +515,13 @@ export function MobileSearch() {
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          className="field !min-h-14 !rounded-2xl !pl-[44px] !text-[1.05rem]"
+          className={`field !min-h-14 !rounded-2xl !pl-[44px] !text-[1.05rem] ${mic ? SEARCH_MIC_ROOM : ""}`}
           placeholder="যেমন: নামাজ ছেড়ে দেওয়া"
           aria-label="খোঁজার শব্দ"
           enterKeyHint="search"
           maxLength={PASTE_MAX}
         />
+        <SearchVoiceButton />
       </form>
 
       {!q && (
