@@ -130,6 +130,27 @@ test("a count, a time or an occasion the hadith's words don't give fails", () =>
   assert.match(errorsOf(stepped([34, 33, 33], { bn: asGiven })), /sounds out Arabic in Bengali letters \("আকবার"\)/);
 });
 
+test("the tasbih after salah is counted 33 + 33 + 33 + 1, the last one completing the hundred as Muslim 597 says", () => {
+  const card = built.duas.occasions.flatMap((g) => g.items).find((x) => x.id === "tasbih-salah")!;
+  assert.equal(card.ref, "muslim:597a");
+  assert.deepEqual(card.steps, [33, 33, 33, 1]);
+  assert.equal(card.target, null);
+  assert.equal(counterGoal(null, card.steps), 100);
+  assert.deepEqual([33, 66, 99, 100].map((n) => counterBuzz(n, null, card.steps)), [BUZZ_STEP, BUZZ_STEP, BUZZ_STEP, BUZZ_LONG]);
+  assert.equal(counterBuzz(50, null, card.steps), 0);
+  assert.deepEqual(stepLine(34, card.steps), { text: "প্রথমটি শেষ · এবার ৩৩-এর ১", ended: false });
+  assert.deepEqual(stepLine(99, card.steps), { text: "তৃতীয়টি শেষ", ended: true });
+  assert.deepEqual(stepLine(100, card.steps), { text: "সব শেষ", ended: true });
+  // a last one is allowed only where the record's own words complete a hundred, in its Arabic and its Bengali
+  const source = DUA_LISTS.occasions.flatMap((g) => g.items).find((x) => x.id === "tasbih-salah")!;
+  const only = (change: Partial<HadithDuaSource>): DuaLists => ({ occasions: [{ id: "t", title: "পরীক্ষা", items: [{ ...source, id: "t4", ...change }] }], adhkar: [], quran: DUA_LISTS.quran });
+  assert.equal(errorsOf(only({})), "");
+  assert.match(errorsOf(only({ whenAr: "مَنْ سَبَّحَ اللَّهَ فِي دُبُرِ كُلِّ صَلاَةٍ ثَلاَثًا وَثَلاَثِينَ" })), /step 1 — no words known/);
+  assert.match(errorsOf(only({ whenBn: "যে ব্যক্তি প্রত্যেক ওয়াক্ত সালাতের শেষে তেত্রিশবার আল্লাহর তাসবীহ বা পবিত্রতা বর্ণনা করবে" })), /step 1 — no words known/);
+  assert.match(errorsOf(only({ steps: [33, 33, 34, 1] })), /step 34 is not in the record's Arabic/);
+  assert.match(errorsOf(only({ steps: [33, 33, 1] })), /step 1 — no words known/);
+});
+
 test("a dhikr's words written in Bengali letters are caught, the meaning is not", () => {
   for (const said of ["‘‘আল্লাহ্ আকবার’’", "‘‘সুবহানাল্লাহ’’", "‘আল্হামদু লিল্লাহ’", "‘‘আল হামদুলিল্লাহ’’", "লা ইলাহা ইল্লাল্লাহ", "আস্তাগফিরুল্লাহ", "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ"]) {
     assert.ok(TRANSLIT.test(said), said);

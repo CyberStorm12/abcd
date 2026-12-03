@@ -52,7 +52,8 @@
 >   ঘুমের আগের আমল — বুখারী ২৪৭, বুখারী ৬৩১২, আবু দাউদ ৫০৪৫।
 > - **রাখা হয়নি:** বুখারী ৩৭০৫ (ঘুমানোর আগে ৩৪ + ৩৩ + ৩৩)। কর্পাসের প্রতিটি বাংলা অনুবাদে যিকিরের শব্দগুলো বাংলা অক্ষরে লেখা,
 >   আর অ্যাপ আরবির উচ্চারণ বাংলা অক্ষরে দেখায় না (বিল্ড থামে: `scripts/data/duas-check.ts` `TRANSLIT`)। কীভাবে দেখানো হবে, তা
->   আলেমের সিদ্ধান্ত; ধাপে ধাপে গোনা (৩৪-এর পরে ৩৩, তারপর ৩৩) গণনায় তৈরি আছে। অর্থের ভেতরে অনুবাদকের প্রচলিত কিছু শব্দ রয়ে
+>   আলেমের সিদ্ধান্ত; ধাপে ধাপে গোনা (৩৪-এর পরে ৩৩, তারপর ৩৩) গণনায় তৈরি আছে, আর এখন সালাতের পরের তাসবীহ (মুসলিম ৫৯৭ক) এভাবেই
+  গোনা হয়: ৩৩ + ৩৩ + ৩৩ + ১, শেষের একটি হাদিসের নিজের কথায় “শততম পূর্ণ করতে” (وَقَالَ تَمَامَ الْمِائَةِ)। অর্থের ভেতরে অনুবাদকের প্রচলিত কিছু শব্দ রয়ে
 >   গেছে (যেমন “বিসমিল্লাহ”, “সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম”); মুখে বলার যিকিরের শব্দ বাংলা অক্ষরে থাকলে তবেই বিল্ড থামে — এই
 >   সীমারেখাও দেখে নেওয়ার। উৎসের তিনটি টাইপের ভুল আরবির সাথে মিলিয়ে ঠিক করা হয়েছে (`BN_ERRATA`: বুখারী ৬১৪, মুসলিম ৭১৩ক,
 >   মুসলিম ১৩৪২)।
@@ -179,7 +180,8 @@
   কার্ড সকাল-সন্ধ্যার আমলেও আছে, সেখানে যে হাদিস সেগুলোর সময় বলে তা নিচে।
 - **গণনা** (“গুনুন”) — পুরো স্ক্রিন জুড়ে: ওপরে যিকিরের শব্দ পুরোটা (বড় লেখায় পর্দার সাথে স্ক্রল হয়, নিচে আরও থাকলে “নিচে আরও আছে”),
   নিচে বড় একটি বোতাম, চাপলে সংখ্যা বাড়ে। প্রতি ৩৩-এ ছোট কম্পন (৬০ ms), কার্ডের নিজের সংখ্যায় লম্বা (৪০০ ms); ধাপে ধাপে গোনা
-  যিকিরে প্রতি ধাপের শেষে মাঝারি (২০০ ms) আর সংখ্যার নিচে “৩৪-এর ১৭”, “প্রথমটি শেষ · এবার ৩৩-এর ৫” (`stepLine`)। অ্যাপে ফোনের
+  যিকিরে (সালাতের পরের তাসবীহ: ৩৩ + ৩৩ + ৩৩ + ১) প্রতি ধাপের শেষে মাঝারি (২০০ ms), শেষে লম্বা, আর সংখ্যার নিচে “৩৩-এর ১৭”,
+  “প্রথমটি শেষ · এবার ৩৩-এর ৫” (`stepLine`)। অ্যাপে ফোনের
   কম্পন (`PhoneCarePlugin.vibrate`), ওয়েবে ব্রাউজারে থাকলে। TalkBack প্রতিটি নতুন সংখ্যা শোনে। খোলা থাকলে স্ক্রিন বন্ধ হয় না;
   “আবার শুরু”, “বন্ধ”, Android-এর ব্যাক বা Esc। বন্ধ করলে কিছুই রাখা হয় না — কোনো হিসাব, ইতিহাস বা ধারাবাহিকতা নয়।
 - **নামাজ ট্র্যাকার** — দিনের পাঁচ ওয়াক্তে টিক, গত ৭ দিনের চিত্র; কোনো দিনে চাপলে সেদিনের পাঁচ ওয়াক্তে টিক দেওয়া বা তুলে নেওয়া যায়
@@ -530,7 +532,8 @@ supplications (55 whole ayahs) with human recitation once or the whole card thre
 player in the app so it goes on with the screen off. Every text is a verbatim cut of the corpus, checked by
 `npm run data:duas` and `npm test` (grades, exact substrings, the record's own words for times, counts and occasions, no
 Arabic sounded out in Bengali letters, 40–60 Quranic ayahs). The counter is the whole screen: the words in full above
-one big button, a buzz at each 33 and a longer one at the card's count, the screen kept on, nothing kept afterwards. An
+one big button, a buzz at each 33 and a longer one at the card's count (the tasbih after salah counts its steps, 33 + 33 +
+33 + 1, and says which one it is on), the screen kept on, nothing kept afterwards. An
 alim should review the Quranic list and the adhkar placements (listed in the box near the top); the hadith duas can't be
 learnt by ear in the app, which has no qari recordings of them and never reads Arabic in a synthetic voice.
 

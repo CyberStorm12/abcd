@@ -79,6 +79,18 @@ const NUMBER_WORDS: Record<number, [RegExp, RegExp]> = {
   100: [/ماي[هة]|مائ|مي[هة]|مئ/, /একশ|শত|১০০/],
 };
 
+/**
+ * Steps whose last, a single one, completes a hundred in the record's own words: «تَمَامَ الْمِائَةِ» and
+ * «শততম পূর্ণ» (Muslim 597: three 33s, then one to complete the hundred).
+ */
+function completesHundred(steps: readonly number[], ar: string[], bn: string[]): boolean {
+  return (
+    steps.reduce((a, b) => a + b, 0) === 100 &&
+    /تمام ال(?:ماي[هة]|مائ[هة]|مي[هة]|مئ[هة])/.test(normalizeArabic(ar.join(" "))) &&
+    /শততম পূর্ণ/.test(bn.join(" "))
+  );
+}
+
 /** The record's words for an occasion (normalised Arabic of `whenAr` and the dua). */
 const OCCASION_WORDS: Record<DuaOccasion, RegExp> = {
   "after-salah": /صلا|دبر/,
@@ -268,7 +280,12 @@ export function buildDuas(lists: DuaLists = DUA_LISTS): { duas: Duas; errors: st
     if (src.steps !== undefined) {
       // each dhikr's own count, in the words of the dua's Arabic and Bengali (or of whenAr, whenBn)
       if (src.steps.length < 2) errors.push(`${where}: steps are two counts or more`);
-      for (const n of src.steps) checkNumber(where, "step", n, [...whenAr, ...ar], [...whenBn, ...bnList]);
+      const steps = src.steps;
+      steps.forEach((n, i) => {
+        // a last one that completes a hundred is in the words as that (Muslim 597: «وَقَالَ تَمَامَ الْمِائَةِ»)
+        if (i === steps.length - 1 && n === 1 && completesHundred(steps, [...whenAr, ...ar], [...whenBn, ...bnList])) return;
+        checkNumber(where, "step", n, [...whenAr, ...ar], [...whenBn, ...bnList]);
+      });
       if (src.count !== undefined || src.target !== undefined) errors.push(`${where}: steps with a count or a target`);
     }
     return {

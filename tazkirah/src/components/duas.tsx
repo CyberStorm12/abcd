@@ -200,7 +200,7 @@ function HadithCard({ item, page, counterTitle }: { item: DuaHadith; page: strin
 function hadithCounter(item: DuaHadith, title: string): CounterOf {
   const lines: CounterOf["lines"] = item.instruction
     ? item.bn.map((text) => ({ text, ar: false }))
-    : [...(item.target && item.note ? [{ text: `… ${item.note} …`, ar: false }] : []), ...item.ar.map((text) => ({ text, ar: true }))];
+    : [...((item.target || item.steps) && item.note ? [{ text: `… ${item.note} …`, ar: false }] : []), ...item.ar.map((text) => ({ text, ar: true }))];
   const sub = item.steps ? item.steps.map((n) => bn(n)).join(" + ") : item.count ? countLabel(item.count) : item.target ? `${bn(item.target)} পর্যন্ত` : null;
   return { title, lines, sub, goal: counterGoal(item.count ?? item.target, item.steps), steps: item.steps };
 }

@@ -54,7 +54,8 @@ export type HadithDuaSource = {
   target?: number;
   /**
    * Dhikrs one after another, each counted as the hadith gives it (34, 33, 33): the counter buzzes at the end
-   * of each, the last long, instead of at each 33. Each number must be in the record's words, Arabic and Bengali.
+   * of each, the last long, instead of at each 33. Each number must be in the record's words, Arabic and Bengali;
+   * a last single one may instead complete a hundred in them (Muslim 597: 33, 33, 33, 1 — «تَمَامَ الْمِائَةِ»).
    */
   steps?: number[];
   /** The words to say (Arabic) and their meaning (the Bengali as reminders show it). */
