@@ -3,12 +3,13 @@
  * JSON file, with the format's version and the date it was made. It holds the settings (the reminders',
  * the place, the reading sizes), the bookmarks and the reading place, the prayers' ticks and "আজ করেছি",
  * the paused days, the make-up counts, the alarm, silence, audio and full-screen choices, the reciter and
- * the listening choices, the theme, who the phone is set up for, and the khatm plan with its paras read.
+ * the listening choices, the theme, who the phone is set up for, the khatm plan with its paras read, and
+ * voice control's two choices.
  * Never the device's own: its random key on the server, its push subscription, its email and whether that
  * is verified, how far its setup went, or what was opened on it (the phone maker's page, the days the app
  * was opened for the automatic qada count). Reading one back checks all of it: the
  * format and its version, then every field through the same reading the store gives it (sanitizeSettings,
- * alarmPrefs, quietPrefs, qadaOf, reciterOf, listenPrefs, presetWasOf, khatmOf), anything missing filled
+ * alarmPrefs, quietPrefs, qadaOf, reciterOf, listenPrefs, presetWasOf, khatmOf, voicePrefs), anything missing filled
  * in as a new state has it (store.ts filled), and migrate. A file that isn't one, or is damaged, is refused
  * whole: nothing changes. Pure.
  */
@@ -22,6 +23,7 @@ import { openedWith, qadaRestored, qadaRunsAt } from "./qada-auto";
 import { prayerDayOf } from "./prayer";
 import { reciterOf } from "./recitation";
 import { listenPrefs } from "./listen-plan";
+import { voicePrefs } from "./voice/prefs";
 import { forWhomOf, presetWasOf } from "./for-whom";
 import { khatmOf } from "./khatm";
 import { isDoneKey } from "./schedule";
@@ -126,6 +128,8 @@ const KEPT: { [K in keyof AppState]?: (v: unknown) => AppState[K] | undefined } 
   presetWas: (v) => (v === undefined ? undefined : presetWasOf(v)),
   // the khatm plan: none when it isn't one (khatm.ts khatmOf)
   khatm: (v) => (v === undefined ? undefined : khatmOf(v)),
+  // voice control's choices (voice/prefs.ts)
+  voice: (v) => (v === undefined ? undefined : voicePrefs(v)),
   migrated: (v) => (whole(v, 0, 1000) ? v : 0),
 };
 

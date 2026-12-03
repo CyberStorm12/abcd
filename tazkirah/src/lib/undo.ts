@@ -55,6 +55,8 @@ const APP_SLOTS: Record<string, Slot> = {
   },
   // the paused days the week strip greys go with the pause (Settings.pause)
   pauses: own("pauses"),
+  // voice control's "উত্তর মুখে বলুন" and "ভয়েসের ভাষা" (voice/prefs.ts)
+  voice: own("voice"),
   // "কার জন্য" and what its preset replaced are one setting (for-whom.ts): undone with the preset's own changes
   forWhom: {
     read: (s) => ({ forWhom: s.forWhom, presetWas: s.presetWas }),

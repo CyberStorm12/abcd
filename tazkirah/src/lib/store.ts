@@ -15,6 +15,9 @@ import { qadaAfterTick, qadaAfterUntick, qadaAnswered, qadaOnFront, qadaPutBack,
 import { applyForWhom, type ForWhom, type PresetWas } from "./for-whom";
 // the khatm plan
 import { khatmOf, markPara, type Khatm } from "./khatm";
+// voice control's choices
+import { voicePrefs, type VoicePrefs } from "./voice/prefs";
+import type { VoiceLang } from "./voice/types";
 
 /**
  * Device-local state. The profile id is a random UUID that acts as the key for
@@ -89,6 +92,8 @@ export type AppState = {
   /** The Quran khatm by para going on, or none (a new state's, and an older version's); on this device only. */
   khatm?: Khatm | null;
   /* ── end of the khatm plan ── */
+  /** Voice control's choices (voice/prefs.ts; read through voicePrefs): the answers said aloud, and the language. On this device only. */
+  voice?: { speak?: boolean; lang?: VoiceLang };
   /** One-time changes already made to state an older version saved (see migrate). */
   migrated?: number;
 };
@@ -521,4 +526,11 @@ export function markKhatm(para: number, read: boolean, today: string) {
 /** No plan any more, and its marks gone. */
 export function endKhatm() {
   update((s) => ({ ...s, khatm: null }));
+}
+
+/* ───────────── voice control ───────────── */
+
+/** "উত্তর মুখে বলুন" or "ভয়েসের ভাষা" changed (voice/prefs.ts); never synced: it stays on this device. */
+export function setVoice(patch: Partial<VoicePrefs>) {
+  update((s) => ({ ...s, voice: { ...voicePrefs(s.voice), ...patch } }));
 }
