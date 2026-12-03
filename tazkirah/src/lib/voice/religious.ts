@@ -35,11 +35,18 @@ const TOPICAL = new Lexicon<true>([[true, "সাহু সিজদা|সি�
 
 /** "does brushing teeth break the fast" asks a ruling; "when do I break my fast" asks the iftar time. */
 const BREAKS = new Lexicon<true>([[true, "break the fast|break my fast|breaks the fast|break a fast|break wudu|breaks wudu|break my wudu|break the wudu"]], { strict: true });
+/** "বমি হলে রোজা ভাঙে কি" asks a ruling (with a subject of the religion, and never "কখন"). */
+const BREAKS_BN = new Lexicon<true>([[true, "ভাঙে|ভাঙ্গে|ভাঙে কি|ভাঙ্গে কি|ভেঙে দেয়|ভেঙ্গে দেয়|ভাঙে কিনা|ভাঙ্গে কিনা"]], { strict: true });
 const TIME_ASKED_BN = new Lexicon<true>([[true, "কখন|কয়টায়|কটায়|কয়টা|কটা|কয়টা পর্যন্ত|কটা পর্যন্ত|কবে|কতক্ষণ|when|what time"]], { strict: true });
 const TIME_ASKED = new Lexicon<true>([[true, "when|what time|time|how long|until|till"]], { strict: true });
 
 /** Words that ask for a ruling only as a question ("গান শোনা কি হারাম", "is music haram", "is smoking allowed"). */
 const ASKED = new Lexicon<true>([[true, "হারাম|হালাল|ফরজ|ফরয|সুন্নত|সুন্নাত|নফল|মুস্তাহাব|মুবাহ|haram|halal|fard|farz|sunnah|sunnat|mustahab|allowed|permitted"]], { strict: true });
+/**
+ * What a deed earns, asked right next to a question word ("নামাজ না পড়লে কী গুনাহ", "সুদ খাওয়ার শাস্তি কী", "what is
+ * the punishment for…"); not "গুনাহ মাফের দোয়া" or "is there a dua for sins", which ask for a dua.
+ */
+const EARNS = new Lexicon<true>([[true, "গুনাহ|গুনা|পাপ|শাস্তি|আযাব|আজাব|সওয়াব|ছওয়াব|sin|sins|punishment|reward"]], { strict: true });
 const KINDS = new Set("নফল|সুন্নত|সুন্নাত|ফরজ|ফরয|মুস্তাহাব|sunnah|sunnat|fard|farz|mustahab".split("|").map(foldWord));
 const FASTS = new Set("রোজা|রোযা|রোজার|রোজাগুলো|fast|fasts|fasting".split("|").map(foldWord));
 /** The question words such a word is asked with, next to it ("কি হারাম", "হারাম কিনা"). */
@@ -112,7 +119,7 @@ const NOT_SUBJECT = new Lexicon<true>([
       "রেখে|রাখা|রাখলে|দেওয়া|দেয়া|দিয়ে|দিলে|দিতে|নেওয়া|নেয়া|নিয়ে|নিলে|করা|করে|করলে|করি|করব|করবো|করতে|হলে|হয়|হবে|হয়ে|যাবে|যায়|গেলে|যাওয়া",
       "পড়া|পড়ে|পড়লে|পড়তে|খাওয়া|খেলে|খেয়ে|থাকলে|থাকা|থাকে|আছে|নেই|শোনা|শুনলে|দেখা|দেখলে|পরা|পরে|পরলে|ধরা|ধরলে|বলা|বললে|আসা|লাগবে|পারব|পারি|পারবে|চলবে|চলে",
       "কি|কী|কিনা|না|নাকি|তো|যদি|আমি|আমার|আমাকে|আমরা|আমাদের|তাহলে|তখন|এটা|এটি|এই|সেই|কোনো|কোন|কেউ|শুধু|কেন|কেনো|কিভাবে|কীভাবে|কেমনে|কেমন|উচিত|উচিৎ|অবস্থায়|সময়|জন্য|সাথে|ছাড়া|দিয়ে|কখন|কবে",
-      "is|it|are|am|was|were|be|a|an|the|to|of|in|on|at|for|with|without|while|during|after|before|my|me|i|we|our|you|your|do|does|did|can|could|should|would|will|may|must|have|has|had|what|how|why|when|if|or|and|that|this|there|one|still|okay|ok|fine|allowed|permitted|valid|islam|islamic|ইসলাম",
+      "is|it|are|am|was|were|be|a|an|the|to|of|in|on|at|for|with|without|while|during|after|before|my|me|i|we|our|you|your|do|does|did|can|could|should|would|will|may|must|have|has|had|what|how|why|when|if|or|and|not|that|this|there|one|still|okay|ok|fine|allowed|permitted|valid|islam|islamic|ইসলাম",
       "eat|eating|drink|drinking|take|taking|use|using|get|getting|make|making|go|going|listen|listening|watch|watching|wear|wearing|touch|touching|keep|keeping|say|saying",
     ].join("|"),
   ],
@@ -152,7 +159,11 @@ export function rulingQuestion(words: readonly Word[], asked: boolean): string |
   // "does X break the fast", "what breaks wudu"; not "when do I break my fast" or "dua for breaking the fast"
   const yesNoStart = firstEn !== null && ["does", "do", "did", "will", "would", "can", "could", "is", "are", "may", "might", "should", "what", "which"].includes(firstEn);
   const breaks = TIME_ASKED.find(tokens).length || !(yesNoStart || asked) ? [] : BREAKS.find(tokens);
-  let markers = [...STRONG.find(tokens).filter(free), ...breaks, ...askedRuling(tokens, asked, firstEn).filter(free)];
+  // "রোজা কখন ভাঙে" asks the iftar's time, not a ruling
+  const breaksBn = TIME_ASKED_BN.find(tokens).length || !SUBJECT.find(tokens).length ? [] : BREAKS_BN.find(tokens);
+  const q = YES_NO.find(tokens);
+  const earns = EARNS.find(tokens).filter((w) => q.some((x) => x.end >= w.start - 1 && x.start <= w.end));
+  let markers = [...STRONG.find(tokens).filter(free), ...breaks, ...breaksBn, ...earns, ...askedRuling(tokens, asked, firstEn).filter(free)];
   const topical = TOPICAL.find(tokens).filter(free);
   // a question of one of these is a ruling's, whatever it asks with; the asking words still leave the subject
   if (!markers.length && topical.length) markers = WEAK.find(tokens);
@@ -180,7 +191,9 @@ function subjectWords(words: readonly Word[], tokens: readonly Token[], taken: R
   words.forEach((w, i) => {
     if (taken.has(i) || /^\d+$/.test(w.norm) || w.key === ":") return;
     const s = tokens[i].stems.find((x) => isSubject(x.stem));
-    out.push(s && !isSubject(w.key) ? dropEnding(w.raw, s.stem) : w.raw);
+    const word = s && !isSubject(w.key) ? dropEnding(w.raw, s.stem) : w.raw;
+    // "রোজা রেখে টুথপেস্ট দিলে কি রোজা ভাঙে": the subject once
+    if (!out.includes(word)) out.push(word);
   });
   return out.join(" ").trim();
 }

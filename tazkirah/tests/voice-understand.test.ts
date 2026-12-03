@@ -1248,6 +1248,11 @@ test("everyday ways of asking a ruling get the fixed line; the app's own questio
     ["bn", "সিজদা সাহু কখন দিতে হয়"],
     ["bn", "কাযা নামাজ কখন পড়া যায়"],
     ["bn", "ফজর কাযা হলে কখন পড়ব"],
+    ["bn", "নামাজ না পড়লে কী গুনাহ"],
+    ["bn", "সুদ খাওয়ার শাস্তি কী"],
+    ["bn", "রোজা রেখে টুথপেস্ট দিলে কি রোজা ভাঙে"],
+    ["bn", "বমি হলে রোজা ভাঙে কি"],
+    ["en", "what is the punishment for not praying"],
     ["en", "Can women go to the mosque"],
     ["en", "Is zakat due on gold"],
     ["en", "is smoking allowed in islam"],
@@ -1256,8 +1261,28 @@ test("everyday ways of asking a ruling get the fixed line; the app's own questio
     const u = understand(once(said), ctxOf(lang));
     assert.equal(u.kind, "religious", `"${said}" → ${show(u)}`);
   }
-  // the subject passed on keeps the ruling's own words when they are its subject
-  run("ruling subjects", [["কসর নামাজ কখন পড়তে হয়", religious("কসর নামাজ")], ["সিজদা সাহু কখন দিতে হয়", religious("সিজদা সাহু")], ["কাযা নামাজ কখন পড়া যায়", religious("কাযা নামাজ")]], ctxOf("bn"));
+  // the subject passed on keeps the ruling's own words when they are its subject, each once
+  run(
+    "ruling subjects",
+    [
+      ["কসর নামাজ কখন পড়তে হয়", religious("কসর নামাজ")],
+      ["সিজদা সাহু কখন দিতে হয়", religious("সিজদা সাহু")],
+      ["কাযা নামাজ কখন পড়া যায়", religious("কাযা নামাজ")],
+      ["রোজা রেখে টুথপেস্ট দিলে কি রোজা ভাঙে", religious("রোজা টুথপেস্ট")],
+      ["নামাজ না পড়লে কী গুনাহ", religious("নামাজ")],
+    ],
+    ctxOf("bn"),
+  );
+  // a sin or a reward named without asking about it asks for a dua; "রোজা কখন ভাঙে" asks a time
+  for (const [lang, said] of [
+    ["bn", "গুনাহ মাফের দোয়া"],
+    ["bn", "কবরের আযাব থেকে বাঁচার দোয়া"],
+    ["bn", "রোজা কখন ভাঙে"],
+    ["en", "is there a dua for forgiveness of sins"],
+  ] as const) {
+    const u = understand(once(said), ctxOf(lang));
+    assert.notEqual(u.kind, "religious", `"${said}" → ${show(u)}`);
+  }
   run(
     "the app's own (bn)",
     [
