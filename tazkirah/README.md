@@ -79,7 +79,9 @@
   সময়ের উৎস বেছে নেওয়া যায়: সাধারণ হিসাব (তালিকার জেলা হলে জেলা সদরের অবস্থান ধরে, লোকেশন হলে নিজের অবস্থান ধরে) অথবা জেলার প্রান্ত ধরে —
   ইসলামিক ফাউন্ডেশন রমজানের সাহরি-ইফতার এভাবে হিসাব করে (সাহরি জেলার সবচেয়ে আগের ফজরে, ইফতার সবচেয়ে দেরির মাগরিবে; ওয়াক্ত শুরু
   সবচেয়ে দেরির, শেষ সবচেয়ে আগের প্রান্ত ধরে; ২০২৬ সালের ইফার রমজান সময়সূচির সাথে মিলিয়ে দেখা, `tests/times.test.ts`)। সারা বছরের
-  নামাজের সময় ইফার ছাপা সময়সূচি থেকে কয়েক মিনিট আলাদা হতে পারে। কোনো গোপন “সতর্কতার মিনিট” যোগ হয় না।
+  নামাজের সময় ইফার ছাপা সময়সূচি থেকে কয়েক মিনিট আলাদা হতে পারে। দুই হিসাবেই সঠিক সময় মিনিটে তোলা হয় নিরাপদ দিকে: ওয়াক্তের
+  শুরু ও ইফতার পরের মিনিটে, সূর্যোদয়, সাহরি আর প্রতি ওয়াক্তের শেষ আগের মিনিটে (তাই কোনো ওয়াক্ত আসল সময়ের আগে শুরু বা পরে শেষ
+  দেখায় না)। কোনো গোপন “সতর্কতার মিনিট” যোগ হয় না।
 - **রমজান** — রমজানের ৩ দিন আগে থেকে হোম পেজে সাহরি শেষ ও ইফতারের কার্ড (সময় গুনে, বেজোড় রাতে কোন রাত তা বলে), পুরো মাসের সময়সূচি
   (`/ramadan`, ফোনেই হিসাব, ইন্টারনেট ছাড়া), আর যে সন্ধ্যায় চাঁদ দেখার উপর তারিখ নির্ভর করে, সেদিন তারিখ বদলানোর লিংক। নফল রোজার আগের রাতে
   ও ভোরে হোম পেজে সেই রোজার সাহরি শেষের সময় দেখায়।
@@ -389,7 +391,8 @@ Hijri date; the chosen voluntary fasts (Monday/Thursday, the white days, Arafah,
 never for a day in Ramadan, an Eid or the days of tashriq; and, with the Ramadan deed, the odd nights of the last ten and
 the mosque's tarawih time. Users can move each waqt's start by their own minutes (which never make a waqt end later),
 set their mosque's jamaat times, and in Bangladesh compute times over the district's edges, the Islamic Foundation's
-method for its Ramadan sehri and iftar tables (district outlines from geoBoundaries, bundled). A Ramadan card on the
+method for its Ramadan sehri and iftar tables (district outlines from geoBoundaries, bundled). Either way each exact
+time is rounded the safe way: a waqt's start and iftar up to the minute, sunrise, sehri and each waqt's end down. A Ramadan card on the
 home and an offline 30-day timetable come with it.
 
 Users can pause the prayers' reminders, or all of them, for a few days or to a date (every channel stops and resumes

@@ -37,8 +37,9 @@ test("reminders reach the user: the web tells a pending email apart", () => {
 test("the setup's list starts with what is still to come today", () => {
   const r = firstReminders(settings({ deeds: ["salah", "anger"] }), {}, AFTERNOON);
   assert.equal(r.offset, 0);
-  // Fajr, Dhuhr and anger's 12:30 are past; the next two are 15:15 and 15:35
-  assert.deepEqual(clocks(r).slice(0, 2), ["বিকাল ৩:১৫", "বিকাল ৩:৩৫"]);
+  // Fajr, Dhuhr and anger's 12:30 are past; the next two are Dhuhr's follow-up, 20 minutes before its time
+  // ends (the exact Asr rounded down, 15:34), and Asr itself (rounded up, 15:35)
+  assert.deepEqual(clocks(r).slice(0, 2), ["বিকাল ৩:১৪", "বিকাল ৩:৩৫"]);
   assert.ok(r.items.every((o) => o.at > AFTERNOON));
   assert.ok(!r.items.some((o) => o.deedId === "anger"));
   assert.ok(r.items.every((o, i) => i === 0 || r.items[i - 1].at <= o.at), "by time");
@@ -84,7 +85,8 @@ test("a weekly, monthly or Ramadan-only deed: the first day it comes", () => {
 });
 
 test("a reminder of last night that falls after midnight counts as today's", () => {
-  // 00:05 on 16 June 2027 in Madrid: Isha's follow-up of the 15th comes at 00:53
+  // 00:05 on 16 June 2027 in Madrid: Isha's follow-up of the 15th comes at 00:52 (20 minutes before the
+  // middle of the night, rounded down)
   const now = new Date("2027-06-15T22:05:00Z");
   const r = firstReminders(settings({ place: madrid, method: "mwl" }), {}, now);
   assert.equal(r.offset, 0);
@@ -92,7 +94,7 @@ test("a reminder of last night that falls after midnight counts as today's", () 
   assert.equal(o.kind, "followup");
   assert.equal(o.prayer, "isha");
   assert.equal(o.day, "2027-06-15");
-  assert.equal(bnClock(o.at, madrid.tz), "রাত ১২:৫৩");
+  assert.equal(bnClock(o.at, madrid.tz), "রাত ১২:৫২");
   assert.ok(r.items.every((x) => ymdKey(ymdIn(x.at, madrid.tz)) === "2027-06-16"));
   // ticked last night: not listed, and the day's own reminders remain
   const ticked = firstReminders(settings({ place: madrid, method: "mwl" }), { "2027-06-15": ["isha"] }, now);

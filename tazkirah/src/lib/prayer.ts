@@ -1,4 +1,4 @@
-import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PolarCircleResolution, PrayerTimes, Rounding, SunnahTimes } from "adhan";
+import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PolarCircleResolution, PrayerTimes, Rounding } from "adhan";
 import type { PrayerName } from "@/content/deeds";
 import type { MethodId, Place, Settings, TimeKey } from "./settings";
 import { adhanDate, addDays, ymdKey, type YMD } from "./time";
@@ -97,32 +97,41 @@ const MINUTE = 60_000;
 const down = (ms: number) => (Number.isFinite(ms) ? Math.floor(ms / MINUTE) * MINUTE : NaN);
 const up = (ms: number) => (Number.isFinite(ms) ? Math.ceil(ms / MINUTE) * MINUTE : NaN);
 
+/** A day's exact times at `at` (unrounded; the method's own minutes included). */
+function exactTimes(s: TimeSettings, ymd: YMD, at: Coordinates): PrayerTimes {
+  const params = paramsFor(s, ymd, s.place.lat);
+  params.rounding = Rounding.None;
+  return new PrayerTimes(at, adhanDate(ymd), params);
+}
+
 /**
- * The plain calculation, at the place itself. adhan rounds each time to the nearest minute, which can put
- * Fajr up to half a minute after dawn and Maghrib before sunset: sehri and iftar come from the exact times,
- * rounded the safe way (sehri down, iftar up), as the district method rounds them.
+ * The plain calculation, at the place itself, from the exact times rounded as the district method rounds them
+ * (districtTimes): a time that begins something (each prayer, iftar, the last third of the night) up to the
+ * minute, one that ends something (sehri, sunrise, the middle of the night, each prayer's time) down. adhan's
+ * own rounding to the nearest minute could show Fajr or Maghrib up to half a minute before dawn or sunset,
+ * and sunrise, where Fajr's time ends, up to half a minute after it.
  */
 function placeTimes(s: TimeSettings, ymd: YMD): Base {
   const at = new Coordinates(s.place.lat, s.place.lng);
-  const pt = new PrayerTimes(at, adhanDate(ymd), paramsFor(s, ymd, s.place.lat));
-  const sunnah = new SunnahTimes(pt);
-  const params = paramsFor(s, ymd, s.place.lat);
-  params.rounding = Rounding.None;
-  const exact = new PrayerTimes(at, adhanDate(ymd), params);
+  const exact = exactTimes(s, ymd, at);
+  const fajr = exact.fajr.getTime();
+  const maghrib = exact.maghrib.getTime();
+  // the night runs from Maghrib to the next day's Fajr (as adhan's SunnahTimes takes it, unrounded here)
+  const night = exactTimes(s, addDays(ymd, 1), at).fajr.getTime() - maghrib;
   return {
-    fajr: pt.fajr.getTime(),
-    sunrise: pt.sunrise.getTime(),
-    dhuhr: pt.dhuhr.getTime(),
-    asr: pt.asr.getTime(),
-    maghrib: pt.maghrib.getTime(),
-    isha: pt.isha.getTime(),
-    middleOfNight: sunnah.middleOfTheNight.getTime(),
-    lastThird: sunnah.lastThirdOfTheNight.getTime(),
-    sehri: down(exact.fajr.getTime()),
-    iftar: up(exact.maghrib.getTime()),
-    dhuhrEnd: pt.asr.getTime(),
-    asrEnd: pt.maghrib.getTime(),
-    maghribEnd: pt.isha.getTime(),
+    fajr: up(fajr),
+    sunrise: down(exact.sunrise.getTime()),
+    dhuhr: up(exact.dhuhr.getTime()),
+    asr: up(exact.asr.getTime()),
+    maghrib: up(maghrib),
+    isha: up(exact.isha.getTime()),
+    middleOfNight: down(maghrib + night / 2),
+    lastThird: up(maghrib + (night * 2) / 3),
+    sehri: down(fajr),
+    iftar: up(maghrib),
+    dhuhrEnd: down(exact.asr.getTime()),
+    asrEnd: down(maghrib),
+    maghribEnd: down(exact.isha.getTime()),
   };
 }
 

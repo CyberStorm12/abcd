@@ -89,13 +89,16 @@ test("UK summer: Isha comes well before the next Fajr, and its follow-up and tah
 
 test("far north, the method's own times are kept on nights that have them", () => {
   const karachi = (place: typeof london, ymd: { y: number; m: number; d: number }) => dayTimes({ method: "karachi", madhab: "hanafi", place }, ymd);
-  // Birmingham, 30 April 2027: 18° dawn and dusk exist, so they are the times (not a seventh of the night)
+  // Birmingham, 30 April 2027: 18° dawn and dusk exist, so they are the times (not a seventh of the night),
+  // each rounded up to the minute (the exact dawn is 03:05:08)
   const b = karachi(birmingham, { y: 2027, m: 4, d: 30 });
-  assert.equal(hhmmIn(b.fajr, birmingham.tz), "03:05");
+  assert.equal(hhmmIn(b.fajr, birmingham.tz), "03:06");
   assert.equal(hhmmIn(b.isha, birmingham.tz), "23:08");
-  // Glasgow in Ramadan 2027: Fajr (and the sahri reminder before it) is the 18° dawn
+  // Glasgow in Ramadan 2027: Fajr is the 18° dawn (04:47:28) rounded up, and sehri ends at it rounded down
   const glasgow = { lat: 55.8642, lng: -4.2518, label: "x", tz: "Europe/London" };
-  assert.equal(hhmmIn(karachi(glasgow, { y: 2027, m: 3, d: 8 }).fajr, glasgow.tz), "04:47");
+  const g = karachi(glasgow, { y: 2027, m: 3, d: 8 });
+  assert.equal(hhmmIn(g.fajr, glasgow.tz), "04:48");
+  assert.equal(hhmmIn(g.sehri, glasgow.tz), "04:47");
 });
 
 test("45–48°N in summer: no follow-up or tahajjud before Isha, and none crowding it", () => {

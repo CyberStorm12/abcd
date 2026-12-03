@@ -130,7 +130,9 @@ export function sehriFast(settings: Settings, ymd: YMD): { deedId: "ramadan" | "
  * Every alarm from today to the end of the `days`-th day, by time. One already past stays until its limit:
  * the phone rings one it held and couldn't ring on time up to LATE_MS late (WakeAlarm.next), and a snooze
  * of it goes on (WakeAlarm.replace ends the snooze of an alarm no longer in the list: turned off, paused).
- * A Fajr alarm within a minute of that morning's sehri alarm is left out: the sehri one wakes the user already.
+ * A Fajr alarm a minute or less from that morning's sehri alarm is left out: the sehri one wakes the user
+ * already (sehri ends at the exact dawn rounded down, Fajr's prayer begins at it rounded up, so the same
+ * lead puts the two a minute apart on most days).
  */
 export function wakePlan(settings: Settings, prefs: AlarmPrefs, now: Date, days: number): WakeAlarm[] {
   const place = settings.place;
@@ -159,7 +161,7 @@ export function wakePlan(settings: Settings, prefs: AlarmPrefs, now: Date, days:
       const { fajr, sunrise } = t();
       const at = (prefs.fajr.base === "sunrise" ? sunrise : fajr).getTime() + prefs.fajr.offset * 60_000;
       const sehri = out.find((a) => a.kind === "sehri" && a.id === alarmId(day, "sehri"));
-      if (!sehri || Math.abs(sehri.at - at) >= 60_000) {
+      if (!sehri || Math.abs(sehri.at - at) > 60_000) {
         add("fajr", at, sunrise.getTime(), "ফজর", `ওয়াক্ত শুরু ${bnTime(fajr, tz)} · সূর্যোদয় ${bnTime(sunrise, tz)}`, "");
       }
     }

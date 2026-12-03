@@ -34,7 +34,8 @@ const WHY: Record<NonNullable<DownloadEvent["error"]>, string> = {
   server: "সার্ভার থেকে আনা গেল না। একটু পরে আবার চেষ্টা করুন।",
 };
 
-const BTN = "inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full border px-4 text-[0.95rem] font-medium transition";
+// the label wraps rather than push the page sideways when the phone's text is at its largest
+const BTN = "inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-full border px-4 py-1.5 text-center text-[0.95rem] leading-snug font-medium transition";
 
 type View = {
   status: DownloadStatus | null;

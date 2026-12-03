@@ -43,7 +43,7 @@ test("the Fajr alarm rings each day from Fajr's start or before sunrise, never a
   assert.equal(first.at, t.fajr.getTime() + 10 * 60_000);
   assert.equal(first.until, t.sunrise.getTime(), "its snoozes end at sunrise");
   assert.equal(first.title, "ফজর");
-  assert.equal(first.line, "ওয়াক্ত শুরু ৫:০৫ · সূর্যোদয় ৬:২৫");
+  assert.equal(first.line, "ওয়াক্ত শুরু ৫:০৬ · সূর্যোদয় ৬:২৫");
   assert.equal(first.deed, "");
   assert.equal(first.snoozeMin, SNOOZE_MIN);
   assert.equal(first.snoozes, MAX_SNOOZES);
@@ -161,7 +161,8 @@ test("the sehri alarm on voluntary fasts only with the fasting deed, its chosen 
 test("a Fajr alarm a minute or less from that morning's sehri alarm is left out", () => {
   const s = settings({ deeds: ["fasting-sunnah"], sehriLead: 45 });
   const plan = wakePlan(s, alarmPrefs({ fajr: { on: true, base: "fajr", offset: -45 }, sehri: { on: true } }), NOW, 3);
-  // Thursday 3 December: sehri ends at Fajr (5:05), so both would ring at 4:20; Friday has no fast
+  // Thursday 3 December: sehri ends at the dawn rounded down (5:05) and Fajr's prayer begins at it rounded up
+  // (5:06), so the two would ring a minute apart, at 4:20 and 4:21; Friday has no fast
   assert.deepEqual(
     plan.map((a) => [a.kind, dhakaDay(a.at)]),
     [

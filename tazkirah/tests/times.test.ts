@@ -44,8 +44,10 @@ test("the user's minutes move each time, and the follow-ups with them", () => {
   assert.equal(at("fajr", "followup"), moved.sunrise.getTime() - 20 * MIN);
   assert.equal(prayerEnds(ts({ adjust }), day).dhuhr.getTime(), moved.asr.getTime());
   // a later one doesn't make it last longer: Asr's time still ends at sunset, Maghrib's when Isha begins
-  assert.equal(at("asr", "followup"), plain.maghrib.getTime() - 20 * MIN);
-  assert.equal(at("maghrib", "followup"), plain.isha.getTime() - 20 * MIN);
+  // (each end the exact time rounded down, so at or before the next prayer's start, rounded up)
+  assert.equal(at("asr", "followup"), plain.ends.asr.getTime() - 20 * MIN);
+  assert.equal(at("maghrib", "followup"), plain.ends.maghrib.getTime() - 20 * MIN);
+  assert.ok(plain.ends.asr <= plain.maghrib && plain.ends.maghrib <= plain.isha);
 });
 
 test("the user's minutes never make a prayer's time end later than calculated (a mosque's adhan entered by mistake)", () => {
@@ -110,6 +112,39 @@ test("the plain calculation's sehri end is never after the exact dawn, nor its i
   }
   assert.ok(differs > 0, "the rounding matters on some days");
   assert.equal(hm(dayTimes(ts(), { y: 2027, m: 2, d: 9 }).sehri), "5:18");
+});
+
+test("the plain calculation never shows a prayer beginning before its exact time, nor sunrise or a prayer's end after it", () => {
+  // adhan's own nearest minute showed Dhaka's Fajr on 9 Feb 2027 (05:18:41) as 5:19 but Glasgow's on 8 March
+  // 2027 (04:47:28) as 4:47, before the dawn; the plain calculation now rounds as the district method does
+  const exact = (place: Place, method: string, day: YMD) => {
+    const params = methodOf(method).make();
+    params.madhab = Madhab.Hanafi;
+    params.rounding = Rounding.None;
+    return new PrayerTimes(new Coordinates(place.lat, place.lng), adhanDate(day), params);
+  };
+  for (const label of ["ঢাকা", "রাজশাহী", "কক্সবাজার", "রংপুর"]) {
+    const place = placeOf(label);
+    for (const method of ["karachi", "mwl", "turkey"]) {
+      for (let i = 0; i < 41; i++) {
+        const day = addDays({ y: 2027, m: 1, d: 1 }, i * 9);
+        const t = dayTimes(ts({ method }, place), day);
+        const e = exact(place, method, day);
+        const at = `${label} ${method} ${ymdKey(day)}`;
+        for (const p of ["fajr", "dhuhr", "asr", "maghrib", "isha"] as const) {
+          const late = t[p].getTime() - e[p].getTime();
+          assert.ok(late >= 0 && late < MIN && t[p].getTime() % MIN === 0, `${at}: ${p} ${hm(t[p])}`);
+        }
+        const early = e.sunrise.getTime() - t.sunrise.getTime();
+        assert.ok(early >= 0 && early < MIN && t.sunrise.getTime() % MIN === 0, `${at}: sunrise ${hm(t.sunrise)}`);
+        assert.ok(t.ends.fajr <= e.sunrise && t.ends.dhuhr <= e.asr && t.ends.asr <= e.maghrib && t.ends.maghrib <= e.isha, `${at}: ends`);
+        // Isha's (the middle of the night) by the exact Maghrib and the next day's exact Fajr
+        const night = exact(place, method, addDays(day, 1)).fajr.getTime() - e.maghrib.getTime();
+        const middle = e.maghrib.getTime() + night / 2;
+        assert.ok(t.ends.isha.getTime() <= middle && middle - t.ends.isha.getTime() < MIN, `${at}: middle of the night ${hm(t.ends.isha)}`);
+      }
+    }
+  }
 });
 
 test("minutes outside −30…+30 or not whole numbers are kept in range; anything else is no change", () => {
