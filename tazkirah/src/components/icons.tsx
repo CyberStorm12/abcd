@@ -161,3 +161,11 @@ export const IconArrowUpRight = ({ size, ...p }: P) => (
     <path d="M7 17 17 7M9 7h8v8" />
   </svg>
 );
+/** Voice control: a microphone on its stand */
+export const IconMic = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5.5 11a6.5 6.5 0 0 0 13 0" />
+    <path d="M12 17.5V21M8.5 21h7" />
+  </svg>
+);
