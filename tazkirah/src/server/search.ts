@@ -1,6 +1,10 @@
 import Database from "better-sqlite3";
 import { corpus, type Ayah, type Hadith } from "./corpus";
-import { SHORT_FORM, formLength, restOk, splitQuery, variantsFor, detectScript, type Script } from "@/lib/search-shared";
+import { getLibrary } from "./library";
+import { getDuas } from "./duas";
+import { SHORT_FORM, formLength, restOk, splitQuery, variantsFor, detectScript, queryTerms, type Script, type Seg } from "@/lib/search-shared";
+import { PASTE_SHOW, Vocab, nearQueries, pasteAnchors, pasteSpan, pasteWords, type VocabRows } from "@/lib/search-fuzzy";
+import { coverLibrary, coverOf, libraryEntries, searchLibrary, type CoverHit, type LibEntry, type LibHit } from "@/lib/search-library";
 
 export { detectScript, parseJump } from "@/lib/search-shared";
 import type { GradeClass } from "@/lib/grades";
@@ -49,12 +53,17 @@ function ftsTerms(f: string, script: Script, expand?: Expand): string[] {
  * With `expand`, a short form matches only its own word and endings; without, any word it starts.
  */
 export function buildFtsQuery(q: string, script: Script, expand?: Expand): string | null {
+  return ftsOf(wordForms(q, script), script, expand);
+}
+
+/** Every word (each a list of spellings) by any of its spellings, as one FTS5 expression. */
+function ftsOf(terms: string[][], script: Script, expand?: Expand, join = " AND "): string | null {
   const parts: string[] = [];
-  for (const forms of wordForms(q, script)) {
+  for (const forms of terms) {
     const terms = [...new Set(forms.flatMap((f) => ftsTerms(f, script, expand)))];
     if (terms.length) parts.push(terms.length > 1 ? `(${terms.join(" OR ")})` : terms[0]);
   }
-  return parts.length ? parts.join(" AND ") : null;
+  return parts.length ? parts.join(join) : null;
 }
 
 /**
@@ -62,7 +71,10 @@ export function buildFtsQuery(q: string, script: Script, expand?: Expand): strin
  * rank passages where the words occur close together above scattered matches.
  */
 export function buildNearQuery(q: string, script: Script): string | null {
-  const words = wordForms(q, script);
+  return nearOf(wordForms(q, script));
+}
+
+function nearOf(words: string[][]): string | null {
   if (words.length < 2 || words.length > 4) return null;
   const options = words.map((forms) => {
     // a form another form already covers as a prefix adds nothing ("নামাজের" next to "নামাজ")
@@ -116,15 +128,16 @@ export type HadithHit = Pick<Hadith, "id" | "collection" | "ref"> & {
 const MARK_OPEN = "\u0001";
 const MARK_CLOSE = "\u0002";
 
-export function searchQuran(q: string, limit = 20, offset = 0): { total: number; hits: AyahHit[] } {
+/** `terms`: the words to look for instead of the query's own (the near spellings: nearSearch). */
+export function searchQuran(q: string, limit = 20, offset = 0, terms?: string[][]): { total: number; hits: AyahHit[] } {
   const script = detectScript(q);
-  const fts = buildFtsQuery(q, script, vocabExpand("quran"));
+  const fts = terms ? ftsOf(terms, script, vocabExpand("quran")) : buildFtsQuery(q, script, vocabExpand("quran"));
   if (!fts) return { total: 0, hits: [] };
   const col =
     script === "bn" ? "{bn_zakaria bn_taisirul bn_muhiuddin}" : script === "ar" ? "ar_plain" : "en_sahih";
   const snippetCol = script === "bn" ? 0 : script === "ar" ? 4 : 3;
   const match = `${col} : (${fts})`;
-  const near = buildNearQuery(q, script);
+  const near = terms ? nearOf(terms) : buildNearQuery(q, script);
   const db = corpus();
   try {
     const total = (db.prepare(`SELECT COUNT(*) n FROM quran_fts WHERE quran_fts MATCH ?`).get(match) as { n: number }).n;
@@ -147,16 +160,16 @@ export function searchQuran(q: string, limit = 20, offset = 0): { total: number;
 
 export function searchHadith(
   q: string,
-  opts: { limit?: number; offset?: number; collection?: string; acceptedOnly?: boolean } = {},
+  opts: { limit?: number; offset?: number; collection?: string; acceptedOnly?: boolean; terms?: string[][] } = {},
 ): { total: number; hits: HadithHit[] } {
-  const { limit = 20, offset = 0, collection, acceptedOnly } = opts;
+  const { limit = 20, offset = 0, collection, acceptedOnly, terms } = opts;
   const script = detectScript(q);
-  const fts = buildFtsQuery(q, script, vocabExpand("hadith"));
+  const fts = terms ? ftsOf(terms, script, vocabExpand("hadith")) : buildFtsQuery(q, script, vocabExpand("hadith"));
   if (!fts) return { total: 0, hits: [] };
   const col = script === "bn" ? "bn" : script === "ar" ? "ar_plain" : "en";
   const snippetCol = script === "bn" ? 0 : script === "ar" ? 2 : 1;
   const match = `${col} : (${fts})`;
-  const near = buildNearQuery(q, script);
+  const near = terms ? nearOf(terms) : buildNearQuery(q, script);
   const where: string[] = ["hadith_fts MATCH ?"];
   const args: unknown[] = [match];
   if (collection) {
@@ -202,3 +215,148 @@ export function splitSnippet(s: string): { text: string; hit: boolean }[] {
   return out;
 }
 
+
+// ───────────────────────────── the verified library, near spellings, a pasted text ─────────────────────────────
+
+let libCache: { lib: object; duas: object; entries: LibEntry[] } | null = null;
+/** The reminder passages and the dua cards (search-library.ts), rebuilt when their files change. */
+export function libraryList(): LibEntry[] {
+  const lib = getLibrary();
+  const duas = getDuas();
+  if (!libCache || libCache.lib !== lib || libCache.duas !== duas) libCache = { lib, duas, entries: libraryEntries(lib, duas) };
+  return libCache.entries;
+}
+
+/** The verified library's entries that have every word of `q`, best first (search ১১: shown first). */
+export function searchLibraryFor(q: string): LibHit[] {
+  const script = detectScript(q);
+  return searchLibrary(libraryList(), queryTerms(q, script), script);
+}
+
+const vocabs: Partial<Record<"bn" | "en", Vocab | null>> = {};
+/** The texts' own words (search_vocab, scripts/data/search-vocab.ts), or null for an older corpus.db. */
+export function serverVocab(script: Script): Vocab | null {
+  if (script === "ar") return null;
+  if (vocabs[script] !== undefined) return vocabs[script]!;
+  try {
+    const rows = corpus().prepare(`SELECT token, n FROM search_vocab WHERE script = ?`).raw().all(script) as VocabRows;
+    vocabs[script] = rows.length ? new Vocab(rows) : null;
+  } catch {
+    vocabs[script] = null;
+  }
+  return vocabs[script]!;
+}
+
+export type NearResult = { words: string[]; library: LibHit[]; quran: { total: number; hits: AyahHit[] }; hadith: { total: number; hits: HadithHit[] } };
+
+/**
+ * The query read with near spellings ("কাছাকাছি মিল"), for when the exact search finds almost nothing:
+ * the first reading that finds anything, leaving out what the exact search showed. Null when the query
+ * has no near spelling or none finds anything.
+ */
+export function nearSearch(
+  q: string,
+  opts: { acceptedOnly?: boolean; quranLimit?: number; hadithLimit?: number; skipAyahs?: number[]; skipHadith?: number[]; skipLibrary?: string[] } = {},
+): NearResult | null {
+  const script = detectScript(q);
+  const { quranLimit = 6, hadithLimit = 8 } = opts;
+  const skipA = new Set(opts.skipAyahs ?? []);
+  const skipH = new Set(opts.skipHadith ?? []);
+  const skipL = new Set(opts.skipLibrary ?? []);
+  for (const n of nearQueries(q, script, serverVocab(script)).slice(0, 2)) {
+    // the verified library first, as in the exact search
+    const library = searchLibrary(libraryList(), n.terms, script).filter((h) => !skipL.has(`${h.e.kind}:${h.e.id}`));
+    const quran = searchQuran(q, quranLimit + skipA.size, 0, n.terms);
+    const hadith = searchHadith(q, { limit: hadithLimit + skipH.size, acceptedOnly: opts.acceptedOnly, terms: n.terms });
+    const qa = quran.hits.filter((a) => !skipA.has(a.id)).slice(0, quranLimit);
+    const hh = hadith.hits.filter((h) => !skipH.has(h.id)).slice(0, hadithLimit);
+    if (library.length || qa.length || hh.length) {
+      return {
+        words: n.words,
+        library,
+        quran: { total: quran.total - (quran.hits.length - quran.hits.filter((a) => !skipA.has(a.id)).length), hits: qa },
+        hadith: { total: hadith.total - (hadith.hits.length - hadith.hits.filter((h) => !skipH.has(h.id)).length), hits: hh },
+      };
+    }
+  }
+  return null;
+}
+
+/** `to`: the next ayah too, when the text runs on into it. */
+export type PasteAyah = CoverHit & { id: number; surah: number; ayah: number; to?: number };
+export type PasteHadith = CoverHit & { id: number; collection: string; ref: string; grade_class: GradeClass };
+export type PasteResult = { library: (CoverHit & { e: LibEntry })[]; quran: PasteAyah[]; hadith: PasteHadith[] };
+
+/**
+ * A pasted text (search-fuzzy.ts isPaste) checked against the collection: the records that hold the most of
+ * its words, most first, each with how much. Candidates are the records with its rarest words (pasteAnchors);
+ * how much each holds is counted word by word (search-library.ts coverOf). Never a verdict on the text.
+ */
+export function pasteSearch(q: string, limit = 8): PasteResult {
+  const script = detectScript(q);
+  const vocab = serverVocab(script);
+  const words = pasteWords(q, script, vocab);
+  const span = pasteSpan(q);
+  const out: PasteResult = { library: coverLibrary(libraryList(), words, script, PASTE_SHOW, span).slice(0, limit), quran: [], hadith: [] };
+  const anchors = pasteAnchors(words, vocab);
+  const fts = ftsOf(
+    anchors.map((a) => a.forms),
+    script,
+    undefined,
+    " OR ",
+  );
+  if (!fts) return out;
+  const db = corpus();
+  try {
+    const qcol = script === "bn" ? "{bn_zakaria bn_taisirul bn_muhiuddin}" : script === "ar" ? "ar_plain" : "en_sahih";
+    const ayahs = db
+      .prepare(
+        `SELECT a.id, a.surah, a.ayah, a.bn_zakaria, a.bn_taisirul, a.bn_muhiuddin, a.en_sahih, a.ar_plain
+         FROM quran_fts JOIN ayah a ON a.id = quran_fts.rowid WHERE quran_fts MATCH ? ORDER BY rank LIMIT 150`,
+      )
+      .all(`${qcol} : (${fts})`) as Record<string, string | number>[];
+    const textsOf = (a: Record<string, string | number>) =>
+      (script === "bn" ? [a.bn_zakaria, a.bn_taisirul, a.bn_muhiuddin] : script === "ar" ? [a.ar_plain] : [a.en_sahih]).map((t) => (typeof t === "string" ? t : ""));
+    const byId = new Map(ayahs.map((a) => [a.id as number, a]));
+    const covered = new Set<number>();
+    for (const a of ayahs) {
+      let best: (CoverHit & { to?: number }) | null = null;
+      for (const t of textsOf(a)) {
+        const c = t ? coverOf(t, words, script, PASTE_SHOW, span) : null;
+        if (c && (!best || c.share > best.share)) best = c;
+      }
+      // a text that runs on into the next ayah: the two together
+      const next = byId.get((a.id as number) + 1);
+      if (next && next.surah === a.surah) {
+        const tn = textsOf(next);
+        textsOf(a).forEach((t, i) => {
+          const c = t && tn[i] ? coverOf(`${t} ${tn[i]}`, words, script, PASTE_SHOW, span * 2) : null;
+          if (c && (!best || c.share > best.share + 0.05)) best = { ...c, to: next.ayah as number };
+        });
+      }
+      if (best) out.quran.push({ ...best, id: a.id as number, surah: a.surah as number, ayah: a.ayah as number });
+      if (best?.to) covered.add((a.id as number) + 1);
+    }
+    // an ayah shown with the one before it is not shown again alone
+    out.quran = out.quran.filter((a) => a.to || !covered.has(a.id));
+    const hcol = script === "bn" ? "bn" : script === "ar" ? "ar_plain" : "en";
+    const rows = db
+      .prepare(
+        `SELECT h.id, h.collection, h.ref, h.grade_class, h.${hcol} AS text
+         FROM hadith_fts JOIN hadith h ON h.id = hadith_fts.rowid WHERE hadith_fts MATCH ? ORDER BY rank LIMIT 300`,
+      )
+      .all(`${hcol} : (${fts})`) as { id: number; collection: string; ref: string; grade_class: GradeClass; text: string | null }[];
+    for (const h of rows) {
+      const c = h.text ? coverOf(h.text, words, script, PASTE_SHOW, span) : null;
+      if (c) out.hadith.push({ ...c, id: h.id, collection: h.collection, ref: h.ref, grade_class: h.grade_class });
+    }
+  } catch {
+    /* a malformed expression finds nothing */
+  }
+  const order = (a: CoverHit, b: CoverHit) => b.share - a.share || b.inOrder - a.inOrder;
+  out.quran = out.quran.sort(order).slice(0, limit);
+  out.hadith = out.hadith.sort(order).slice(0, limit);
+  return out;
+}
+
+export type { Seg };

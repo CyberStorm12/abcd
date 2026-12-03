@@ -4,7 +4,8 @@
   Only exclusions, so everything else the app keeps is backed up: the WebView's local storage, where the app's
   state lives ("tazkirah:v1": app_webview/Default/Local Storage, or app_webview/Local Storage on older
   WebViews), and the reminders' shared preferences and files (tazkirah_overlay, tazkirah_wake, tazkirah_quiet,
-  tazkirah_sound, tazkirah_audio, tazkirah_ui; files/reminders.txt). Left out: the downloaded recitations
+  tazkirah_sound, tazkirah_audio, tazkirah_ui, tazkirah_widget; files/reminders.txt). A restored widget shows
+  "অ্যাপ খুলুন" until the app opens if its handed days are past. Left out: the downloaded recitations
   (files/recitation, SurahDownloads.java: they can be hundreds of megabytes, and past Android's 25 MB the
   whole backup is skipped; they download again) and the WebView's caches. cache/, code_cache/ and no_backup/
   are never backed up.

@@ -14,3 +14,7 @@ android/app/src/main/assets/capacitor.config.json
 android/app/src/main/assets/capacitor.plugins.json
 android/capacitor-cordova-android-plugins
 android/app/release
+# release signing (android/app/build.gradle reads android/keystore.properties): never committed
+keystore.properties
+*.jks
+*.keystore

@@ -22,6 +22,11 @@ export function realGrades(grades: Grade[]): Grade[] {
   return grades.filter((g) => g.grade.trim() !== "" && g.grade.trim() !== "-");
 }
 
+/** The gradings that rule a narration out (very weak, fabricated, munkar, batil), whoever else accepts it. */
+export function severeGrades(grades: Grade[]): Grade[] {
+  return realGrades(grades).filter((g) => SEVERE.test(g.grade));
+}
+
 /**
  * One summary class per narration:
  *  - daif if any grader calls it very weak, fabricated, munkar or batil;

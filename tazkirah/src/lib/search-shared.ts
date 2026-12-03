@@ -263,10 +263,10 @@ const SEP = /[^\p{L}\p{M}\p{Nd}\-'‘’ʼ`\u200C\u200D]+/u;
 const JOINERS = /[-'‘’ʼ`]+/;
 
 /**
- * The query's words (at most 8), lowercased: `raw` as typed, `word` folded for matching.
+ * The query's words (at most `max`, 8 for a search), lowercased: `raw` as typed, `word` folded for matching.
  * A word with a hyphen or apostrophe stays whole only when it is a known spelling.
  */
-export function splitQuery(q: string, script: Script): { raw: string; word: string }[] {
+export function splitQuery(q: string, script: Script, max = 8): { raw: string; word: string }[] {
   let text = q.normalize("NFC");
   if (script === "ar") text = normalizeArabic(text);
   const raws: string[] = [];
@@ -278,7 +278,7 @@ export function splitQuery(q: string, script: Script): { raw: string; word: stri
     } else raws.push(tok);
   }
   return raws
-    .slice(0, 8)
+    .slice(0, max)
     .map((raw) => ({ raw, word: script === "ar" ? raw : foldBn(raw).replace(APOSTROPHES, "'") }))
     .filter((w) => w.word);
 }
@@ -469,6 +469,80 @@ export function matchText(text: string, terms: string[][], script: Script): Text
     hits: merged.map(([a, b]) => [back(a), back(b)]),
     focus: [back(focus[0]), back(focus[1])],
     score: Math.min(merged.length, 8) + near,
+  };
+}
+
+/** How much of a pasted text a record holds in one place (search-fuzzy.ts pasteWords). */
+export type Cover = { found: boolean[]; hits: Range[]; focus: Range; inOrder: number };
+
+/**
+ * Finds each of `words` in `text` by any of its forms, as matchText does, but needs none of them: for
+ * checking a pasted text against a record. Only one stretch of the record counts, at most `span` letters
+ * long: the one that holds the most of the text (by the words' weights), so a long record does not gather
+ * a pasted text's common words from all over. `found`: the words in that stretch; `inOrder`: the share of
+ * the text's neighbouring word pairs that stand close together there in the same order. Null when no word
+ * is found.
+ */
+export function coverText(text: string, words: { forms: string[]; weight?: number }[], script: Script, span: number): Cover | null {
+  const { s, at } = foldText(text);
+  const raw: [number, number, number][] = [];
+  for (let t = 0; t < words.length; t++) {
+    for (const f of words[t].forms) {
+      if (!f) continue;
+      let n = 0;
+      for (let i = s.indexOf(f); i >= 0 && n < HITS_PER_TERM; i = s.indexOf(f, i + 1)) {
+        if (!accept(s, i, f, script)) continue;
+        let end = i + f.length;
+        while (end < s.length && isMark(s[end])) end++;
+        raw.push([i, end, t]);
+        n++;
+      }
+    }
+  }
+  if (!raw.length) return null;
+  raw.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  // the stretch of at most `span` letters with the most of the text
+  const weight = (t: number) => words[t].weight ?? 1;
+  const count = new Array<number>(words.length).fill(0);
+  let sum = 0;
+  let best = -1;
+  let win: [number, number] = [0, 0];
+  for (let lo = 0, hi = 0; hi < raw.length; hi++) {
+    if (count[raw[hi][2]]++ === 0) sum += weight(raw[hi][2]);
+    while (raw[hi][1] - raw[lo][0] > span) {
+      if (--count[raw[lo][2]] === 0) sum -= weight(raw[lo][2]);
+      lo++;
+    }
+    if (sum > best + 1e-9) {
+      best = sum;
+      win = [lo, hi];
+    }
+  }
+  const inside = raw.slice(win[0], win[1] + 1);
+  const found = new Array<boolean>(words.length).fill(false);
+  const places: number[][] = words.map(() => []);
+  for (const [a, , t] of inside) {
+    found[t] = true;
+    places[t].push(a);
+  }
+  let pairs = 0;
+  let close = 0;
+  for (let t = 0; t + 1 < words.length; t++) {
+    pairs++;
+    if (places[t].some((a) => places[t + 1].some((b) => b > a && b - a < 60))) close++;
+  }
+  const merged: Range[] = [];
+  for (const [a, b] of inside) {
+    const last = merged[merged.length - 1];
+    if (last && a < last[1]) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  const back = (p: number) => (at ? at[p] : p);
+  return {
+    found,
+    hits: merged.map(([a, b]) => [back(a), back(b)]),
+    focus: [back(inside[0][0]), back(Math.max(...inside.map((r) => r[1])))],
+    inOrder: pairs ? close / pairs : 0,
   };
 }
 

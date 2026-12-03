@@ -163,6 +163,46 @@
 - **হাদিস গ্রন্থ** — বুখারী, মুসলিম, আবু দাউদ, তিরমিযী, নাসাঈ, ইবনে মাজাহ, মুয়াত্তা (বাংলাসহ); মুসনাদে আহমাদ, দারিমী, রিয়াদুস সালেহীন,
   আদাবুল মুফরাদ, বুলুগুল মারাম, মিশকাত, শামায়েল (আরবি-ইংরেজি); চল্লিশ হাদিসের তিনটি সংকলন। মোট ৫০,২৯৫টি হাদিস, মান-নির্ণয়সহ (উৎসে একত্রে থাকা বুখারীর নম্বরগুলো তাদের রেকর্ডে খোলে)।
 - **খোঁজা** — বাংলা/ইংরেজি/আরবিতে পূর্ণপাঠ সার্চ (নামাজ/নামায/সালাত ধরনের বানানভেদ ধরে), “২:২৫৫” বা “বুখারী ৫২৭” লিখে সরাসরি যাওয়া।
+  সবার আগে **যাচাই করা পাঠ** — এই অ্যাপের রিমাইন্ডার ও দোয়ার পাতায় যা আছে, তার নিজের পাতায় খোলে (`src/lib/search-library.ts`);
+  তারপর কুরআন ও হাদিস। হুবহু বানানে পাঁচটির কম পেলে **কাছাকাছি মিল** (`src/lib/search-fuzzy.ts`): টাইপে যেভাবে বানান ভুল হয়
+  (ী/ি, ূ/ু, ড়/র, য/জ, শ/ষ/স, ন/ণ, য-ফলা বাদ, হসন্ত বা যুক্তাক্ষর আলাদা…), সেভাবে সংগ্রহের নিজের শব্দের তালিকা (`search_vocab`, ডেটা
+  বিল্ডে তৈরি, অ্যাপে বান্ডেল করা) থেকে শব্দ; যে শব্দ সংগ্রহে নেই, তার এক-দুই অক্ষর দূরের শব্দ, বা ফাঁকা বাদ পড়া দুটি শব্দ আলাদা
+  করে। শুধু সংগ্রহে সত্যিই থাকা শব্দ খোঁজা হয়, কিছুই বদলে লেখা হয় না। হুবহু কিছুই না পেলে কাছাকাছি মিল খালি তালিকার জায়গায়,
+  সাথে সেই বানানে খোঁজার চিপ।
+- **লেখাটি মিলিয়ে দেখা** — কোথাও পাওয়া কোনো হাদিস বা আয়াতের লেখা (৭ বা বেশি শব্দ) খোঁজার ঘরে বসালে শব্দ ধরে মেলানো হয়: সংগ্রহের
+  যে পাঠগুলোতে লেখাটির সবচেয়ে বেশি শব্দ এক জায়গায় আছে, এক তালিকায় — বেশিটা আগে, সমান হলে যাচাই করা পাঠ আগে
+  (`search-parts.tsx` `pasteList`) — প্রতিটিতে “আপনার লেখার প্রায় ৭৫% শব্দ এখানে আছে” (পাঁচের ঘরে, নিচের দিকে নামিয়ে) আর হাদিসের
+  নিজের মান (পুরোটা না মিললে “এই হাদিসের মান: …”); ৮০% বা বেশি হলে কোন শব্দগুলো সেখানে নেই। কোনোটিতে ৮০% না হলে বলে, এখানে কুরআন
+  ও কয়েকটি গ্রন্থের অনুবাদই আছে, না পাওয়া মানেই লেখাটি ভিত্তিহীন নয়, আর একজন আলেমকে জিজ্ঞেস করতে। লেখাটি সম্পর্কে কোনো রায় কখনো
+  নয়। প্রথম ৬০০ অক্ষর পর্যন্ত মেলানো হয় (`PASTE_MAX`: ওয়েবের খোঁজা GET ফর্ম, লেখাটি ঠিকানায় যায়), লম্বা হলে পাতা তা বলে। ওয়েবে
+  `pasteSearch` (`src/server/search.ts`), অ্যাপে ফোনেই (`scanPaste`)।
+- **বাংলা বইয়ের নম্বর** — “বুখারী আধুনিক ৬৯৫”, “মুসলিম ইফা ১২২৫” লিখলে ছাপা বাংলা বইয়ের (আধুনিক প্রকাশনী, ইসলামিক ফাউন্ডেশন) সেই
+  নম্বরের হাদিস খোলে (এক নম্বরে কয়েকটি রেকর্ড হলে সবগুলোর তালিকা); হাদিসের পাতায় “বাংলা বইয়ে: …”। নম্বরগুলো উৎসের বাংলা পাঠে
+  বইয়ের নামের পরে যেভাবে লেখা, শুধু সেভাবেই নেওয়া — কিছু অনুমান বা ঠিক করা হয় না (`scripts/data/book-numbers.ts` → `hadith_book`;
+  পড়া `src/lib/book-numbers.ts`; অ্যাপে `/data/books/*.json`)। বুখারীর ইসলামিক ফাউন্ডেশন নম্বর উৎসে অল্প কয়েকটিতেই আছে, পাতা তা বলে।
+  বইয়ের নম্বর হাদিসের মান সম্পর্কে কিছু বলে না।
+- **শেয়ার** — প্রতিটি আয়াত, হাদিস ও দোয়ায় (রিমাইন্ডারের পাতা, হাদিসের পাতা, কুরআন পাতার প্রতি আয়াত, দোয়ার কার্ড) একটি “শেয়ার”
+  (`src/components/share-menu.tsx`): “লেখা হিসেবে” — আরবি ও বাংলা যেমন পাতায় দেখায়, তারপর উৎস, হাদিসে তার মান, আয়াতে অনুবাদের নাম;
+  কোনো লিংক বা অ্যাপের নিজের কথা নয় (`src/lib/share-text.ts`); “ছবি হিসেবে” — অ্যাপের হালকা রঙে একটি কার্ড, অ্যাপের নিজের ফন্টে,
+  নিচে উৎস ও মান আর ছোট “তাযকিরাহ” (`src/lib/share-image.ts`)। লম্বা লেখা একটু ছোট হরফে এক ছবিতে, আরও লম্বা হলে পুরো মাপে দুই বা
+  তিনটি ছবিতে (প্রতিটিতে উৎস); কখনো কাটা হয় না, তার চেয়েও লম্বা হলে লেখা হিসেবে শেয়ার করতে বলে। কোনো মুহাদ্দিস যে হাদিসকে
+  মাওযূ, খুবই যঈফ, মুনকার বা বাতিল বলেছেন, তার ছবি হয় না, আর লেখার সাথে তাঁর কথা যায় (“যঈফ; আলবানী: মাওযূ”)। হাদিসের “কপি”-তেও
+  একই লেখা, মানসহ। অ্যাপে Android-এর শেয়ার শিট (ছবি ফাইল হিসেবে, অ্যাপের cache থেকে: `PhoneCarePlugin.shareImages`), ওয়েবে
+  ব্রাউজারের; তা না থাকলে লেখা কপি হয়, ছবি সেভ হয়।
+- **কিবলার দিক** (`/qibla`; হোম থেকে, আর আমল → এলাকার নিচে) — বাছাই করা এলাকা থেকে কাবার দিক (সবচেয়ে ছোট পথ, great circle), উত্তর
+  থেকে ঘড়ির কাঁটার দিকে ডিগ্রিতে আর সহজ কথায় (“পশ্চিমে, একটু উত্তর ঘেঁষে”; `src/lib/qibla.ts`); ফোনের অবস্থান চাওয়া হয় না। কম্পাস
+  থাকলে ডায়াল ফোনের সাথে ঘোরে, সাথে “ডান দিকে ঘুরুন (১২°)”, বা ৫°-এর মধ্যে “ফোনের মাথা এখন কিবলার দিকে”; ফোন সমতল না থাকলে
+  আগে তা বলে। অ্যাপে ফোন নিজে কম্পাসকে অনির্ভরযোগ্য বললে কোনো রায় নয়, শুধু “আগে কম্পাস ঠিক করুন” আর ইংরেজি আটের মতো ঘোরানো
+  (`compassWords`)। কম্পাস মাপে চৌম্বক উত্তর থেকে; আসল উত্তরে আনতে অ্যাপে Android-এর নিজের মডেল (`PhoneCarePlugin.declination`,
+  `GeomagneticField`), ওয়েবে (আর অ্যাপে তা না পেলে) World Magnetic Model 2025 (`src/lib/declination.ts`; NOAA-র প্রকাশিত পরীক্ষার মানের সাথে
+  মেলানো, `tests/qibla.test.ts`)। অ্যাপে দিক আসে `PhoneCarePlugin.startHeading`/`stopHeading`-এর “heading” ইভেন্টে (দিক, নির্ভরযোগ্যতা
+  ০–৩, সমতল থেকে কত ডিগ্রি), ওয়েবে ব্রাউজারের `deviceorientationabsolute` থেকে। কাবার ৩০ কিমির মধ্যে কোনো দিক দেখানো হয় না — কাছের
+  মসজিদের কিবলা দেখতে বলে। কম্পাস না থাকলে উত্তর ওপরে রেখে শুধু দিক। কোনো অনুমতি লাগে না; সেন্সর পড়া হয় শুধু পাতাটি খোলা থাকলে।
+- **কুরআন খতমের পরিকল্পনা** (`/quran/khatm`, কুরআন পাতার ওপরের সারি থেকে) — পুরো কুরআন পারা ধরে, ৩০ বা ৬০ দিনে বা নিজের বেছে নেওয়া
+  তারিখে, প্রথম পারা বা বেছে নেওয়া পারা থেকে (আগেরগুলো পড়া ধরে)। প্রতিদিন সেদিনের পারা আর কোথা থেকে শুরু, প্রতিটিতে “পড়া
+  হয়েছে”; কোনো দিন বাদ গেলে পরের দিনে কিছু জমে না — পিছিয়ে থাকলেও শুধু পরেরটুকু, একই গতিতে। চলাকালীন হোমে এক লাইন
+  (“খতম: ১২/৩০ পারা · আজ ১৩তম পারা”)। শুধু এই ডিভাইসে (`AppState.khatm`, `src/lib/khatm.ts`), ব্যাকআপ ফাইলেও; কোনো রিমাইন্ডার,
+  ধারাবাহিকতা বা পিছিয়ে থাকার হিসাব নেই।
 - **দোয়া ও যিকির** (`/dua`; পাতা `src/components/duas.tsx`, তালিকা `src/content/duas/`, ডেটা `src/content/generated/duas.json`, অ্যাপে
   বান্ডেল করা) — হোম থেকে (ওয়েবের প্রথম পাতাতেও) খোলে। ৮টি ভাগে ৩০টি হাদিসের দোয়া: সালাতের পরে, ঘুমানো ও জেগে ওঠা, ঘর ও
   মসজিদ, খাওয়া ও ইফতার, শৌচাগারে, সফরে, দুশ্চিন্তা ও বিপদে, অন্যান্য সময়। প্রতিটি কার্ডে কখন পড়বেন (অ্যাপের নিজের ছোট লেবেল,
@@ -203,6 +243,10 @@
   রিমাইন্ডার আবার সাজানো হয় (ওয়েবে সার্ভারের কপিও) আর “সব ঠিক আছে কি না” দেখায়। প্রথমবারের সেটআপে প্রথম পর্দায়, এলাকার নিচে,
   “আগের ফোনের ব্যাকআপ আছে?” (বেশিরভাগ মানুষের থাকে না, তাই পর্দার নিজের প্রশ্নের পরে)। ফোন বদলালে Android-এর নিজের ব্যাকআপও
   আছে — নিচে “ফোন বদলালে” দেখুন।
+- **গোপনীয়তা নীতি** (`/privacy`, About থেকে) — কী ফোনে থাকে, কী সার্ভারে যায়, প্রতিটি অনুমতি কেন; Play Store-এর privacy policy-র
+  ঠিকানাও এটি। About-এ “সংস্করণ” (অ্যাপে Android যে সংস্করণ বলে, ওয়েবে `package.json`-এর), “এই সংস্করণে নতুন”
+  (`src/components/about-version.tsx` `WHATS_NEW`, প্রতি রিলিজে মিলিয়ে নিন) আর অ্যাপে “Play Store-এ আপডেট দেখুন” (`StorePlugin`; অ্যাপ নিজে
+  কখনো আপডেট খোঁজে না, কিছু আনেও না)।
 - অ্যাকাউন্ট লাগে না; ডিভাইস একটি এলোমেলো কোডে চেনা হয়। হালকা ও অন্ধকার থিম।
 
 ## চালু করা (ডেভেলপমেন্ট)
@@ -283,6 +327,12 @@ docker run -d -p 3000:3000 --env-file .env -v tazkirah-state:/app/state tazkirah
   কিছুই সাজানো হয় না। “আজ করেছি” দিলে সেদিন সেই আমলের বাকি রিমাইন্ডার, আর বিরতির দিনের সব রিমাইন্ডার বাদ পড়ে।
 - আমল পাতায় আমলের তালিকার ওপরে একটি সাধারণ দিনের হিসাব (সামনের ৭ দিনের মাঝামাঝি, “শেষ হয়ে যাচ্ছে”সহ), যেমন
   “৫টি আমল · দিনে ১৯টি রিমাইন্ডার, ১৫টি পুরো স্ক্রিনে” (`settings-parts.tsx` `deedCostLine`; সেটআপ আবার খুললে আমলের ধাপেও)।
+- **হোম স্ক্রিনের উইজেট** — পরের নামাজ, তার সময় আর কত সময় বাকি, আজকের হিজরি, ইংরেজি ও (বাংলাদেশে) বাংলা তারিখ; ফজরের সময়
+  তার শেষও। সব সময় ও তারিখ অ্যাপের নিজের হিসাবে (`src/lib/widget.ts`: হিসাবের পদ্ধতি, জেলা, মিনিট সমন্বয়, নিরাপদ দিকে তোলা, হিজরি
+  সমন্বয় — হোমের মতোই), রিমাইন্ডার সাজানোর সময় আর অ্যাপ সামনে এলে ফোনকে দেওয়া হয় (`widget-native.ts` → `WidgetPlugin`, preferences
+  `tazkirah_widget`); ফোন শুধু মুহূর্তের লাইন বেছে মিনিট গোনে (`WidgetFace`)। স্ক্রিন জ্বলা থাকলে প্রতি মিনিটে আঁকা হয়, ফোন না জাগিয়ে,
+  শুধু উইজেট বসানো থাকলে (`PrayerWidget`); রিস্টার্ট, ঘড়ি, তারিখ বা টাইম জোন বদলালেও। দেওয়া দিনগুলো ফুরোলে “অ্যাপ খুলুন”; বিরতির
+  দিনে অপেক্ষা গোনা হয় না। চাপলে অ্যাপের হোম। আকারে না ধরলে আগে তারিখ বাদ যায়।
 - ইমেইল রিমাইন্ডার শুধু ওয়েব সংস্করণে (তার জন্য সার্ভার লাগে)।
 
 বানাতে লাগবে JDK 21 ও Android SDK (platform 36, build-tools 36; `ANDROID_HOME` সেট করা):
@@ -295,7 +345,34 @@ npm run android       # স্ট্যাটিক বিল্ড → অফ�
 
 কীভাবে কাজ করে: `BUILD_TARGET=android` দিলে Next.js স্ট্যাটিক এক্সপোর্ট করে এবং শুধু `*.mobile.tsx` রুটগুলো নেয়;
 হাদিস, সার্চ ও রিমাইন্ডার পাতা ফোনে বান্ডেল করা JSON থেকে চলে (`scripts/data/mobile.ts`)। নেটিভ অংশ Capacitor 8 (`android/`)।
-আইকন: `node scripts/android-res.cjs` (লঞ্চ স্ক্রিন ভেক্টরে আঁকা: `res/drawable/splash.xml`, অন্ধকার থিমে `values-night-v29`)। Play Store-এ দিতে হলে নিজের keystore দিয়ে `bundleRelease` সাইন করতে হবে।
+আইকন: `node scripts/android-res.cjs` (লঞ্চ স্ক্রিন ভেক্টরে আঁকা: `res/drawable/splash.xml`, অন্ধকার থিমে `values-night-v29`)।
+
+### Play Store-এর জন্য (রিলিজ সাইন ও বান্ডেল)
+
+রিলিজ বিল্ড সাইন হয় শুধু `android/keystore.properties` থাকলে (git-এ যায় না; `*.jks` ও `*.keystore`-ও নয়)। না থাকলে
+`bundleRelease` সাইন ছাড়া হয়; ডিবাগ বিল্ড কখনো এটি ব্যবহার করে না।
+
+```bash
+# একবার: আপলোড কী, রিপোজিটরির বাইরে (দুটি ব্যাকআপ রাখুন, পাসওয়ার্ড পাসওয়ার্ড-ম্যানেজারে)
+keytool -genkeypair -v -keystore ~/keys/tazkirah-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+```
+
+`android/keystore.properties`-এ চারটি মান লাগে: `storeFile` (পূর্ণ পথ, বা `android/`-এর সাপেক্ষে), `storePassword`, `keyAlias`,
+`keyPassword`; একটিও না থাকলে Gradle তা বলে আর সাইন করে না। তারপর `android/app/build.gradle`-এ `versionCode` ও `versionName`,
+আর `package.json`-এ একই `version` বাড়িয়ে (ওয়েবের About একই নম্বর দেখায়):
+
+```bash
+npm run data          # একবার: কর্পাস, রিমাইন্ডার লাইব্রেরি ও দোয়ার ডেটা
+npm run android:web   # স্ট্যাটিক বিল্ড + অফলাইন ডেটা
+npm run android:sync  # cap sync android
+cd android && ./gradlew bundleRelease
+# android/app/build/outputs/bundle/release/app-release.aab
+keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab   # আপলোড সার্টিফিকেট দেখায়
+```
+
+Play Console-এ Play App Signing (অ্যাপ সাইনিং কী Google রাখে; এটি শুধু আপলোড কী, হারালে Play সাপোর্ট দিয়ে বদলানো যায়)। স্টোরের
+বাংলা বিবরণ, Data safety ও অনুমতির ঘোষণার উত্তর আর রিলিজের আগের পরীক্ষার তালিকা: `docs/play-store.md` (কোড বদলালে সেটি আর
+গোপনীয়তার পাতাও একসাথে বদলান)।
 
 
 ### পুরো স্ক্রিন জুড়ে রিমাইন্ডার
@@ -388,19 +465,20 @@ Android Go, আর গত সপ্তাহের রিমাইন্ডা�
 | `RECEIVE_BOOT_COMPLETED` | রিস্টার্ট, আপডেট বা ঘড়ি বদলের পরে সব আবার সাজানো |
 | `VIBRATE` | অ্যালার্মের কম্পন; দোয়ার গণনার ছোট কম্পন |
 | `ACCESS_NOTIFICATION_POLICY` (ঐচ্ছিক, ব্যবহারকারী Settings-এ “Do Not Disturb access” দেন) | জামাতে “বিরক্ত করবেন না”; না দিলে ভাইব্রেট |
-| `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` (ঐচ্ছিক) | শুধু “আমার লোকেশন” দিয়ে নামাজের সময়ের হিসাব; নীরবতা কখনো অবস্থান ধরে নয় |
+| `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` (ঐচ্ছিক) | শুধু “আমার লোকেশন” দিয়ে এলাকা বের করা (নামাজের সময় আর কিবলার দিকের হিসাব); নীরবতা কখনো অবস্থান ধরে নয় |
 
 Play Store-এ `USE_EXACT_ALARM` ও full-screen intent-এর জন্য ঘোষণা লাগে; অ্যালার্মের কাজটি তার পক্ষে যেতে পারে, সিদ্ধান্ত Play-এর।
 শোনা ও ডাউনলোডের জন্য নতুন কোনো অনুমতি লাগেনি (ডাউনলোড অ্যাপের নিজের জায়গায়, `INTERNET` আগে থেকেই); ব্যাকআপ ফাইলের জন্যও নয়
-(Android-এর নিজের “Save as” ও “Open” পাতা অ্যাপকে শুধু সেই একটি ফাইল দেয়)।
+(Android-এর নিজের “Save as” ও “Open” পাতা অ্যাপকে শুধু সেই একটি ফাইল দেয়)। কিবলার কম্পাস (ফোনের সেন্সর, শুধু পাতাটি খোলা থাকলে),
+উইজেট আর ছবি শেয়ারের জন্যও নয় (ছবি অ্যাপের cache-এ, `FileProvider` দিয়ে শুধু সেই ফাইলগুলো দেওয়া হয়)।
 
 ### ফোন বদলালে (Android-এর নিজের ব্যাকআপ)
 
 `android:allowBackup` চালু, নিয়ম দুটি ফাইলে, একই কথা: `res/xml/backup_rules.xml` (`fullBackupContent`, Android ৬–১১) আর
 `res/xml/data_extraction_rules.xml` (`dataExtractionRules`, Android ১২+: Google-এর ক্লাউড ব্যাকআপ ও ফোন থেকে ফোনে সরাসরি স্থানান্তর)।
 শুধু বাদ দেওয়ার নিয়ম, তাই বাকি সব যায়: WebView-এর local storage, যেখানে অ্যাপের অবস্থা থাকে (`tazkirah:v1`), আর রিমাইন্ডারের shared
-preferences ও ফাইল (`tazkirah_overlay`, `tazkirah_wake`, `tazkirah_quiet`, `tazkirah_sound`, `tazkirah_audio`, `tazkirah_ui`;
-`files/reminders.txt`)। বাদ: ডাউনলোড করা তিলাওয়াত (`files/recitation` — শত শত MB হতে পারে, আর Android-এর ২৫ MB সীমা পেরোলে পুরো
+preferences ও ফাইল (`tazkirah_overlay`, `tazkirah_wake`, `tazkirah_quiet`, `tazkirah_sound`, `tazkirah_audio`, `tazkirah_ui`,
+`tazkirah_widget`; `files/reminders.txt`); ফেরত আসা উইজেটের দেওয়া দিনগুলো পেরিয়ে গেলে অ্যাপ খোলা পর্যন্ত “অ্যাপ খুলুন” দেখায়। বাদ: ডাউনলোড করা তিলাওয়াত (`files/recitation` — শত শত MB হতে পারে, আর Android-এর ২৫ MB সীমা পেরোলে পুরো
 ব্যাকআপটাই হয় না; নতুন ফোনে আবার ডাউনলোড করা যায়) আর WebView-এর ক্যাশ (GPUCache, Code Cache, Service Worker, blob_storage,
 BrowserMetrics)। `cache/`, `code_cache/`, `no_backup/` Android কখনো রাখে না। এই ব্যাকআপ কখন হবে তা Android ও ব্যবহারকারীর Google
 অ্যাকাউন্টের হাতে; নিজের হাতে রাখার ফাইলের জন্য আমল পাতার “ব্যাকআপ” (ওপরে)।
@@ -410,9 +488,9 @@ BrowserMetrics)। `cache/`, `code_cache/`, `no_backup/` Android কখনো �
 সার্ভারেও যা যায় (`src/lib/settings.ts`, প্রতিটি `sanitizeSettings` দিয়ে): আমল, সময়, এলাকা… `pause`, `bnScale` (বাংলা লেখার আকার,
 ০.৯–১.৬) আর `arScale` (আরবি, ০.৮–১.৬)। শুধু ডিভাইসে (`src/lib/store.ts`, পুরোনো অবস্থা লোডের সময় ডিফল্ট দিয়ে পূর্ণ হয়): `screen`, `done`, `pauses` (সপ্তাহের চিত্রের জন্য
 বিরতির দিন, ২ সপ্তাহ), `qada`, `reciter` (কুরআন পাতার তিলাওয়াতকারী), `listen` (প্রতি আয়াত কতবার, অর্থসহ ও তার গতি, সূরার শেষে কী),
-`forWhom` (ফোনটি কার জন্য) ও `presetWas` (মা-বাবার প্রিসেট যা বদলেছিল, তার আগের মান), আর
+`forWhom` (ফোনটি কার জন্য), `presetWas` (মা-বাবার প্রিসেট যা বদলেছিল, তার আগের মান) ও `khatm` (খতমের পরিকল্পনা), আর
 অ্যাপে `alarm`, `quiet`, `sayTitle`, `loud`, `makerOpened`; এগুলোর ক্ষতিগ্রস্ত বা অনুপস্থিত অংশ `alarmPrefs`, `quietPrefs`, `qadaOf`,
-`reciterOf`, `listenPrefs`, `forWhomOf`, `presetWasOf` বন্ধ, খালি বা ডিফল্ট হিসেবে পড়ে। ব্যাকআপ ফাইলে কী যায়, তা `src/lib/backup.ts`-এর
+`reciterOf`, `listenPrefs`, `forWhomOf`, `presetWasOf`, `khatmOf` বন্ধ, খালি বা ডিফল্ট হিসেবে পড়ে। ব্যাকআপ ফাইলে কী যায়, তা `src/lib/backup.ts`-এর
 `KEPT`-এ (নতুন কোনো অবস্থা যোগ করলে সেখানেও যোগ করুন, নইলে তা ব্যাকআপে যাবে না); দোয়ার গণনা কিছুই রাখে না।
 
 ## কাজের স্ক্রিপ্ট
@@ -430,10 +508,13 @@ BrowserMetrics)। `cache/`, `code_cache/`, `no_backup/` Android কখনো �
 | `npm run ref -- --search "সালাত ছেড়ে"` | হাদিসে খোঁজা (শুধু সহীহ/হাসান) |
 | `npm run data:districts` | বাংলাদেশের ৬৪ জেলার সীমানা (geoBoundaries) ডাউনলোড করে জেলার প্রান্তবিন্দু ও সীমারেখা `src/content/districts.ts`-এ লেখে (জেলার প্রান্ত ধরে সময়ের জন্য; অ্যাপের ভেতরেই থাকে)। সংরক্ষিত কপি থেকে: `npx tsx scripts/data/districts.ts <file.geojson>` |
 | `NODE_USE_ENV_PROXY=1 npx tsx scripts/data/recitation-sizes.ts` | প্রতিটি তিলাওয়াতকারীর প্রতি সূরার আকার (everyayah.com-এর zip) `src/content/recitation-sizes.ts`-এ লেখে, ডাউনলোডের আগে দেখানোর জন্য |
+| `npx tsx scripts/data/search-vocab.ts [data/corpus.db]` | কাছাকাছি বানানের খোঁজার জন্য সংগ্রহের শব্দের তালিকা (`search_vocab`) পুরো বিল্ড ছাড়াই আবার লেখে (`npm run data:build` এটিও করে) |
+| `npx tsx scripts/data/book-numbers.ts [data/corpus.db]` | বাংলা বইয়ের নম্বরের টেবিল (`hadith_book`) পুরো বিল্ড ছাড়াই আবার লেখে (`npm run data:build` এটিও করে) |
 | `npm test` | ইউনিট ও ইন্টিগ্রেশন টেস্ট (জাভার অংশ, যেমন কণ্ঠে পড়ার নিয়ম ও শোনার ক্রম, JDK থাকলে তবেই) |
 | `npm run vapid` | পুশের VAPID কী তৈরি |
 | `npm run worker` | আলাদা প্রসেসে শিডিউলার (`.env` ও `.env.local` পড়ে; ডেভেলপমেন্টে `npm run worker -- --dev`) |
 | `npm run android` | অফলাইন Android APK তৈরি |
+| `cd android && ./gradlew bundleRelease` | Play Store-এর সাইন করা বান্ডেল (`npm run android:web` ও `npm run android:sync`-এর পরে; ওপরের “Play Store-এর জন্য” দেখুন) |
 
 ## রিমাইন্ডারে নতুন উদ্ধৃতি যোগ করা
 
@@ -549,6 +630,27 @@ save and open pages (no storage permission, file work off the UI thread) or a do
 is read and checked whole, previewed and confirmed before it replaces anything, and a broken, foreign, too large or newer
 one changes nothing. Android's own backup (`backup_rules.xml` for 6–11, `data_extraction_rules.xml` for 12+) keeps the
 app's state and the reminders' preferences on a new phone, leaving out downloaded recitations and WebView caches.
+
+Search puts the app's own verified passages (the reminders' and the dua pages') first and, when the exact spelling finds
+almost nothing, also tries the words of the collection a typing slip could have meant ("কাছাকাছি মিল": `search_vocab`, built
+with the corpus and bundled in the app; only words the texts really have are looked for, nothing is rewritten). A pasted
+text of seven or more words is checked word by word: one list of the records that hold most of it, the most first (the
+verified library first on a tie), each with how much of the text it holds (in fives, rounded down) and a hadith's own grade;
+when none holds 80%, a note says the app has only the Quran and some collections' translations and to ask a scholar — never
+a verdict, and only the first 600 letters (the web's search is a GET form). The printed Bangla books' numbers (আধুনিক
+প্রকাশনী, ইসলামিক ফাউন্ডেশন) open their records ("বুখারী আধুনিক ৬৯৫"), read exactly as the source's Bengali writes them.
+Every ayah, hadith and dua can be shared as text (its Arabic and Bengali as shown, the citation with the grade, an ayah's
+translation named, no link) or as a picture in the app's own typefaces (a longer one in up to three pictures at full size,
+never cut; none of a narration a grader calls fabricated, very weak, munkar or batil, whose text carries that grader's
+words). The qibla page (`/qibla`) gives the great-circle bearing from the chosen place in degrees and words and, with a
+compass, a dial that turns with the phone, brought to true north by Android's own field model in the app and by WMM2025
+(`src/lib/declination.ts`, checked against NOAA's test values) on the web; there is no verdict while the phone says its
+compass is unreliable, and no direction within 30 km of the Kaaba. The Android app adds a home-screen widget (the next
+prayer, the time left and the day's dates, all worked out by the app and handed to the phone); both builds add a khatm plan
+by para (30 or 60 days or to a date; a missed day adds nothing to the next), a privacy page (`/privacy`, also the store's
+policy address) and About's version with what is new. A release is signed from `android/keystore.properties`
+(git-ignored); `cd android && ./gradlew bundleRelease` gives the Play bundle, and `docs/play-store.md` holds the listing,
+the declarations and the release checklist.
 
 Stack: Next.js 16 (App Router), React 19, Tailwind CSS 4, SQLite (better-sqlite3, FTS5), adhan-js, web-push, nodemailer.
 Run `npm install && npm run data && npm run dev`. See the tables above for configuration and deployment.

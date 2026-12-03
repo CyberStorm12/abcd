@@ -11,6 +11,8 @@ import { addDays, parseYmd, ymdKey } from "./time";
 import { madeUp, qadaOf } from "./qada";
 // who the phone is set up for
 import { applyForWhom, type ForWhom, type PresetWas } from "./for-whom";
+// the khatm plan
+import { khatmOf, markPara, type Khatm } from "./khatm";
 
 /**
  * Device-local state. The profile id is a random UUID that acts as the key for
@@ -75,6 +77,10 @@ export type AppState = {
   /** What the parent preset replaced, put back when "নিজের জন্য" is chosen again. */
   presetWas?: PresetWas;
   /* ── end of who the phone is set up for ── */
+  /* ── the khatm plan (khatm.ts; read through khatmOf, which takes a missing or broken one for none) ── */
+  /** The Quran khatm by para going on, or none (a new state's, and an older version's); on this device only. */
+  khatm?: Khatm | null;
+  /* ── end of the khatm plan ── */
   /** One-time changes already made to state an older version saved (see migrate). */
   migrated?: number;
 };
@@ -122,6 +128,8 @@ function fresh(): AppState {
     overlay: true,
     recite: false,
     speak: false,
+    // no khatm plan until one is started (khatm.ts)
+    khatm: null,
     // a new state needs no migration: choosing a place sets the Hijri adjustment (settings-parts.tsx placeDefaults)
     migrated: 1,
   };
@@ -390,4 +398,24 @@ export function setListen(patch: NonNullable<AppState["listen"]>) {
 /** "নিজের জন্য" or "মা-বাবার জন্য" (for-whom.ts): the preset applied or put back, and the reminders arranged again. */
 export function setForWhom(who: ForWhom) {
   update((s) => applyForWhom(s, who, IS_APP), { sync: true });
+}
+
+/* ───────────── the khatm plan ───────────── */
+
+/** Starts a khatm plan (khatm.ts newKhatm) in place of any other; never synced: it stays on this device. */
+export function startKhatm(plan: Khatm) {
+  update((s) => ({ ...s, khatm: plan }));
+}
+
+/** A para of the plan going on marked read on `today` (the date where the user lives), or the mark taken back. */
+export function markKhatm(para: number, read: boolean, today: string) {
+  update((s) => {
+    const k = khatmOf(s.khatm);
+    return k ? { ...s, khatm: markPara(k, para, read, today) } : s;
+  });
+}
+
+/** No plan any more, and its marks gone. */
+export function endKhatm() {
+  update((s) => ({ ...s, khatm: null }));
 }

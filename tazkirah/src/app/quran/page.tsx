@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { listJuz, listSurahs } from "@/server/corpus";
 import { QuranIndex } from "@/components/quran-index";
+import { KhatmQuranRow } from "@/components/khatm";
 
 export const metadata: Metadata = { title: "আল-কুরআন" };
 
@@ -16,6 +17,8 @@ export default function QuranPage() {
           القرآن الكريم
         </p>
       </header>
+      {/* the khatm plan by para: its line while one goes on, else the way to start one */}
+      <KhatmQuranRow />
       <QuranIndex surahs={items} juz={juz} />
     </div>
   );

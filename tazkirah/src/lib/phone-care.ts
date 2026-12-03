@@ -38,7 +38,22 @@ interface PhoneCarePlugin {
   keepScreenOn(options: { on: boolean }): Promise<void>;
   /** One buzz, `ms` long (1–1000): the dua counter's. Nothing on a phone without a vibrator. */
   vibrate(options: { ms: number }): Promise<void>;
+  /** Hands pictures (PNG, base64) to the share sheet as files (share.ts); `shared`: the sheet opened. */
+  shareImages(options: { images: string[] }): Promise<{ shared: boolean }>;
+  /** How far magnetic north is from true north at a place today, in degrees east (qibla.tsx). */
+  declination(options: { lat: number; lng: number }): Promise<{ declination: number }>;
+  /** Starts the phone's compass ("heading" events, a few a second) until stopHeading; `available`: it has one. */
+  startHeading(): Promise<{ available: boolean }>;
+  stopHeading(): Promise<void>;
+  addListener(event: "heading", fn: (h: Heading) => void): Promise<{ remove: () => Promise<void> }>;
 }
+
+/**
+ * The phone's compass: `heading` in degrees from magnetic north, clockwise, as the phone's top points;
+ * `accuracy`: 0 unreliable, 1 low, 2 medium, 3 high (Android's SensorManager), −1 not known yet; `tilt`:
+ * degrees from lying flat (the heading holds only near flat).
+ */
+export type Heading = { heading: number; accuracy: number; tilt?: number };
 
 const PhoneCare = registerPlugin<PhoneCarePlugin>("PhoneCare");
 
@@ -101,3 +116,43 @@ export const keepScreenOn = (on: boolean) => PhoneCare.keepScreenOn({ on }).catc
 
 /** The dua counter's buzz (duas.tsx); nothing outside the app, or from an app without it. */
 export const vibrate = (ms: number) => PhoneCare.vibrate({ ms }).catch(() => {});
+
+/** Pictures to the share sheet as files (share.ts); false outside the app, or from an app without it. */
+export async function shareImages(images: string[]): Promise<boolean> {
+  try {
+    return (await PhoneCare.shareImages({ images })).shared === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Magnetic declination at a place (degrees east of true north), or null outside the app. */
+export async function declinationAt(lat: number, lng: number): Promise<number | null> {
+  try {
+    const d = (await PhoneCare.declination({ lat, lng })).declination;
+    return typeof d === "number" && Number.isFinite(d) ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Follows the phone's compass until the returned stop is called; null when the phone has none (or outside
+ * the app).
+ */
+export async function followHeading(fn: (h: Heading) => void): Promise<(() => void) | null> {
+  try {
+    const listener = await PhoneCare.addListener("heading", fn);
+    const { available } = await PhoneCare.startHeading();
+    if (!available) {
+      void listener.remove();
+      return null;
+    }
+    return () => {
+      void listener.remove();
+      void PhoneCare.stopHeading().catch(() => {});
+    };
+  } catch {
+    return null;
+  }
+}

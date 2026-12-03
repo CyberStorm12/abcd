@@ -22,6 +22,7 @@ import { SURAH_NAMES_BN } from "../../src/content/surah-names";
 import { summarizeGrades, type Grade } from "../../src/lib/grades";
 import { BN_ERRATA, applyBnErrata, repairBnMarks } from "./errata";
 import { writeBookNumbers } from "./book-numbers";
+import { writeSearchVocab } from "./search-vocab";
 
 const RAW = path.resolve("data/raw");
 const OUT = path.resolve("data/corpus.db");
@@ -547,6 +548,13 @@ console.log("Bangla book numbers…");
   const books = writeBookNumbers(db, (line) => console.log(line));
   // the sources' brackets give আধুনিক প্রকাশনী for nearly all of Bukhari, ইসলামিক ফাউন্ডেশন for nearly all of Muslim
   must((books["bukhari/ap"]?.records ?? 0) > 6500 && (books["muslim/if"]?.records ?? 0) > 6500, `book numbers lost: ${JSON.stringify(books)}`);
+}
+
+// ─────────────── the search's vocabulary, for near spellings (search-vocab.ts) ───────────────
+console.log("Search vocabulary…");
+{
+  const words = writeSearchVocab(db, (line) => console.log(line));
+  must(words.bn > 50000 && words.en > 20000, `search vocabulary too small: ${JSON.stringify(words)}`);
 }
 
 // ───────────────────────────── full-text search ─────────────────────────────

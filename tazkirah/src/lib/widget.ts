@@ -2,8 +2,9 @@
  * The home-screen widget's days (Android: android/.../PrayerWidget.java shows them, WidgetFace.java reads them).
  * Every time and date on it is worked out here, by the app's own code, and written as the home writes it: the
  * prayers' times by prayer.ts (the user's method, district, minutes and safe rounding), named as the prayer card
- * names them; the Hijri date by hijri.ts with the user's adjustment; the Bangla one by bangla-date.ts, for a place
- * in Bangladesh. The phone only picks the lines for the moment and counts the minutes to the next prayer.
+ * names them (Friday's Dhuhr too); the Hijri date by hijri.ts with the user's adjustment; the Bangla one by
+ * bangla-date.ts, for a place in Bangladesh. The phone only picks the lines for the moment and counts the
+ * minutes to the next prayer.
  *
  * The text handed to the phone, a line each, its fields split by tabs:
  *   tazkirah-widget  1
@@ -89,20 +90,15 @@ export function widgetText(w: WidgetSchedule): string {
  * What the widget shows at `now` (ms), read from the text as the phone reads it (WidgetFace.java, held to this by
  * tests/widget.test.ts): the next prayer, its time and how long until it ("৪০ মিনিট পরে", not on a paused day),
  * Fajr's end while its time runs, and the day's three dates. Not `ready` once the text is used up, before its
- * first day, or with nothing handed yet: then "অ্যাপ খুলুন", and the app hands new days as it opens.
+ * first day, or with nothing handed yet: then only "অ্যাপ খুলুন", and the app hands new days as it opens.
  * `spoken` is the whole of it in a sentence, for TalkBack.
  */
 export type WidgetFace = { ready: boolean; name: string; time: string; wait: string; note: string; dates: string[]; spoken: string };
 
-export const WIDGET_OPEN_APP: WidgetFace = {
-  ready: false,
-  name: "অ্যাপ খুলুন",
-  time: "",
-  wait: "তাযকিরাহ",
-  note: "",
-  dates: [],
-  spoken: "তাযকিরাহ। অ্যাপ খুলুন।",
-};
+export const WIDGET_OPEN_APP: WidgetFace = { ready: false, name: "অ্যাপ খুলুন", time: "", wait: "", note: "", dates: [], spoken: "তাযকিরাহ। অ্যাপ খুলুন।" };
+
+/** A time in the text: whole milliseconds, as the phone reads them (a long). */
+const MS = /^-?\d{1,15}$/;
 
 export function widgetFace(text: string, now: number): WidgetFace {
   const lines = text.split("\n").map((l) => l.split("\t"));
@@ -112,12 +108,12 @@ export function widgetFace(text: string, now: number): WidgetFace {
   let next: { at: number; name: string; time: string } | null = null;
   let note = "";
   for (const f of lines) {
+    if (!MS.test(f[1] ?? "")) continue;
     const a = Number(f[1]);
-    if (!/^-?\d+$/.test(f[1] ?? "")) continue;
     if (f[0] === "until") until = a;
     else if (f[0] === "day" && f.length >= 6 && a <= now && (!day || a > day.start)) day = { start: a, paused: f[2] === "1", dates: f.slice(3, 6) };
     else if (f[0] === "prayer" && f.length >= 4 && a > now && (!next || a < next.at)) next = { at: a, name: f[2], time: f[3] };
-    else if (f[0] === "note" && f.length >= 4 && !note && a <= now && now < Number(f[2])) note = f[3];
+    else if (f[0] === "note" && f.length >= 4 && !note && MS.test(f[2]) && a <= now && now < Number(f[2])) note = f[3];
   }
   if (now >= until || !day || !next) return WIDGET_OPEN_APP;
   const wait = day.paused ? "" : `${durationBn(next.at - now, "up")} পরে`;

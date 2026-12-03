@@ -19,6 +19,7 @@ import { TRANSLATIONS, type Settings, type Translation } from "@/lib/settings";
 import { IS_APP } from "@/lib/target";
 import { SURAH_NAMES_BN } from "@/content/surah-names";
 import { IconBookmark, IconCheck, IconClose, IconCopy, IconPause, IconPlay, IconScroll, IconText } from "./icons";
+import { ShareMenu } from "./share-menu";
 
 type Alt = Record<string, string[]>; // field → texts indexed by ayah-1
 
@@ -903,6 +904,7 @@ export const AyahActions = memo(function AyahActions({ n, id, arabic, tr, linkCo
   const state = useLive(live, (l) => rowState(l, surah, n));
   const marked = useLive(live, (l) => l.marks.has(key));
   const shown = useTranslation(n, tr);
+  const { alt, t } = useContext(TextCtx);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Linked[] | null>(null);
   const [copied, setCopied] = useState(false);
@@ -969,6 +971,11 @@ export const AyahActions = memo(function AyahActions({ n, id, arabic, tr, linkCo
             {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
             {copied ? "কপি হয়েছে" : "কপি"}
           </button>
+          <ShareMenu
+            className={ROW_BTN}
+            label={`${ayah} শেয়ার`}
+            passage={{ ar: arabic, text: shown, citation: citeBn(`q:${surah}:${n}`), quran: true, translation: TRANSLATIONS[shownTranslator(alt, t)].label }}
+          />
         </div>
       </div>
       {open && (

@@ -228,5 +228,7 @@ test("a location error says whether it was the permission", () => {
 test("the app's delete question mentions no server; the website's does", () => {
   assert.doesNotMatch(WIPE_TEXT.app, /সার্ভার/);
   assert.match(WIPE_TEXT.app, /রিমাইন্ডার/);
+  // the wipe removes the whole app state, the khatm plan with it (store.ts AppState.khatm)
+  assert.match(WIPE_TEXT.app, /খতমের পরিকল্পনা/);
   assert.match(WIPE_TEXT.web, /সার্ভার/);
 });

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The home-screen widget when the phone is dark, as the page is then (src/app/globals.css) -->
+    <color name="widget_leaf">#171B15</color>
+    <color name="widget_ink">#ECE5D6</color>
+    <color name="widget_ink_2">#C3BAA8</color>
+    <color name="widget_ink_3">#A9A18F</color>
+    <color name="widget_green">#93C4AA</color>
+    <color name="widget_rule">#283026</color>
+</resources>

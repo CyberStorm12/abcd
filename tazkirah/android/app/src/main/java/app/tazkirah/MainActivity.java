@@ -32,6 +32,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PhoneCarePlugin.class);
         // the backup file: saved and opened through Android's own pages (src/lib/backup-io.ts)
         registerPlugin(BackupPlugin.class);
+        // the home-screen widget's days (src/lib/widget-native.ts), and the app's Play Store page from About
+        registerPlugin(WidgetPlugin.class);
+        registerPlugin(StorePlugin.class);
         super.onCreate(savedInstanceState);
         paintBehindPage();
         paintBars();

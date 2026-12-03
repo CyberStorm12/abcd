@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The home-screen widget (PrayerWidget.java fills it in: the texts, their sizes, which lines show). Its padding and
+  the gaps above the lines are PrayerWidget's PADDING_DP and *_GAP_DP; the texts are one item for TalkBack, read
+  from the whole widget's description.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:id="@+id/widget_eyebrow"
+        style="@style/TazkirahWidget.Eyebrow"
+        android:text="@string/app_name" />
+
+    <TextView
+        android:id="@+id/widget_name"
+        style="@style/TazkirahWidget.Name"
+        android:text="@string/widget_open_app" />
+
+    <TextView
+        android:id="@+id/widget_when"
+        style="@style/TazkirahWidget.When"
+        android:layout_marginTop="2dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_note"
+        style="@style/TazkirahWidget.Line"
+        android:layout_marginTop="6dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_date1"
+        style="@style/TazkirahWidget.Line"
+        android:layout_marginTop="12dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_date2"
+        style="@style/TazkirahWidget.Line"
+        android:layout_marginTop="2dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_date3"
+        style="@style/TazkirahWidget.Line"
+        android:layout_marginTop="2dp"
+        android:visibility="gone" />
+</LinearLayout>

@@ -30,6 +30,8 @@ import { QadaHome } from "./qada";
 import { ReadLink } from "./quran-reader";
 import { isAyah } from "./quran-index";
 import { DUA_HREF, HomeDuaRows } from "./dua-links";
+// the khatm plan's line
+import { KhatmHomeLine } from "./khatm";
 
 type Daily = { deedTitle: string; passage: LibraryPassage; citation: string; href: string } | null;
 type Epigraph = { ar: string; bn: string; citation: string; href: string };
@@ -347,6 +349,9 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
           <IconChevron size={18} className="shrink-0 text-ink-3" />
         </ReadLink>
       )}
+
+      {/* the khatm plan, only while one goes on: "খতম: ১২/৩০ পারা · আজ ১৩তম পারা" (khatm.tsx) */}
+      <KhatmHomeLine app={app} today={todayKey} />
 
       {/* দোয়া ও যিকির, and the morning and evening amal at those times by the clock (dua-links.tsx) */}
       <HomeDuaRows now={now} tz={tz} />

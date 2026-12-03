@@ -44,6 +44,10 @@ test("the tab bar: the dua pages under আজ (opened from the home), the status
   assert.deepEqual(tab("/dua/"), ["/"]);
   assert.deepEqual(tab("/dua/quran/"), ["/"]);
   assert.deepEqual(tab("/adhkar"), ["/"]);
+  assert.deepEqual(tab("/qibla/"), ["/"]);
+  assert.deepEqual(tab("/qibla"), ["/"]);
+  // the khatm plan is the Quran's
+  assert.deepEqual(tab("/quran/khatm/"), ["/quran"]);
   assert.deepEqual(tab("/status/"), ["/amal"]);
   assert.deepEqual(tab("/amal/"), ["/amal"]);
   assert.deepEqual(tab("/quran/2/"), ["/quran"]);
@@ -52,4 +56,5 @@ test("the tab bar: the dua pages under আজ (opened from the home), the status
   // the setup and the about page are no tab's
   assert.deepEqual(tab("/start/"), []);
   assert.deepEqual(tab("/about/"), []);
+  assert.deepEqual(tab("/privacy/"), []);
 });

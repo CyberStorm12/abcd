@@ -18,11 +18,12 @@ const TABS = [
 
 /**
  * Whether a tab is the page's own: আজ also for a reminder's page and the pages opened from the home (রমজান,
- * দোয়া ও যিকির with কুরআনের দোয়া, সকাল-সন্ধ্যার আমল), আমল also for "সব ঠিক আছে কি না" (/status), opened from it.
+ * দোয়া ও যিকির with কুরআনের দোয়া, সকাল-সন্ধ্যার আমল, কিবলার দিক), আমল also for "সব ঠিক আছে কি না" (/status),
+ * opened from it.
  */
 export function isActive(pathname: string, href: string) {
   const at = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
-  if (href === "/") return pathname === "/" || isReminderPath(pathname) || at("/ramadan") || at("/dua") || at("/adhkar");
+  if (href === "/") return pathname === "/" || isReminderPath(pathname) || at("/ramadan") || at("/dua") || at("/adhkar") || at("/qibla");
   if (href === "/amal") return at("/amal") || at("/status");
   return pathname.startsWith(href);
 }

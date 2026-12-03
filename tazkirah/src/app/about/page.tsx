@@ -9,6 +9,9 @@ import { Divider } from "@/components/ornament";
 import { MakerCard } from "@/components/credit";
 import { IconChevron } from "@/components/icons";
 import { IS_APP } from "@/lib/target";
+import { AboutVersion } from "@/components/about-version";
+// the website's version, read when it is built (the app shows the installed one, from Android)
+import pkg from "../../../package.json";
 
 export const metadata: Metadata = { title: "নীতিমালা ও উৎস" };
 
@@ -17,6 +20,8 @@ const PRIVACY_APP =
   "নাম, ফোন নম্বর, ইমেইল বা অ্যাকাউন্ট লাগে না। আপনার সব বাছাই ও তথ্য শুধু এই ফোনেই থাকে, কোনো সার্ভারে যায় না। এলাকা লাগে শুধু নামাজের সময় হিসাবের জন্য, আর ইন্টারনেট লাগে শুধু তিলাওয়াতের অডিও আনতে। “আমল” পাতা থেকে সব তথ্য মুছে ফেলা যায়।";
 const PRIVACY_WEB =
   "নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না। ডিভাইসটি একটি এলোমেলো কোড দিয়ে চেনা হয়। এলাকা শুধু নামাজের সময় হিসাবের জন্য, আর ইমেইল শুধু যাচাইয়ের পর রিমাইন্ডার পাঠাতে ব্যবহৃত হয়। “আমল” পাতা থেকে সব তথ্য মুছে ফেলা যায়।";
+/** The whole policy, the same page in both builds. */
+const PRIVACY_HREF = IS_APP ? "/privacy/" : "/privacy";
 
 const SOURCES = [
   { name: "কুরআনের আরবি পাঠ (উসমানি) ও অনুবাদ", detail: "Quran.com API — ড. আবু বকর মুহাম্মাদ যাকারিয়া, তাইসীরুল কুরআন (তাওহীদ পাবলিকেশন্স), Saheeh International", href: "https://quran.com" },
@@ -54,6 +59,12 @@ export default function AboutPage() {
           <div key={t}>
             <h2 className="font-semibold text-ink">{t}</h2>
             <p className="mt-1 leading-8 text-ink-2">{d}</p>
+            {t === "গোপনীয়তা" && (
+              <Link href={PRIVACY_HREF} className="inline-flex min-h-12 items-center gap-2 font-medium text-green hover:underline">
+                পুরো গোপনীয়তা নীতি পড়ুন
+                <IconChevron size={16} className="shrink-0" />
+              </Link>
+            )}
           </div>
         ))}
         <p className="rounded-xl bg-madder-wash px-4 py-3 text-[0.95rem] leading-7 text-madder">
@@ -144,6 +155,10 @@ export default function AboutPage() {
           ))}
         </div>
       </section>
+
+      <Divider className="my-10" />
+
+      <AboutVersion webVersion={pkg.version} />
 
       <Divider className="my-10" />
 

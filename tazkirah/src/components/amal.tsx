@@ -20,6 +20,7 @@ import { AreaExtras } from "./area-settings";
 import { UndoBar } from "./undo-bar";
 // setup, parent preset, backup: the status page's row and the backup (status-page.tsx, backup-ui.tsx)
 import { BackupCard } from "./backup-ui";
+import { DuaRow, QIBLA_HREF } from "./dua-links";
 
 const UpcomingReminders = dynamic(() => import("./app-notify-ui").then((m) => m.UpcomingReminders), { ssr: false });
 
@@ -27,7 +28,7 @@ type InboxItem = { at: number; deed: string; ref: string; title: string; url: st
 
 /** What "delete all my data" deletes: in the app everything is on the phone; the website also keeps reminder settings on its server. */
 export const WIPE_TEXT = {
-  app: "এই ফোনে রাখা সব তথ্য মুছে যাবে: বাছাই করা আমল, সময়, এলাকা, নামাজের হিসাব, কাযা হিসাব, বুকমার্ক আর সাজানো রিমাইন্ডার। এটি আর ফেরানো যাবে না।",
+  app: "এই ফোনে রাখা সব তথ্য মুছে যাবে: বাছাই করা আমল, সময়, এলাকা, নামাজের হিসাব, কাযা হিসাব, বুকমার্ক, খতমের পরিকল্পনা আর সাজানো রিমাইন্ডার। এটি আর ফেরানো যাবে না।",
   web: "এই ডিভাইসের সব তথ্য (কাযা হিসাবসহ) আর সার্ভারে রাখা রিমাইন্ডার সেটিংস মুছে যাবে। এটি আর ফেরানো যাবে না।",
 };
 
@@ -193,6 +194,10 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
           </p>
         )}
         <AreaExtras settings={s} />
+        {/* the qibla from the place above (qibla.tsx) */}
+        <div className="mt-5">
+          <DuaRow href={QIBLA_HREF} label="কিবলার দিক" />
+        </div>
       </Section>
 
       <Section id="channels" title={IS_APP ? "নোটিফিকেশন" : "নোটিফিকেশন ও ইমেইল"}>

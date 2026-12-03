@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget as Android 12+ shows it in the list of widgets, before it is placed: how a day looks on it. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView style="@style/TazkirahWidget.Eyebrow" android:text="@string/widget_preview_eyebrow" />
+    <TextView style="@style/TazkirahWidget.Name" android:text="@string/widget_preview_name" />
+    <TextView style="@style/TazkirahWidget.When" android:layout_marginTop="2dp" android:text="@string/widget_preview_when" />
+    <TextView style="@style/TazkirahWidget.Line" android:layout_marginTop="12dp" android:text="@string/widget_preview_date1" />
+    <TextView style="@style/TazkirahWidget.Line" android:layout_marginTop="2dp" android:text="@string/widget_preview_date2" />
+</LinearLayout>

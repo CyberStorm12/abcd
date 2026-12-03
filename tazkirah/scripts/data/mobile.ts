@@ -11,6 +11,8 @@
  *   search/hadith/{bn,en,ar}/{c}.json  [ref, chapter, text, grade] for each narration that has that text
  *                                 (Bengali, English, normalised Arabic)
  *   search/hadith/index.json      the collections with a file for each script, in collection order
+ *   search/vocab-{bn,en}.json     [word, how often] for every word of the searched texts, most used first:
+ *                                 near spellings and pasted texts (src/lib/search-fuzzy.ts, search-vocab.ts)
  *   books/{c}.json                the printed Bangla books' numbers (bukhari, muslim): edition → number →
  *                                 ["ref", "ref|part"], for "বুখারী আধুনিক ৬৯৫" (scripts/data/book-numbers.ts);
  *                                 the chapter files give each record its own as `bk`
@@ -188,6 +190,14 @@ for (const { slug } of collections) {
   }
 }
 write("search/hadith/index.json", searchIndex);
+
+// ── the search's vocabulary (search_vocab, when this corpus has it) ──
+if (db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'search_vocab'`).get()) {
+  for (const script of ["bn", "en"] as const) {
+    const rows = db.prepare(`SELECT token, n FROM search_vocab WHERE script = ? ORDER BY n DESC, token`).raw().all(script) as [string, number][];
+    write(`search/vocab-${script}.json`, rows);
+  }
+}
 
 // ── reminder library ──
 write("library.json", readFileSync(path.resolve("src/content/generated/library.json"), "utf8"));

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The home-screen widget (PrayerWidget.java) in the page's colors (src/app/globals.css); values-night has the dark ones -->
+    <color name="widget_leaf">#FBF8F1</color>
+    <color name="widget_ink">#1E1B15</color>
+    <color name="widget_ink_2">#4A4438</color>
+    <color name="widget_ink_3">#544D41</color>
+    <color name="widget_green">#1D4F3E</color>
+    <color name="widget_rule">#DDD3C1</color>
+
+    <string name="widget_label">নামাজের সময়</string>
+    <string name="widget_description">পরবর্তী নামাজ, কত সময় বাকি, আর আজকের তারিখ</string>
+    <string name="widget_open_app">অ্যাপ খুলুন</string>
+    <!-- the list of widgets shows how a day looks on it (widget_prayer_preview.xml) -->
+    <string name="widget_preview_eyebrow">পরবর্তী</string>
+    <string name="widget_preview_name">আসর</string>
+    <string name="widget_preview_when">৩:৪০ · ৪০ মিনিট পরে</string>
+    <string name="widget_preview_date1">বৃহস্পতিবার, ৩ ডিসেম্বর ২০২৬</string>
+    <string name="widget_preview_date2">২২ জমাদিউস সানি ১৪৪৮ হিজরি</string>
+
+    <!-- The sizes are PrayerWidget's LINE_SP, NAME_SP and WHEN_SP; it sets them again as the widget's size needs -->
+    <style name="TazkirahWidget.Line" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:textColor">@color/widget_ink_2</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="TazkirahWidget.Eyebrow" parent="TazkirahWidget.Line">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/widget_ink_3</item>
+    </style>
+    <style name="TazkirahWidget.Name" parent="TazkirahWidget.Line">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/widget_green</item>
+        <item name="android:textSize">34sp</item>
+    </style>
+    <style name="TazkirahWidget.When" parent="TazkirahWidget.Line">
+        <item name="android:textColor">@color/widget_ink</item>
+        <item name="android:textSize">20sp</item>
+    </style>
+</resources>

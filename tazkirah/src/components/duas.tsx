@@ -32,7 +32,7 @@ import { stopSpeaking, useSpeaking } from "@/lib/speak";
 import { useAppState } from "@/lib/store";
 import { IS_APP } from "@/lib/target";
 import { playFirst, type Run } from "@/lib/web-player";
-import { ShareButton } from "./client-bits";
+import { ShareMenu } from "./share-menu";
 import { ADHKAR_HREF, DUA_HREF, DuaRow, QURAN_DUAS_HREF } from "./dua-links";
 import { IconClose, IconPlay } from "./icons";
 import { ListenButton, PassageListen } from "./listen";
@@ -51,7 +51,7 @@ export function DuaIndex({ sections }: { sections: DuaSection<DuaHadith>[] }) {
       {sections.map((s) => (
         <Section key={s.id} id={s.id} title={s.title}>
           {s.items.map((it) => (
-            <HadithCard key={it.id} item={it} page={DUA_HREF} counterTitle={it.label ?? s.title} />
+            <HadithCard key={it.id} item={it} counterTitle={it.label ?? s.title} />
           ))}
         </Section>
       ))}
@@ -67,9 +67,9 @@ export function AdhkarIndex({ sections }: { sections: DuaSection<DuaHadith | Dua
         <Section key={s.id} id={s.id} title={s.title}>
           {s.items.map((it) =>
             it.kind === "quran" ? (
-              <QuranCard key={it.id} item={it} page={ADHKAR_HREF} counterTitle={s.title} />
+              <QuranCard key={it.id} item={it} counterTitle={s.title} />
             ) : (
-              <HadithCard key={it.id} item={it} page={ADHKAR_HREF} counterTitle={s.title} />
+              <HadithCard key={it.id} item={it} counterTitle={s.title} />
             ),
           )}
         </Section>
@@ -88,7 +88,7 @@ export function QuranDuaIndex({ items }: { items: DuaQuran[] }) {
     <Page title="কুরআনের দোয়া">
       <div className="mt-8 space-y-5">
         {items.map((it) => (
-          <QuranCard key={it.id} item={it} page={QURAN_DUAS_HREF} />
+          <QuranCard key={it.id} item={it} />
         ))}
       </div>
       <nav aria-label="আরও" className="mt-12 space-y-2">
@@ -149,7 +149,7 @@ function useChosenTranslation(): Translation {
 }
 
 /** A dua from a hadith. `counterTitle`: what the counter is headed with. */
-function HadithCard({ item, page, counterTitle }: { item: DuaHadith; page: string; counterTitle: string }) {
+function HadithCard({ item, counterTitle }: { item: DuaHadith; counterTitle: string }) {
   // the record's pieces, one under another (never joined into one sentence)
   const ar = item.ar.join("\n");
   const meaning = item.bn.join("\n");
@@ -185,7 +185,8 @@ function HadithCard({ item, page, counterTitle }: { item: DuaHadith; page: strin
         <ListenButton text={meaning} citation={item.citation} />
         <div className="flex flex-wrap items-center gap-2">
           <CountButton {...hadithCounter(item, counterTitle)} />
-          <ShareButton text={`${ar}\n\n“${meaning}”\n— ${item.citation}`} path={`${page}#${item.id}`} />
+          {/* the occasion too: two duas can come from one hadith (Bukhari 6312: on sleeping, on waking) */}
+          <ShareMenu passage={{ ar, text: meaning, citation: item.citation, grade: item.grade.class, grades: item.grade.by }} label={`${item.label} (${item.citation}) শেয়ার`} />
         </div>
       </div>
     </article>
@@ -206,7 +207,7 @@ function hadithCounter(item: DuaHadith, title: string): CounterOf {
 }
 
 /** Whole ayahs, in the reader's chosen translation. `counterTitle`: a counter too (the adhkar page's), headed so. */
-function QuranCard({ item, page, counterTitle }: { item: DuaQuran; page: string; counterTitle?: string }) {
+function QuranCard({ item, counterTitle }: { item: DuaQuran; counterTitle?: string }) {
   const t = useChosenTranslation();
   const citation = item.passages.map((p) => p.citation).join(", ");
   const title = item.title ?? citation;
@@ -260,7 +261,7 @@ function QuranCard({ item, page, counterTitle }: { item: DuaQuran; page: string;
         <PassageListen texts={texts} citation={citation} />
         <div className="flex flex-wrap items-center gap-2">
           {counterTitle && <CountButton title={counterTitle} lines={[]} sub={item.count ? countLabel(item.count) : null} goal={item.count} steps={null} />}
-          <ShareButton text={`${arabic}\n\n“${texts[t]}”\n— ${citation}`} path={`${page}#${item.id}`} />
+          <ShareMenu passage={{ ar: arabic, text: texts[t], citation, quran: true, translation: TRANSLATIONS[t].label }} label={`${citation} শেয়ার`} />
         </div>
       </div>
     </article>

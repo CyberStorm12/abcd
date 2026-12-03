@@ -9,8 +9,10 @@ import { bn, bnClock } from "@/lib/bn";
 import { doneKey, fastSehriAhead, isDone } from "@/lib/schedule";
 import { localToday } from "@/lib/pause";
 import { PRAYER_BN, PRAYER_BN_OF, TRANSLATIONS, type Settings, type Translation } from "@/lib/settings";
-import { IS_APP } from "@/lib/target";
-import { IconCheck, IconCopy, IconShare } from "./icons";
+import { IconCheck, IconCopy } from "./icons";
+import { ShareMenu } from "./share-menu";
+import { shareText } from "@/lib/share";
+import type { GradeClass } from "@/lib/grades";
 
 const zoneOf = (s: Settings) => s.place?.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 const timesOf = (s: Settings, ymd: YMD) =>
@@ -264,58 +266,31 @@ export function CopyButton({ text, label = "কপি" }: { text: string; label?
 }
 
 /**
- * The share sheet. In the app it is Android's own, with the text alone: the app has no public address
- * to link to. On the web, the browser's, with the page's link; where there is none, it copies.
+ * কপি and শেয়ার for a reminder's passage, in the translation the page shows (`texts`: one per Quran
+ * translation): the one share button every passage has (share-menu.tsx), as text or as a picture.
  */
-export function ShareButton({ text, path }: { text: string; path: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async (t: string) => {
-    try {
-      await navigator.clipboard.writeText(t);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      /* clipboard blocked */
-    }
-  };
-  return (
-    <button
-      type="button"
-      className={PILL}
-      onClick={async () => {
-        if (IS_APP) {
-          try {
-            const { Share } = await import("@capacitor/share");
-            await Share.share({ text, dialogTitle: "শেয়ার করুন" });
-          } catch (e) {
-            // closing the sheet rejects too ("Share canceled"); copy only when there was no sheet
-            if (!/cancel|in progress/i.test(e instanceof Error ? e.message : String(e))) await copy(text);
-          }
-          return;
-        }
-        const withLink = `${text}\n\n${new URL(path, location.origin).href}`;
-        try {
-          if (navigator.share) await navigator.share({ text: withLink });
-          else await copy(withLink);
-        } catch {
-          /* dismissed */
-        }
-      }}
-    >
-      <IconShare size={15} />
-      {copied ? "কপি হয়েছে" : "শেয়ার"}
-    </button>
-  );
-}
-
-/** কপি and শেয়ার for a reminder's passage, in the translation the page shows (`texts`: one per Quran translation). */
-export function PassageShare({ texts, citation, path }: { texts: Record<Translation, string>; citation: string; path: string }) {
+export function PassageShare({
+  texts,
+  citation,
+  ar = null,
+  grade = null,
+  quran = false,
+}: {
+  texts: Record<Translation, string>;
+  citation: string;
+  /** The Arabic, where the page shows it with the text (an ayah; not a hadith's excerpt). */
+  ar?: string | null;
+  grade?: GradeClass | null;
+  quran?: boolean;
+}) {
   const t = useAppState()?.settings.translation;
-  const text = t === "taisirul" ? texts.taisirul : t === "muhiuddin" ? texts.muhiuddin : texts.zakaria;
+  const shown: Translation = t === "taisirul" || t === "muhiuddin" ? t : "zakaria";
+  // an ayah's translation is named with it; a hadith's text is the collection's own
+  const passage = { ar, text: texts[shown], citation, grade, quran, translation: quran ? TRANSLATIONS[shown].label : null };
   return (
     <>
-      <CopyButton text={`${text}\n— ${citation}`} />
-      <ShareButton text={`“${text}”\n— ${citation}`} path={path} />
+      <CopyButton text={shareText(passage)} />
+      <ShareMenu passage={passage} />
     </>
   );
 }

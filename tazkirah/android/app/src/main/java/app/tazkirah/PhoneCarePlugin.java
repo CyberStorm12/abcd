@@ -105,6 +105,223 @@ public class PhoneCarePlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * Pictures of a passage to the share sheet (src/lib/share.ts): written to the app's cache (share/,
+     * emptied each time) and handed on through the FileProvider, readable only by the app the user picks.
+     */
+    @PluginMethod
+    public void shareImages(PluginCall call) {
+        JSArray images = call.getArray("images");
+        android.app.Activity activity = getActivity();
+        if (images == null || images.length() == 0 || activity == null) {
+            call.reject("no images");
+            return;
+        }
+        try {
+            java.io.File dir = new java.io.File(getContext().getCacheDir(), "share");
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("no share folder");
+            java.io.File[] old = dir.listFiles();
+            if (old != null) for (java.io.File f : old) if (!f.delete()) f.deleteOnExit();
+            java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+            String authority = getContext().getPackageName() + ".fileprovider";
+            long stamp = System.currentTimeMillis();
+            for (int i = 0; i < images.length() && i < 10; i++) {
+                byte[] bytes = android.util.Base64.decode(images.getString(i), android.util.Base64.DEFAULT);
+                java.io.File file = new java.io.File(dir, "tazkirah-" + stamp + "-" + (i + 1) + ".png");
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                    out.write(bytes);
+                }
+                uris.add(androidx.core.content.FileProvider.getUriForFile(getContext(), authority, file));
+            }
+            Intent send;
+            if (uris.size() == 1) {
+                send = new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.get(0));
+            } else {
+                send = new Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+            }
+            send.setType("image/png");
+            android.content.ClipData clip = android.content.ClipData.newRawUri("", uris.get(0));
+            for (int i = 1; i < uris.size(); i++) clip.addItem(new android.content.ClipData.Item(uris.get(i)));
+            send.setClipData(clip);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(send, "শেয়ার করুন");
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            activity.startActivity(chooser);
+            JSObject result = new JSObject();
+            result.put("shared", true);
+            call.resolve(result);
+        } catch (Exception e) {
+            // a full disk, a picture that isn't base64, no app to share with
+            call.reject("share failed", e);
+        }
+    }
+
+    /**
+     * How far magnetic north is from true north at a place today, in degrees east (the qibla page turns the
+     * compass's magnetic heading into a true one with it). Android's own model of the Earth's field.
+     */
+    @PluginMethod
+    public void declination(PluginCall call) {
+        Double lat = call.getDouble("lat");
+        Double lng = call.getDouble("lng");
+        if (lat == null || lng == null || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+            call.reject("no place");
+            return;
+        }
+        android.hardware.GeomagneticField field = new android.hardware.GeomagneticField(lat.floatValue(), lng.floatValue(), 0f, System.currentTimeMillis());
+        JSObject result = new JSObject();
+        result.put("declination", (double) field.getDeclination());
+        call.resolve(result);
+    }
+
+    /** The compass the qibla page follows, while it is open and the app is in front; null when stopped. */
+    private android.hardware.SensorEventListener compass;
+    private boolean compassWanted;
+
+    /**
+     * Starts the phone's compass: "heading" events (degrees from magnetic north, as the phone's top points,
+     * the phone held flat) a few times a second, with the magnetometer's accuracy (0 unreliable … 3 high),
+     * so the page can ask for the figure-eight when it is low, and the tilt from flat in degrees. The
+     * rotation vector where the phone has one, else the accelerometer with the magnetometer.
+     */
+    @PluginMethod
+    public void startHeading(PluginCall call) {
+        compassWanted = true;
+        JSObject result = new JSObject();
+        result.put("available", startCompass());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void stopHeading(PluginCall call) {
+        compassWanted = false;
+        stopCompass();
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        stopCompass(); // no sensor running behind the screen
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (compassWanted) startCompass();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        stopCompass();
+        super.handleOnDestroy();
+    }
+
+    private boolean startCompass() {
+        final android.hardware.SensorManager sm = (android.hardware.SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
+        if (sm == null) return false;
+        stopCompass();
+        final android.hardware.Sensor rotation = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR);
+        final android.hardware.Sensor accel = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+        final android.hardware.Sensor magnet = sm.getDefaultSensor(android.hardware.Sensor.TYPE_MAGNETIC_FIELD);
+        if (magnet == null || (rotation == null && accel == null)) return false;
+        compass = new android.hardware.SensorEventListener() {
+            private final float[] r = new float[9];
+            private final float[] turned = new float[9];
+            private final float[] o = new float[3];
+            private float[] gravity;
+            private float[] field;
+            private int accuracy = -1;
+            private long last;
+
+            @Override
+            public void onSensorChanged(android.hardware.SensorEvent e) {
+                int type = e.sensor.getType();
+                if (type == android.hardware.Sensor.TYPE_MAGNETIC_FIELD) {
+                    accuracy = e.accuracy;
+                    if (rotation != null) return; // read for its accuracy only
+                    field = e.values.clone();
+                } else if (type == android.hardware.Sensor.TYPE_ACCELEROMETER) {
+                    gravity = e.values.clone();
+                }
+                if (type == android.hardware.Sensor.TYPE_ROTATION_VECTOR) {
+                    android.hardware.SensorManager.getRotationMatrixFromVector(r, e.values);
+                } else if (gravity == null || field == null || !android.hardware.SensorManager.getRotationMatrix(r, null, gravity, field)) {
+                    return;
+                }
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (now - last < 120) return;
+                last = now;
+                // as the phone's top points on the screen, however the screen is turned
+                int x = android.hardware.SensorManager.AXIS_X;
+                int y = android.hardware.SensorManager.AXIS_Y;
+                switch (screenRotation()) {
+                    case android.view.Surface.ROTATION_90:
+                        x = android.hardware.SensorManager.AXIS_Y;
+                        y = android.hardware.SensorManager.AXIS_MINUS_X;
+                        break;
+                    case android.view.Surface.ROTATION_180:
+                        x = android.hardware.SensorManager.AXIS_MINUS_X;
+                        y = android.hardware.SensorManager.AXIS_MINUS_Y;
+                        break;
+                    case android.view.Surface.ROTATION_270:
+                        x = android.hardware.SensorManager.AXIS_MINUS_Y;
+                        y = android.hardware.SensorManager.AXIS_X;
+                        break;
+                    default:
+                        break;
+                }
+                if (!android.hardware.SensorManager.remapCoordinateSystem(r, x, y, turned)) return;
+                android.hardware.SensorManager.getOrientation(turned, o);
+                double heading = (Math.toDegrees(o[0]) + 360.0) % 360.0;
+                // how far from flat (pitch or roll): the heading is the phone's top only while it lies flat
+                double tilt = Math.max(Math.abs(Math.toDegrees(o[1])), Math.abs(Math.toDegrees(o[2])));
+                JSObject data = new JSObject();
+                data.put("heading", heading);
+                data.put("accuracy", accuracy);
+                data.put("tilt", tilt);
+                notifyListeners("heading", data);
+            }
+
+            @Override
+            public void onAccuracyChanged(android.hardware.Sensor sensor, int a) {
+                if (sensor.getType() == android.hardware.Sensor.TYPE_MAGNETIC_FIELD) accuracy = a;
+            }
+        };
+        int rate = android.hardware.SensorManager.SENSOR_DELAY_UI;
+        boolean ok;
+        if (rotation != null) {
+            ok = sm.registerListener(compass, rotation, rate);
+            sm.registerListener(compass, magnet, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
+        } else {
+            ok = sm.registerListener(compass, accel, rate) && sm.registerListener(compass, magnet, rate);
+        }
+        if (!ok) stopCompass();
+        return ok;
+    }
+
+    private void stopCompass() {
+        if (compass == null) return;
+        android.hardware.SensorManager sm = (android.hardware.SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
+        if (sm != null) sm.unregisterListener(compass);
+        compass = null;
+    }
+
+    @SuppressWarnings("deprecation")
+    private int screenRotation() {
+        try {
+            android.app.Activity activity = getActivity();
+            if (activity == null) return android.view.Surface.ROTATION_0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.Display d = activity.getDisplay();
+                return d == null ? android.view.Surface.ROTATION_0 : d.getRotation();
+            }
+            return activity.getWindowManager().getDefaultDisplay().getRotation();
+        } catch (RuntimeException e) {
+            return android.view.Surface.ROTATION_0;
+        }
+    }
+
     /** Whether the app has Do Not Disturb access. */
     @PluginMethod
     public void quietAccess(PluginCall call) {

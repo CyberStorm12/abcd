@@ -8,6 +8,8 @@ import type { Grade, GradeClass } from "@/lib/grades";
 import { bookNumbersLine, type BookNum } from "@/lib/book-numbers";
 import { GradeBadge, GradeDetails, HadithBn } from "./passage";
 import { CopyButton, EnglishToggleText } from "./client-bits";
+import { shareText } from "@/lib/share-text";
+import { ShareMenu } from "./share-menu";
 import { ListenButton } from "./listen";
 
 /** One narration as stored for display (server corpus or the app's bundled JSON). */
@@ -49,13 +51,15 @@ export function HadithItem({ collection, h, standalone = false }: { collection: 
       : null;
   return (
     <article id={`h-${h.ref}`} className={`scroll-mt-20 ${standalone ? "" : "border-b border-rule py-7"}`}>
-      <div className="mb-3 flex flex-wrap items-center gap-x-2">
+      <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2">
         <Link href={hadithHref(collection, h.ref)} className="display inline-flex min-h-12 items-center text-[1.05rem] text-ink hover:text-green">
           {standalone ? citation : `হাদিস ${bnHadithNumber(h.ref)}`}
         </Link>
         <GradeBadge cls={h.g} grades={h.gr} collection={collection} />
         <span className="flex-1" />
-        <CopyButton text={`${h.bn ?? h.en ?? h.ar ?? ""}\n— ${citation}`} />
+        {/* the copy as the share's text: the citation with its grade (and a ruling-out grader's words) */}
+        <CopyButton text={shareText({ text: h.bn ?? h.en ?? h.ar, citation, grade: h.g, grades: h.gr })} />
+        <ShareMenu passage={{ ar: h.ar, text: h.bn ?? h.en, citation, grade: h.g, grades: h.gr }} label={`${citation} শেয়ার`} />
       </div>
       {standalone && bookNumbersLine(h.bk) && <p className="-mt-2 mb-3 text-[0.95rem] leading-7 text-ink-3">বাংলা বইয়ে: {bookNumbersLine(h.bk)}</p>}
 

@@ -131,7 +131,13 @@ export function ReminderView({
           <span className="display cite text-[1.1rem] text-ink">— {passage.citation}</span>
           {passage.grade && ref.kind === "hadith" && <GradeBadge cls={passage.grade.class} grades={passage.grade.by} collection={ref.collection} />}
           <span className="flex-1" />
-          <PassageShare texts={shareTexts(passage)} citation={passage.citation} path={refHref(passage.ref)} />
+          <PassageShare
+            texts={shareTexts(passage)}
+            citation={passage.citation}
+            ar={passage.kind === "quran" ? passage.ar : null}
+            grade={ref.kind === "hadith" ? (passage.grade?.class ?? null) : null}
+            quran={passage.kind === "quran"}
+          />
           <SourceLink href={refHref(passage.ref)} label="মূল উৎসে" />
         </footer>
         {passage.grade && ref.kind === "hadith" && <GradeDetails grades={passage.grade.by} collection={ref.collection} />}
