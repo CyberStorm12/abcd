@@ -1,10 +1,13 @@
 import { bn } from "@/lib/bn";
 
-/** Eight-pointed star (two overlapping squares) — the khatam motif. */
-export function Star({ size = 34, className = "", children }: { size?: number; className?: string; children?: React.ReactNode }) {
+/**
+ * Eight-pointed star (two overlapping squares) — the khatam motif. `size`: pixels, or a CSS length such as
+ * "2.75rem" for a star that grows with the font, so the number in it still fits at a large font size.
+ */
+export function Star({ size = 34, className = "", children }: { size?: number | string; className?: string; children?: React.ReactNode }) {
   return (
     <span className={`relative inline-grid place-items-center shrink-0 ${className}`} style={{ width: size, height: size }}>
-      <svg viewBox="0 0 40 40" width={size} height={size} className="absolute inset-0" aria-hidden>
+      <svg viewBox="0 0 40 40" width="100%" height="100%" className="absolute inset-0" aria-hidden>
         <g fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
           <rect x="8.5" y="8.5" width="23" height="23" />
           <rect x="8.5" y="8.5" width="23" height="23" transform="rotate(45 20 20)" />
@@ -15,13 +18,14 @@ export function Star({ size = 34, className = "", children }: { size?: number; c
   );
 }
 
-/** The digits stay inside the star's inner octagon (23/40 of its width): 13.6px at 40px, three of them 11px. */
-export function AyahNumber({ n, size = 40 }: { n: number; size?: number }) {
+/**
+ * An ayah's number in the star, both in rem so they grow with the font: three digits at 0.95rem stay inside
+ * its inner octagon (23/40 of its width) at 3rem.
+ */
+export function AyahNumber({ n }: { n: number }) {
   return (
-    <Star size={size} className="text-gold">
-      <span className="font-sans font-semibold text-ink-2" style={{ fontSize: (size * (n >= 100 ? 11 : 13.6)) / 40 }}>
-        {bn(n)}
-      </span>
+    <Star size="3rem" className="text-gold">
+      <span className="font-sans text-[0.95rem] font-semibold text-ink-2">{bn(n)}</span>
     </Star>
   );
 }

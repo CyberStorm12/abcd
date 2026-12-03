@@ -1,9 +1,10 @@
 import { WebHome } from "@/components/today";
-import { passageOfTheDay } from "@/server/library";
+import { getLibrary, passageOfTheDay } from "@/server/library";
 import { resolveRef } from "@/server/corpus";
 import { citeBn, refHref } from "@/lib/citation";
 import { dhakaDayIndex } from "@/lib/daily";
 import { DEED_BY_ID } from "@/content/deeds";
+import { slimLibrary } from "@/lib/home";
 
 export const revalidate = 3600;
 
@@ -25,5 +26,6 @@ export default function HomePage() {
       ? { ar: ep.ayahs[0].ar, bn: ep.ayahs[0].bn_zakaria, citation: citeBn(EPIGRAPH), href: refHref(EPIGRAPH) }
       : null;
 
-  return <WebHome dailies={dailies} epigraph={epigraph} />;
+  // the reminder library's refs (some 24 kB), so each of the day's reminders opens the passage it brings
+  return <WebHome dailies={dailies} epigraph={epigraph} refs={slimLibrary(getLibrary().deeds)} />;
 }

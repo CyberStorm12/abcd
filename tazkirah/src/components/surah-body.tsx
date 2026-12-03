@@ -4,7 +4,8 @@ import { SURAH_NAMES_BN } from "@/content/surah-names";
 import { toArabicDigits } from "@/lib/arabic";
 import { quranHref } from "@/lib/hrefs";
 import { bn } from "@/lib/bn";
-import { AyahActions, AyahTr, PlaySurah, ReadingSettings, ReadLink, TranslationCredit } from "./quran-reader";
+import { AyahActions, AyahTr, PlaySurah, ReadingSettings, ReadLink, ReciterCredit, TranslationCredit } from "./quran-reader";
+import { SurahDownload } from "./surah-download";
 import { AyahNumber, Divider } from "./ornament";
 import { IconBack, IconChevron } from "./icons";
 
@@ -17,7 +18,7 @@ export function SurahHeader({ surah }: { surah: SurahMeta }) {
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <Link href="/quran" className="inline-flex min-h-11 items-center gap-1 text-[0.88rem] text-ink-3 hover:text-ink">
+        <Link href="/quran" className="inline-flex min-h-12 items-center gap-1 text-[0.95rem] text-ink-3 hover:text-ink">
           <IconBack size={16} /> সূরার তালিকা
         </Link>
         <ReadingSettings />
@@ -27,10 +28,11 @@ export function SurahHeader({ surah }: { surah: SurahMeta }) {
           {surah.name_ar}
         </p>
         <h1 className="display mt-2 text-[1.7rem] text-ink">সূরা {surah.name_bn}</h1>
-        <p className="mt-1 text-[0.9rem] text-ink-3">
+        <p className="mt-1 text-[0.95rem] text-ink-3">
           {bn(surah.id)} নম্বর সূরা · {surah.revelation === "makkah" ? "মাক্কী" : "মাদানী"} · {bn(surah.ayah_count)} আয়াত
         </p>
         <PlaySurah />
+        <SurahDownload surah={surah.id} />
         {surah.bismillah ? (
           <>
             <Divider className="mx-auto mt-8 max-w-xs" />
@@ -48,7 +50,14 @@ export function AyahItems({ ayahs }: { ayahs: AyahRow[] }) {
   return (
     <ol className="divide-y divide-rule">
       {ayahs.map((a) => (
-        <li key={a.id} id={String(a.ayah)} data-ayah={a.ayah} className="py-7">
+        // off screen, a row is laid out only when it comes near (a long surah opens and scrolls lightly); the one
+        // being listened to is marked (data-current, set by its AyahActions)
+        <li
+          key={a.id}
+          id={String(a.ayah)}
+          data-ayah={a.ayah}
+          className="-mx-[min(0.75rem,3vw)] px-[min(0.75rem,3vw)] py-7 transition-colors [contain-intrinsic-size:auto_26rem] [content-visibility:auto] data-[current]:bg-green-wash/60"
+        >
           <AyahActions n={a.ayah} id={a.id} arabic={a.ar} tr={a.bn} linkCount={a.links} lead={<AyahNumber n={a.ayah} />} />
           <p className="ar-quran" lang="ar">
             {a.ar}
@@ -88,8 +97,8 @@ export function SurahNav({ id }: { id: number }) {
           </ReadLink>
         )}
       </nav>
-      <p className="mt-6 text-center text-[0.78rem] text-ink-3">
-        <TranslationCredit /> · তিলাওয়াত: মিশারি রাশিদ আল-আফাসি
+      <p className="mt-6 text-center text-[0.95rem] text-ink-3">
+        <TranslationCredit /> · <ReciterCredit />
       </p>
     </>
   );

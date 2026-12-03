@@ -57,7 +57,8 @@ final class BengaliVoice {
     /** If another app's sound goes on longer than this, the reading carries on under it. */
     private static final long DUCK_WAIT_MS = 8_000L;
     private static final float DUCKED = 0.2f;
-    private static final float RATE = 0.92f;
+    /** The voice's pace for the reminders; "শুনুন" and listening read at this times the user's ০.৮× or ১× (speak with a rate). */
+    static final float RATE = 0.92f;
     /** The engine takes at most 4000 characters at a time (TextToSpeech.getMaxSpeechInputLength). */
     private static final int MAX_PART = 3_900;
     /** What may follow a sentence's end and still belongs to it: closing quotes and brackets. */
@@ -101,6 +102,8 @@ final class BengaliVoice {
     private int count;
     /** Another app's sound is playing over this one for a moment. */
     private boolean ducked;
+    /** The pace of the reading in progress (the engine is set to it before each sentence). */
+    private float rate = RATE;
 
     // the reading in progress (none while parts is null)
     private List<String> parts;
@@ -140,7 +143,13 @@ final class BengaliVoice {
 
     /** Reads {@code text}, replacing any reading. */
     void speak(String text, Listener then) {
+        speak(text, RATE, then);
+    }
+
+    /** Reads {@code text} at {@code pace} (1 is the engine's normal), replacing any reading. */
+    void speak(String text, float pace, Listener then) {
         stop();
+        rate = pace > 0.3f && pace < 2f ? pace : RATE;
         List<String> sentences = sentences(text);
         if (sentences.isEmpty()) {
             then.onDone(false);
@@ -237,6 +246,7 @@ final class BengaliVoice {
         if (ducked) params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, DUCKED);
         int result;
         try {
+            tts.setSpeechRate(rate);
             result = tts.speak(parts.get(index), mode, params, prefix + index);
         } catch (RuntimeException e) {
             result = TextToSpeech.ERROR;

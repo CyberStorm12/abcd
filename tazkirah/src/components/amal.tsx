@@ -17,6 +17,7 @@ import { IS_APP } from "@/lib/target";
 import { Credit } from "./credit";
 import { IconChevron } from "./icons";
 import { AreaExtras } from "./area-settings";
+import { UndoBar } from "./undo-bar";
 
 const UpcomingReminders = dynamic(() => import("./app-notify-ui").then((m) => m.UpcomingReminders), { ssr: false });
 
@@ -47,7 +48,7 @@ function Section({ id, title, sub, children }: { id: string; title: string; sub?
       <h2 id={`${id}-h`} className="display text-[1.4rem] text-ink">
         {title}
       </h2>
-      {sub && <p className="mt-1 mb-4 text-[0.92rem] text-ink-3">{sub}</p>}
+      {sub && <p className="mt-1 mb-4 text-[0.95rem] text-ink-3">{sub}</p>}
       <div className={sub ? "" : "mt-4"}>{children}</div>
     </section>
   );
@@ -87,7 +88,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
   if (!app) return <div className="min-h-dvh" aria-busy />;
   if (!app.onboarded) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center">
+      <div className="mx-auto max-w-xl gutter py-16 text-center">
         <h1 className="display text-[1.8rem]">এখনো কোনো আমল বাছাই করা হয়নি</h1>
         <p className="mt-3 text-ink-2">কয়েকটি ধাপে আমল, এলাকা আর নোটিফিকেশন ঠিক করে নিন।</p>
         <Link href="/start" className="btn btn-primary mt-8 px-8">
@@ -124,11 +125,10 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
   };
 
   return (
-    <div className="rise mx-auto max-w-2xl space-y-12 px-4 pt-8 sm:px-6">
+    <div className="rise mx-auto max-w-2xl space-y-12 gutter pt-8 sm:px-6">
       <header>
-        <p className="eyebrow">আমার আমল</p>
-        <h1 className="display mt-1 text-[2rem] text-ink">রিমাইন্ডার ও সেটিংস</h1>
-        <nav className="mt-4 flex flex-wrap gap-2 text-[0.88rem]" aria-label="এই পাতায়">
+        <h1 className="display text-[2rem] text-ink">রিমাইন্ডার ও সেটিংস</h1>
+        <nav className="mt-4 flex flex-wrap gap-2" aria-label="এই পাতায়">
           {[
             ["#deeds", "আমল"],
             ["#tone", "ধরন"],
@@ -145,14 +145,14 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
             ["#qada", "কাযা হিসাব"],
             ["#history", IS_APP ? "আগামী রিমাইন্ডার" : "পাঠানো রিমাইন্ডার"],
           ].map(([h, l]) => (
-            <a key={h} href={h} className="chip relative !min-h-9 after:absolute after:inset-x-0 after:-inset-y-1">
+            <a key={h} href={h} className="chip">
               {l}
             </a>
           ))}
         </nav>
       </header>
 
-      {notice && <p className="rounded-xl bg-green-wash px-4 py-3 text-[0.92rem] text-green">{notice}</p>}
+      {notice && <p className="rounded-xl bg-green-wash px-4 py-3 text-[0.95rem] text-green">{notice}</p>}
 
       <Section id="deeds" title="আমল" sub={costLine}>
         <PauseRow settings={s} sehriAlarm={IS_APP && alarmPrefs(app.alarm).sehri.on} />
@@ -176,7 +176,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
           </select>
         </label>
         {tz && (
-          <p className="mt-1.5 text-[0.85rem] text-ink-3">
+          <p className="mt-1.5 text-[0.95rem] text-ink-3">
             এই হিসাবে আজ {hijriLabel(hijriOf(new Date(), tz, s.hijriAdjust))}। রমজান, নফল রোজা ও যাকাতের রিমাইন্ডারও এই তারিখ ধরে আসে।
           </p>
         )}
@@ -199,7 +199,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
                 </option>
               ))}
             </select>
-            <span className="mt-1 block text-[0.82rem] text-ink-3">{TRANSLATIONS[s.translation]?.by}</span>
+            <span className="mt-1 block text-[0.95rem] text-ink-3">{TRANSLATIONS[s.translation]?.by}</span>
           </label>
           <label className="block">
             <span className="eyebrow mb-1 flex justify-between">
@@ -213,22 +213,23 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
               step={0.1}
               value={s.arScale}
               onChange={(e) => updateSettings({ arScale: Number(e.target.value) })}
-              className="w-full accent-[var(--green)]"
+              className="h-12 w-full accent-[var(--green)]"
             />
             <p className="ar-quran mt-1 !text-center" style={{ ["--ar-scale" as string]: s.arScale }} lang="ar">
               بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
             </p>
           </label>
+          <BnScale scale={s.bnScale} sample={examples.virtue ?? examples.warning} />
           <button
             type="button"
             role="switch"
             aria-checked={s.showEnglish}
             onClick={() => updateSettings({ showEnglish: !s.showEnglish })}
-            className="flex min-h-11 w-full items-center justify-between gap-4 text-left"
+            className="flex min-h-12 w-full items-center justify-between gap-4 text-left"
           >
             <span>
               <span className="block font-medium text-ink">ইংরেজি অনুবাদও দেখান</span>
-              <span className="text-[0.85rem] text-ink-3">কুরআন: Saheeh International · হাদিস: sunnah.com</span>
+              <span className="text-[0.95rem] text-ink-3">কুরআন: Saheeh International · হাদিস: sunnah.com</span>
             </span>
             <span className="switch shrink-0" aria-checked={s.showEnglish} />
           </button>
@@ -244,7 +245,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
                   type="button"
                   aria-pressed={app.theme === t.id}
                   onClick={() => update((st) => ({ ...st, theme: t.id }))}
-                  className="chip relative after:absolute after:inset-x-0 after:-inset-y-1"
+                  className="chip"
                 >
                   {t.label}
                 </button>
@@ -262,11 +263,11 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
         {IS_APP ? <UpcomingReminders /> : <Inbox id={app.id} tz={tz} />}
       </Section>
 
-      <section className="space-y-4 border-t border-rule pt-8 pb-6 text-[0.9rem] text-ink-3">
-        <Link href="/about" className="leaf flex min-h-14 items-center justify-between gap-4 p-4 !shadow-none hover:bg-paper-sunk/60">
+      <section className="space-y-4 border-t border-rule pt-8 pb-6 text-[0.95rem] text-ink-3">
+        <Link href="/about" className="leaf flex min-h-14 items-center justify-between gap-4 gutter py-4 !shadow-none hover:bg-paper-sunk/60">
           <span>
             <span className="block font-semibold text-ink">নীতিমালা ও উৎস</span>
-            <span className="block text-[0.85rem] text-ink-3">উদ্ধৃতির উৎস, হাদিসের মান ও গোপনীয়তা</span>
+            <span className="block text-[0.95rem] text-ink-3">উদ্ধৃতির উৎস, হাদিসের মান ও গোপনীয়তা</span>
           </span>
           <IconChevron size={18} className="shrink-0 text-ink-3" />
         </Link>
@@ -276,17 +277,17 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
             : "এই ডিভাইসের পরিচয়: একটি এলোমেলো কোড। নাম, ফোন নম্বর বা অ্যাকাউন্ট লাগে না।"}
         </p>
         <div className="flex flex-wrap items-center gap-x-6">
-          <Link href="/start" className="btn btn-text !min-h-11 !px-0">
+          <Link href="/start" className="btn btn-text !px-0">
             শুরুর সেটআপ আবার করুন
           </Link>
           {!confirming && (
-            <button type="button" onClick={() => setConfirming(true)} className="btn btn-text !min-h-11 !px-0 !text-madder">
+            <button type="button" onClick={() => setConfirming(true)} className="btn btn-text !px-0 !text-madder">
               আমার সব তথ্য মুছে ফেলুন
             </button>
           )}
         </div>
         {confirming && (
-          <div className="rounded-xl bg-madder-wash p-4 text-[0.92rem] leading-7 text-madder" role="group" aria-labelledby="wipe-q">
+          <div className="rounded-xl bg-madder-wash p-4 text-[0.95rem] leading-7 text-madder" role="group" aria-labelledby="wipe-q">
             <p id="wipe-q">{IS_APP ? WIPE_TEXT.app : WIPE_TEXT.web}</p>
             <div className="mt-3 flex flex-wrap gap-3">
               <button type="button" className="btn !bg-madder !text-on-green hover:opacity-90" onClick={() => void wipe()} disabled={wiping}>
@@ -301,7 +302,46 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
         )}
         <Credit className="mt-12" />
       </section>
+      {/* "আগের মতো করুন" after a change of any setting on this page; fixed to the screen (the page's entrance
+          animation fills backwards only, globals.css .rise, so it doesn't hold the bar to the foot of the page) */}
+      <UndoBar />
     </div>
+  );
+}
+
+/**
+ * "বাংলা লেখার আকার": the passages' Bengali and English text (Settings.bnScale, 90–160%), beside the Arabic
+ * one; the app's own words keep their size. The sample is the tone's example this page already shows (a
+ * verified excerpt with its citation), in the passages' own style.
+ */
+function BnScale({ scale, sample }: { scale: number; sample: ToneExample | null }) {
+  const value = Number.isFinite(scale) ? scale : 1;
+  return (
+    <label className="block">
+      <span className="eyebrow mb-1 flex justify-between">
+        <span>বাংলা লেখার আকার</span>
+        <span>{bn(Math.round(value * 100))}%</span>
+      </span>
+      <input
+        type="range"
+        min={0.9}
+        max={1.6}
+        step={0.1}
+        value={value}
+        onChange={(e) => updateSettings({ bnScale: Number(e.target.value) })}
+        className="h-12 w-full accent-[var(--green)]"
+      />
+      <span className="mt-1 block" style={{ ["--bn-scale" as string]: value }}>
+        {sample ? (
+          <>
+            <span className="bn-text block">“{sample.text}”</span>
+            <span className="cite mt-1 block text-[0.95rem] text-ink-3">— {sample.citation}</span>
+          </>
+        ) : (
+          <span className="bn-text block">কুরআনের অর্থ ও হাদিসের বাংলা এই আকারে দেখাবে।</span>
+        )}
+      </span>
+    </label>
   );
 }
 
@@ -319,17 +359,17 @@ function Inbox({ id, tz }: { id: string; tz?: string }) {
       .catch(() => setItems([]));
   }, [id]);
   if (!items) return <p className="text-ink-3">…</p>;
-  if (!items.length) return <p className="sunk px-4 py-5 text-[0.92rem] text-ink-3">এখনো কোনো রিমাইন্ডার পাঠানো হয়নি।</p>;
+  if (!items.length) return <p className="sunk px-4 py-5 text-[0.95rem] text-ink-3">এখনো কোনো রিমাইন্ডার পাঠানো হয়নি।</p>;
   return (
     <ul className="leaf divide-y divide-rule !shadow-none">
       {items.map((it) => (
         <li key={`${it.at}-${it.ref}`}>
-          <Link href={it.url} className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-paper-sunk/60">
+          <Link href={it.url} className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gutter py-3 hover:bg-paper-sunk/60">
             <span>
               <span className="block font-medium text-ink">{it.title}</span>
-              <span className="text-[0.82rem] text-ink-3">{DEED_BY_ID[it.deed]?.title}</span>
+              <span className="text-[0.95rem] text-ink-3">{DEED_BY_ID[it.deed]?.title}</span>
             </span>
-            <span className="shrink-0 text-[0.8rem] text-ink-3">{sentAt(new Date(it.at), tz)}</span>
+            <span className="shrink-0 text-[0.95rem] text-ink-3">{sentAt(new Date(it.at), tz)}</span>
           </Link>
         </li>
       ))}

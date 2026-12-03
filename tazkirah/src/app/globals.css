@@ -7,7 +7,7 @@
   --leaf: #fbf8f1;
   --ink: #1e1b15;
   --ink-2: #4a4438;
-  --ink-3: #6a6255;
+  --ink-3: #544d41; /* 7.2:1 on --paper, 6.6:1 on --paper-sunk */
   --rule: #ddd3c1;
   --rule-strong: #c6b89d;
   --green: #1d4f3e;
@@ -28,7 +28,7 @@
     --leaf: #171b15;
     --ink: #ece5d6;
     --ink-2: #c3baa8;
-    --ink-3: #8f8776;
+    --ink-3: #a9a18f; /* 7.3:1 on --paper, 6.8:1 on --leaf */
     --rule: #283026;
     --rule-strong: #3b4437;
     --green: #93c4aa;
@@ -48,7 +48,7 @@
   --leaf: #171b15;
   --ink: #ece5d6;
   --ink-2: #c3baa8;
-  --ink-3: #8f8776;
+  --ink-3: #a9a18f;
   --rule: #283026;
   --rule-strong: #3b4437;
   --green: #93c4aa;
@@ -86,6 +86,24 @@
   --font-arabic: var(--font-amiri), serif;
 }
 
+/* The app's two bars (app-shell.tsx): the header's row and the tab bar's. They grow with the font only so far:
+   at a large font size the page keeps its room (in rem, at 200% they took a third of a phone's screen). The
+   anchor jumps, the page's bottom room and the bars that float above the tab bar (the reader's player, the
+   undo bar) follow these. */
+:root {
+  --bar-h: min(3.5rem, 64px);
+  --nav-h: min(4rem, 76px);
+}
+
+/* Side room that grows with the font only up to a share of the screen's width: with a large font the words
+   keep the width a phone has (in rem, the margins would double with them). */
+@utility gutter {
+  padding-inline: min(1rem, 4vw);
+}
+@utility gutter-5 {
+  padding-inline: min(1.25rem, 5vw);
+}
+
 /* ───────────────────────── base ───────────────────────── */
 /* In the base layer, after Tailwind's preflight: the components and utilities below
    (.link, .btn, text-green on a link, .field's focus ring) override these. */
@@ -94,14 +112,15 @@
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
     -webkit-tap-highlight-color: transparent;
-    /* a jump to an anchor stops just under the sticky header (app-shell.tsx: h-14, 1px border, safe area) */
-    scroll-padding-top: calc(3.5rem + 1px + env(safe-area-inset-top) + 0.5rem);
+    /* a jump to an anchor stops just under the sticky header (app-shell.tsx: --bar-h, 1px border, safe area) */
+    scroll-padding-top: calc(var(--bar-h) + 1px + env(safe-area-inset-top) + 0.5rem);
   }
   body {
     background: var(--paper);
     color: var(--ink);
     font-family: var(--font-sans);
-    font-size: 16px;
+    /* the root's size, so every word follows the reader's font size (16px by default) */
+    font-size: 1rem;
     line-height: 1.65;
     min-height: 100dvh;
   }
@@ -120,6 +139,42 @@
   button {
     cursor: pointer;
   }
+  /* The app's chrome (buttons, links, rows, cards, tabs, sheets) brings up no text-selection toolbar on a
+     long press; passage text, citations (.cite) and inputs can always be selected, except inside a link or
+     a button, where they are a preview. */
+  button,
+  a,
+  summary,
+  label,
+  nav,
+  header,
+  dialog,
+  .leaf,
+  .chip,
+  .eyebrow,
+  [role="switch"],
+  [role="radio"],
+  [role="tab"] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .bn-text,
+  .bn-quote,
+  .en-text,
+  .ar-quran,
+  .ar-hadith,
+  .cite,
+  input,
+  textarea,
+  [contenteditable] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  :where(a, button, [role="switch"], [role="radio"]) :is(.bn-text, .bn-quote, .en-text, .ar-quran, .ar-hadith, .cite) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 
 /* ───────────────────────── type ───────────────────────── */
@@ -132,17 +187,16 @@
   }
   .eyebrow {
     font-family: var(--font-sans);
-    font-size: 0.78rem;
+    font-size: 0.95rem;
     font-weight: 500;
     color: var(--ink-3);
-    letter-spacing: 0.02em;
   }
   .rubric {
     display: inline-flex;
     align-items: center;
     gap: 0.4em;
     font-family: var(--font-sans);
-    font-size: 0.78rem;
+    font-size: 0.95rem;
     font-weight: 600;
     color: var(--madder);
   }
@@ -178,21 +232,24 @@
     line-height: 2.05;
     color: var(--ink-2);
   }
+  /* Passage text (an ayah's meaning, a hadith, a reminder's quote) in the reader's own size: --bn-scale is
+     Settings.bnScale, set on <html> (app-shell.tsx, and layout.tsx before the first paint). Never the app's
+     own words. The phone's font size is already applied by the WebView: it isn't read again here. */
   .bn-text {
     font-family: var(--font-serif);
-    font-size: 1.06rem;
+    font-size: calc(1.06rem * var(--bn-scale, 1));
     line-height: 1.95;
     color: var(--ink);
   }
   .bn-quote {
     font-family: var(--font-serif);
-    font-size: 1.18rem;
+    font-size: calc(1.18rem * var(--bn-scale, 1));
     line-height: 1.9;
     color: var(--ink);
   }
   .en-text {
     font-family: var(--font-serif);
-    font-size: 0.98rem;
+    font-size: calc(0.98rem * var(--bn-scale, 1));
     line-height: 1.75;
     color: var(--ink-2);
   }
@@ -220,7 +277,8 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    min-height: 2.75rem;
+    /* 48px at least; with a large font no taller than its words need (60px), so the page keeps its room */
+    min-height: clamp(48px, 3rem, 60px);
     padding: 0 1.15rem;
     border-radius: 999px;
     font-family: var(--font-sans);
@@ -248,7 +306,7 @@
     background: var(--paper-sunk);
   }
   .btn-text {
-    min-height: 2.25rem;
+    min-height: clamp(48px, 3rem, 60px);
     padding: 0 0.5rem;
     color: var(--green-2);
   }
@@ -261,11 +319,11 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    min-height: 2.25rem;
-    padding: 0 0.9rem;
+    min-height: clamp(48px, 3rem, 60px);
+    padding: 0 1rem;
     border-radius: 999px;
     border: 1px solid var(--rule-strong);
-    font-size: 0.9rem;
+    font-size: 0.95rem;
     font-weight: 500;
     color: var(--ink-2);
     background: transparent;
@@ -284,7 +342,7 @@
 
   .field {
     width: 100%;
-    min-height: 2.9rem;
+    min-height: clamp(48px, 3rem, 60px);
     padding: 0 1rem;
     border-radius: 12px;
     border: 1px solid var(--rule-strong);
@@ -359,7 +417,7 @@
 
   /* bottom safe-area spacer for the tab bar */
   .pb-nav {
-    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--nav-h) + 1.5rem + env(safe-area-inset-bottom));
   }
   @media (min-width: 1024px) {
     .pb-nav {
@@ -368,10 +426,12 @@
   }
 }
 
-/* Gentle entrance for main content; respects reduced motion */
+/* Gentle entrance for main content; respects reduced motion. Filling backwards only: a transform animation that
+   stays filled forwards makes its element the containing block of anything fixed inside it (Chromium, the
+   WebView), so the undo bar or the reader's player would sit at the foot of a long page, not of the screen. */
 @media (prefers-reduced-motion: no-preference) {
   .rise {
-    animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   }
   @keyframes rise {
     from {
@@ -386,14 +446,14 @@
   display: none;
 }
 :root[data-theme="dark"] .theme-sun {
-  display: block;
+  display: inline-flex;
 }
 :root[data-theme="dark"] .theme-moon {
   display: none;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .theme-sun {
-    display: block;
+    display: inline-flex;
   }
   :root:not([data-theme="light"]) .theme-moon {
     display: none;

@@ -59,16 +59,15 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
   };
 
   return (
-    <div className="rise mx-auto max-w-3xl px-4 pt-8 sm:px-6">
+    <div className="rise mx-auto max-w-3xl gutter pt-8 sm:px-6">
       <h1 className="display text-[2rem] text-ink">খুঁজুন</h1>
-      <p className="mt-1 text-[0.92rem] text-ink-3">বাংলা, ইংরেজি বা আরবিতে লিখে কুরআন ও হাদিসে খুঁজুন। শুধু মূল পাঠ দেখানো হয়, কোনো ব্যাখ্যা নয়।</p>
 
       <form action="/search" className="relative mt-6" role="search">
-        <IconSearch size={20} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-3" />
+        <IconSearch size={20} className="pointer-events-none absolute top-1/2 left-[14px] -translate-y-1/2 text-ink-3" />
         <input
           name="q"
           defaultValue={q}
-          className="field !min-h-14 !rounded-2xl !pl-12 !text-[1.05rem]"
+          className="field !min-h-14 !rounded-2xl !pl-[44px] !text-[1.05rem]"
           placeholder="যেমন: নামাজ ছেড়ে দেওয়া, ২:২৫৫, বুখারী ৫২৭"
           autoFocus={!q}
           aria-label="খোঁজার শব্দ"
@@ -87,7 +86,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
               </Link>
             ))}
           </div>
-          <p className="mt-8 text-[0.88rem] leading-7 text-ink-3">
+          <p className="mt-8 text-[0.95rem] leading-7 text-ink-3">
             সরাসরি যেতে লিখুন: <span className="font-medium text-ink-2">২:২৫৫</span> (সূরা:আয়াত), <span className="font-medium text-ink-2">বুখারী ৫২৭</span>,{" "}
             <span className="font-medium text-ink-2">মুসলিম ৮২ক</span>, <span className="font-medium text-ink-2">তিরমিযী ২৬২১</span>
           </p>
@@ -138,7 +137,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
             <section className="mt-6" aria-labelledby="rq">
               {tab === "all" && (
                 <h2 id="rq" className="display mb-2 text-[1.2rem]">
-                  কুরআন <span className="text-[0.9rem] text-ink-3">· {bn(quran.total)}টি আয়াত</span>
+                  কুরআন <span className="text-[0.95rem] text-ink-3">· {bn(quran.total)}টি আয়াত</span>
                 </h2>
               )}
               {quran.total === 0 && <p className="py-4 text-ink-3">কুরআনে মেলেনি।</p>}
@@ -146,7 +145,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
                 {quran.hits.map((a) => (
                   <li key={a.id}>
                     <Link href={`/quran/${a.surah}#${a.ayah}`} className="group block py-4">
-                      <span className="text-[0.82rem] font-semibold text-green-2">
+                      <span className="text-[0.95rem] font-semibold text-green-2">
                         সূরা {SURAH_NAMES_BN[a.surah - 1]} {bn(a.surah)}:{bn(a.ayah)}
                       </span>
                       {script === "ar" ? (
@@ -173,7 +172,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
             <section className="mt-8" aria-labelledby="rh">
               {tab === "all" && (
                 <h2 id="rh" className="display mb-2 text-[1.2rem]">
-                  হাদিস <span className="text-[0.9rem] text-ink-3">· {bn(hadith.total)}টি</span>
+                  হাদিস <span className="text-[0.95rem] text-ink-3">· {bn(hadith.total)}টি</span>
                 </h2>
               )}
               {hadith.total === 0 && <p className="py-4 text-ink-3">{acceptedOnly ? "সহীহ বা হাসান হাদিসে মেলেনি।" : "হাদিসে মেলেনি।"}</p>}
@@ -182,11 +181,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
                   <li key={h.id}>
                     <Link href={`/hadith/${h.collection}/${h.ref}`} className="group block py-4">
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="text-[0.82rem] font-semibold text-green-2">
+                        <span className="text-[0.95rem] font-semibold text-green-2">
                           {COLLECTION_BY_SLUG[h.collection]?.bn} {bnHadithNumber(h.ref)}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[0.78rem] font-semibold ${
+                          className={`rounded-full px-2.5 py-0.5 text-[0.95rem] font-semibold ${
                             h.grade_class === "sahih" || h.grade_class === "hasan" ? "bg-green-wash text-green" : h.grade_class === "daif" ? "bg-madder-wash text-madder" : "bg-paper-sunk text-ink-3"
                           }`}
                         >

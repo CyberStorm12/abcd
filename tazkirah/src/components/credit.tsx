@@ -9,11 +9,11 @@ export function Credit({ className = "" }: { className?: string }) {
   return (
     <div className={`flex flex-col items-center text-center ${className}`}>
       <Mark size={22} className="text-gold" />
-      <p className="mt-2.5 text-[0.86rem] text-ink-3">
+      <p className="mt-2.5 text-[0.95rem] text-ink-3">
         তৈরি করেছে <span className="font-semibold tracking-[0.12em] text-ink">{MAKER}</span>
       </p>
       <p className="eyebrow mt-3">প্রতিষ্ঠাতা</p>
-      <p className="mt-1 text-[0.92rem] leading-7 text-ink-2">
+      <p className="mt-1 text-[0.95rem] leading-7 text-ink-2">
         {FOUNDERS[0]}
         <span className="mx-2 text-ink-3" aria-hidden>
           ·
@@ -34,7 +34,7 @@ export function MakerCard() {
         </span>
         <div>
           <p className="font-semibold tracking-[0.14em] text-ink">{MAKER}</p>
-          <p className="text-[0.9rem] text-ink-3">তাযকিরাহ তৈরি করেছে {MAKER}</p>
+          <p className="text-[0.95rem] text-ink-3">তাযকিরাহ তৈরি করেছে {MAKER}</p>
         </div>
       </div>
       <div className="px-5 py-4">

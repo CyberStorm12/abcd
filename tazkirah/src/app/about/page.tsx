@@ -24,6 +24,7 @@ const SOURCES = [
   { name: "হাদিস: আরবি, বাংলা, ইংরেজি ও মান-নির্ণয়", detail: "fawazahmed0/hadith-api — বুখারী, মুসলিম, আবু দাউদ, তিরমিযী, নাসাঈ, ইবনে মাজাহ, মুয়াত্তা ও চল্লিশ হাদিস", href: "https://github.com/fawazahmed0/hadith-api" },
   { name: "অন্যান্য হাদিস গ্রন্থ (আরবি ও ইংরেজি)", detail: "AhmedBaset/hadith-json (sunnah.com থেকে সংকলিত) — মুসনাদে আহমাদ, রিয়াদুস সালেহীন, আদাবুল মুফরাদ, বুলুগুল মারাম, মিশকাত, শামায়েল; দারিমী শুধু আরবি", href: "https://github.com/AhmedBaset/hadith-json" },
   { name: "তিলাওয়াত", detail: "মিশারি রাশিদ আল-আফাসি — everyayah.com; না পেলে একই রেকর্ডিং cdn.islamic.network, verses.quran.com বা quranicaudio.com থেকে", href: "https://everyayah.com" },
+  { name: "শেখার জন্য তিলাওয়াত (কুরআন পাতায়)", detail: "মাহমুদ খলিল আল-হুসারি (মুআল্লিম) ও মুহাম্মাদ সিদ্দিক আল-মিনশাভি — everyayah.com; না পেলে হুসারির একই রেকর্ডিং quranicaudio.com থেকে", href: "https://everyayah.com" },
   { name: "নামাজের সময়ের হিসাব", detail: "adhan-js (জ্যোতির্বিজ্ঞানভিত্তিক হিসাব)", href: "https://github.com/batoulapps/adhan-js" },
   {
     name: "জেলার সীমানা (ইসলামিক ফাউন্ডেশনের পদ্ধতিতে সময়ের জন্য)",
@@ -37,7 +38,7 @@ export default function AboutPage() {
   const cats = Object.keys(CATEGORY_LABELS) as DeedCategory[];
   const totalPassages = Object.values(lib.deeds).reduce((n, l) => n + l.length, 0);
   return (
-    <div className="rise mx-auto max-w-2xl px-4 pt-8 sm:px-6">
+    <div className="rise mx-auto max-w-2xl gutter pt-8 sm:px-6">
       <h1 className="display text-[2.1rem] text-ink">নীতিমালা ও উৎস</h1>
 
       <section className="mt-8 space-y-6">
@@ -55,7 +56,7 @@ export default function AboutPage() {
             <p className="mt-1 leading-8 text-ink-2">{d}</p>
           </div>
         ))}
-        <p className="rounded-xl bg-madder-wash px-4 py-3 text-[0.92rem] leading-7 text-madder">
+        <p className="rounded-xl bg-madder-wash px-4 py-3 text-[0.95rem] leading-7 text-madder">
           রিমাইন্ডারের জন্য উদ্ধৃতিগুলো আমরা বেছে নিয়েছি ও মূল পাঠের সাথে মিলিয়েছি। মাসআলা বা ফতোয়ার জন্য বিজ্ঞ আলেমের শরণাপন্ন হোন।
         </p>
       </section>
@@ -69,10 +70,10 @@ export default function AboutPage() {
         <ul className="mt-4 space-y-4">
           {SOURCES.map((s) => (
             <li key={s.name}>
-              <a href={s.href} target="_blank" rel="noreferrer" className="font-medium text-ink hover:text-green">
+              <a href={s.href} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center font-medium text-ink hover:text-green">
                 {s.name}
               </a>
-              <p className="text-[0.88rem] text-ink-3">{s.detail}</p>
+              <p className="text-[0.95rem] text-ink-3">{s.detail}</p>
             </li>
           ))}
         </ul>
@@ -84,7 +85,7 @@ export default function AboutPage() {
         <h2 id="lib" className="display text-[1.4rem]">
           রিমাইন্ডারে যা পাঠানো হয়
         </h2>
-        <p className="mt-1 mb-6 text-[0.92rem] text-ink-3">
+        <p className="mt-1 mb-6 text-[0.95rem] text-ink-3">
           {bn(DEEDS.length)}টি আমলের জন্য মোট {bn(totalPassages)}টি যাচাই করা উদ্ধৃতি। আমলে চাপ দিয়ে তালিকা খুলুন, যেকোনো উদ্ধৃতিতে চাপ দিয়ে মূল পাঠ দেখুন।
         </p>
         <div className="space-y-8">
@@ -104,11 +105,11 @@ export default function AboutPage() {
                   ].filter(Boolean);
                   return (
                     <details key={d.id} className="group">
-                      <summary className="flex cursor-pointer list-none items-start gap-3 py-3 [&::-webkit-details-marker]:hidden">
+                      <summary className="flex min-h-12 cursor-pointer list-none items-start gap-3 py-3 [&::-webkit-details-marker]:hidden">
                         <IconChevron size={15} className="mt-1.5 shrink-0 text-ink-3 transition-transform group-open:rotate-90" />
                         <span className="min-w-0 flex-1">
                           <span className="block font-semibold text-ink">{d.title}</span>
-                          <span className="block text-[0.8rem] text-ink-3">
+                          <span className="block text-[0.95rem] text-ink-3">
                             {parts.map((part, i) => (
                               <Fragment key={i}>
                                 {i > 0 && " · "}
@@ -118,12 +119,12 @@ export default function AboutPage() {
                           </span>
                         </span>
                       </summary>
-                      <div className="flex flex-wrap gap-1.5 pb-4 pl-7">
+                      <div className="flex flex-wrap gap-2 pb-4 pl-7">
                         {list.map((p) => (
                           <Link
                             key={p.ref}
                             href={refHref(p.ref)}
-                            className={`rounded-full border px-2.5 py-0.5 text-[0.78rem] transition hover:border-ink-3 ${
+                            className={`inline-flex min-h-12 items-center rounded-full border px-3.5 text-[0.95rem] transition hover:border-ink-3 ${
                               p.tone === "warning"
                                 ? "border-madder/30 text-madder"
                                 : p.tone === "virtue"

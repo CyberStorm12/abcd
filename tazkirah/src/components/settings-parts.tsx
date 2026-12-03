@@ -19,9 +19,6 @@ import { DeedOptions, deedLine } from "./deed-options";
 import { districtAt, districtOf } from "@/lib/district";
 import { Adjustments, TimeSource, adjustLine, pointLine } from "./area-settings";
 
-/** A chip keeps its 36px look; its tap area reaches 44px, upward and downward only (the chips are 8px apart). */
-const TALL = "relative after:absolute after:inset-x-0 after:-inset-y-1";
-
 /** "21:00" → "রাত ৯:০০": a clock time with the part of the day, as Bengali says it (no AM/PM). */
 export function clockBn(hhmm: string): string {
   const [h, m] = hhmm.split(":").map(Number);
@@ -88,48 +85,48 @@ export function PauseRow({ settings, sehriAlarm = false }: { settings: Settings;
   };
   return (
     <div id="pause" className="leaf mb-6 !shadow-none">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-        <span>
-          <span className="block font-semibold text-ink">রিমাইন্ডার বিরতি</span>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 gutter py-2">
+        <div>
+          <h3 className="font-semibold text-ink">রিমাইন্ডার বিরতি</h3>
           {active && (
-            <span className="block text-[0.85rem] text-ink-2" role="status">
+            <span className="block text-[0.95rem] text-ink-2" role="status">
               {dayMonthBn(active.until)} পর্যন্ত · {PAUSE_SCOPE_BN[active.scope]}
             </span>
           )}
-        </span>
+        </div>
         <span className="flex flex-wrap gap-2">
           {active && (
-            <button type="button" className="btn btn-quiet !min-h-11 !px-3.5 !text-[0.88rem]" onClick={() => setPause(null, today)}>
+            <button type="button" className="btn btn-quiet !px-3.5" onClick={() => setPause(null, today)}>
               এখনই চালু করুন
             </button>
           )}
-          <button type="button" className="btn btn-text !min-h-11 !px-2 text-[0.88rem]" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          <button type="button" className="btn btn-text !px-2" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             {active ? "বদলান" : "বিরতি দিন"}
           </button>
         </span>
       </div>
       {open && (
-        <div className="space-y-3 border-t border-rule px-4 pt-3 pb-4">
+        <div className="space-y-3 border-t border-rule gutter pt-3 pb-4">
           <div role="group" aria-labelledby="pause-scope-l" className="flex flex-wrap items-center gap-2">
-            <span id="pause-scope-l" className="mr-1 text-[0.82rem] text-ink-2">
+            <span id="pause-scope-l" className="mr-1 text-[0.95rem] text-ink-2">
               কোনগুলো
             </span>
             {(["salah", "all"] as const).map((s) => (
-              <button key={s} type="button" className={`chip !min-h-9 ${TALL}`} aria-pressed={scope === s} onClick={() => chooseScope(s)}>
+              <button key={s} type="button" className="chip" aria-pressed={scope === s} onClick={() => chooseScope(s)}>
                 {PAUSE_SCOPE_BN[s]}
               </button>
             ))}
           </div>
-          {sehriAlarm && scope === "salah" && <p className="text-[0.82rem] leading-6 text-ink-2">সাহরির অ্যালার্ম বন্ধ থাকবে শুধু “সব” বেছে নিলে।</p>}
+          {sehriAlarm && scope === "salah" && <p className="text-[0.95rem] leading-6 text-ink-2">সাহরির অ্যালার্ম বন্ধ থাকবে শুধু “সব” বেছে নিলে।</p>}
           <div role="group" aria-labelledby="pause-days-l" className="flex flex-wrap items-center gap-2">
-            <span id="pause-days-l" className="mr-1 text-[0.82rem] text-ink-2">
+            <span id="pause-days-l" className="mr-1 text-[0.95rem] text-ink-2">
               কত দিন
             </span>
             {PAUSE_DAYS.map((n) => (
               <button
                 key={n}
                 type="button"
-                className={`chip !min-h-9 ${TALL}`}
+                className="chip"
                 aria-pressed={active?.until === pauseUntil(today, n)}
                 aria-label={`${bn(n)} দিন, ${dayMonthBn(pauseUntil(today, n))} পর্যন্ত`}
                 onClick={() => {
@@ -142,10 +139,10 @@ export function PauseRow({ settings, sehriAlarm = false }: { settings: Settings;
             ))}
           </div>
           <label className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <span className="text-[0.82rem] text-ink-2">অথবা যে তারিখ পর্যন্ত</span>
+            <span className="text-[0.95rem] text-ink-2">অথবা যে তারিখ পর্যন্ত</span>
             <input
               type="date"
-              className="field !min-h-11 !w-auto !py-1"
+              className="field !w-auto !py-1"
               min={today}
               max={last}
               value={active?.until ?? ""}
@@ -172,11 +169,11 @@ export function DeedPicker({ settings }: { settings: Settings }) {
     <div className="space-y-8">
       {categories.map((cat) => (
         <section key={cat} aria-labelledby={`cat-${cat}`}>
-          <div className="mb-2.5 flex items-baseline gap-2">
+          <div className="mb-2.5 flex flex-wrap items-baseline gap-x-2">
             <h3 id={`cat-${cat}`} className="display text-[1.15rem] text-ink">
               {CATEGORY_LABELS[cat].title}
             </h3>
-            <span className="text-[0.82rem] text-ink-3">{CATEGORY_LABELS[cat].sub}</span>
+            <span className="text-[0.95rem] text-ink-3">{CATEGORY_LABELS[cat].sub}</span>
           </div>
           <ul className="leaf divide-y divide-rule overflow-hidden !shadow-none">
             {DEEDS.filter((d) => d.category === cat).map((d) => {
@@ -189,14 +186,14 @@ export function DeedPicker({ settings }: { settings: Settings }) {
                     type="button"
                     aria-pressed={on}
                     onClick={() => toggle(d.id)}
-                    className={`flex w-full items-center gap-4 px-4 py-3.5 text-left transition ${on ? "bg-green-wash/55" : "hover:bg-paper-sunk/60"}`}
+                    className={`flex w-full items-center gap-[min(1rem,4vw)] gutter py-3.5 text-left transition ${on ? "bg-green-wash/55" : "hover:bg-paper-sunk/60"}`}
                   >
                     <span className="flex-1">
                       <span className="flex flex-wrap items-baseline gap-x-2 font-semibold text-ink">
                         {d.title}
-                        {d.note && <span className="text-[0.8rem] font-medium text-ink-3">({d.note})</span>}
+                        {d.note && <span className="text-[0.95rem] font-medium text-ink-3">({d.note})</span>}
                       </span>
-                      <span className="mt-0.5 block text-[0.85rem] text-ink-3">{deedWhen(d, settings.times, settings)}</span>
+                      <span className="mt-0.5 block text-[0.95rem] text-ink-3">{deedWhen(d, settings.times, settings)}</span>
                     </span>
                     <span
                       className={`grid size-7 shrink-0 place-items-center rounded-full border-[1.5px] transition ${
@@ -229,11 +226,11 @@ function PrayerChips({ deedId, settings }: { deedId: string; settings: Settings 
     updateSettings({ prayers: { ...settings.prayers, [deedId]: PRAYERS.filter((x) => next.includes(x)) } });
   };
   return (
-    <div className="bg-green-wash/55 px-4 pb-4">
-      <p className="mb-2 text-[0.82rem] text-ink-2">কোন ওয়াক্তগুলোতে মনে করাবো?</p>
+    <div className="bg-green-wash/55 gutter pb-4">
+      <p className="mb-2 text-[0.95rem] text-ink-2">কোন ওয়াক্তগুলোতে মনে করাবো?</p>
       <div className="flex flex-wrap gap-2">
         {PRAYERS.map((p) => (
-          <button key={p} type="button" className={`chip !min-h-9 aria-[pressed=false]:bg-leaf ${TALL}`} aria-pressed={current.includes(p)} onClick={() => toggle(p)}>
+          <button key={p} type="button" className="chip aria-[pressed=false]:bg-leaf" aria-pressed={current.includes(p)} onClick={() => toggle(p)}>
             {PRAYER_BN[p]}
           </button>
         ))}
@@ -246,17 +243,17 @@ function PrayerChips({ deedId, settings }: { deedId: string; settings: Settings 
 function FollowUp({ settings }: { settings: Settings }) {
   const on = settings.followUp;
   return (
-    <div className="bg-green-wash/55 px-4 pb-3">
+    <div className="bg-green-wash/55 gutter pb-3">
       <button
         type="button"
         role="switch"
         aria-checked={on}
         onClick={() => updateSettings({ followUp: !on })}
-        className="flex min-h-11 w-full items-center justify-between gap-4 border-t border-rule pt-3 text-left"
+        className="flex min-h-12 w-full items-center justify-between gap-4 border-t border-rule pt-3 text-left"
       >
         <span>
-          <span className="block text-[0.92rem] font-medium text-ink">আদায় করে টিক না দিলে আবার মনে করাবে</span>
-          <span className="block text-[0.82rem] leading-6 text-ink-2">{followUpWhen(chosenPrayers(settings, "salah"))}</span>
+          <span className="block font-medium text-ink">আদায় করে টিক না দিলে আবার মনে করাবে</span>
+          <span className="block text-[0.95rem] leading-6 text-ink-2">{followUpWhen(chosenPrayers(settings, "salah"))}</span>
         </span>
         <span className="switch shrink-0" aria-checked={on} />
       </button>
@@ -267,14 +264,14 @@ function FollowUp({ settings }: { settings: Settings }) {
 /** The clock time of a deed reminded at a set time (its default until changed). */
 function TimePick({ deedId, fallback, settings }: { deedId: string; fallback: string; settings: Settings }) {
   return (
-    <div className="flex items-center justify-between gap-3 bg-green-wash/55 px-4 pb-3.5">
-      <label htmlFor={`t-${deedId}`} className="text-[0.82rem] text-ink-2">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-green-wash/55 gutter pb-3.5">
+      <label htmlFor={`t-${deedId}`} className="text-[0.95rem] text-ink-2">
         কখন মনে করাবো?
       </label>
       <input
         id={`t-${deedId}`}
         type="time"
-        className="field !min-h-11 !w-auto !py-1"
+        className="field !w-auto !py-1"
         value={settings.times[deedId] ?? fallback}
         onChange={(e) => e.target.value && updateSettings({ times: { ...settings.times, [deedId]: e.target.value } })}
       />
@@ -290,10 +287,8 @@ export type ToneExample = { text: string; citation: string };
  * of it (MIN_TONED); then warnings are joined by virtues and virtues by guidance, never by warnings.
  */
 export const TONE_NOTE: Record<Tone, string | null> = {
-  warning:
-    "শুধু সেই আয়াত-হাদিস আসবে, যেখানে শাস্তি বা ভয়াবহ পরিণামের কথা সরাসরি আছে। কোনো আমলে এমন বর্ণনা কম থাকলে সেগুলো কম দিন পরপর ঘুরে আসবে; যে আমলে প্রায় নেই (যেমন তাহাজ্জুদ), সেখানে সাথে তার ফজিলতও আসবে।",
-  virtue:
-    "শুধু সেই আয়াত-হাদিস আসবে, যেখানে আমলটির পুরস্কার বা উপকারের কথা আছে। যে আমলে এমন বর্ণনা খুব কম (যেমন প্রতিবেশীর হক), সেখানে সাথে সরাসরি নির্দেশনাও আসবে, সতর্কবাণী নয়।",
+  warning: "যে আমলে সতর্কবাণী কম, সেখানে তার ফজিলতও আসবে।",
+  virtue: "যে আমলে ফজিলতের বর্ণনা কম, সেখানে নির্দেশনাও আসবে, সতর্কবাণী নয়।",
   both: null,
 };
 
@@ -315,7 +310,7 @@ export function TonePicker({ tone, examples }: { tone: Tone; examples: Record<"w
               role="radio"
               aria-checked={on}
               onClick={() => updateSettings({ tone: o.id })}
-              className={`leaf block w-full p-4 text-left !shadow-none transition ${on ? "!border-green ring-1 ring-green" : "hover:!border-rule-strong"}`}
+              className={`leaf block w-full gutter py-4 text-left !shadow-none transition ${on ? "!border-green ring-1 ring-green" : "hover:!border-rule-strong"}`}
             >
               <span className="flex items-center gap-3">
                 <span className={`grid size-5 place-items-center rounded-full border-[1.5px] ${on ? "border-green" : "border-ink-3"}`}>
@@ -323,18 +318,18 @@ export function TonePicker({ tone, examples }: { tone: Tone; examples: Record<"w
                 </span>
                 <span className="font-semibold text-ink">{o.title}</span>
               </span>
-              <span className="mt-1 block pl-8 text-[0.88rem] text-ink-3">{o.desc}</span>
+              <span className="mt-1 block pl-8 text-[0.95rem] text-ink-3">{o.desc}</span>
+              {on && TONE_NOTE[o.id] && <span className="mt-1 block pl-8 text-[0.95rem] text-ink-2">{TONE_NOTE[o.id]}</span>}
               {o.ex && (
                 <span className="mt-3 ml-8 block border-l-2 border-rule-strong pl-3">
-                  <span className="bn-text block text-[0.95rem] leading-7 text-ink-2">“{o.ex.text}”</span>
-                  <span className="mt-1 block text-[0.8rem] text-ink-3">— {o.ex.citation}</span>
+                  <span className="bn-text block text-[calc(0.95rem*var(--bn-scale,1))] leading-7 text-ink-2">“{o.ex.text}”</span>
+                  <span className="mt-1 block text-[0.95rem] text-ink-3">— {o.ex.citation}</span>
                 </span>
               )}
             </button>
           );
         })}
       </div>
-      {TONE_NOTE[tone] && <p className="mt-3 text-[0.82rem] leading-6 text-ink-3">{TONE_NOTE[tone]}</p>}
     </div>
   );
 }
@@ -536,7 +531,7 @@ export function PlacePicker({ settings, full = false }: { settings: Settings; fu
   return (
     <div className="space-y-4">
       {settings.place && (
-        <div className="leaf p-4 !shadow-none">
+        <div className="leaf gutter py-4 !shadow-none">
           <p className="flex items-center gap-2 font-semibold text-ink">
             <IconPin size={18} className="text-green" /> {settings.place.label}
           </p>
@@ -544,14 +539,14 @@ export function PlacePicker({ settings, full = false }: { settings: Settings; fu
             <dl className="mt-3 grid grid-cols-5 gap-1 text-center">
               {preview.map(({ p, time }) => (
                 <div key={p}>
-                  <dt className="text-[0.8rem] text-ink-3">{PRAYER_BN[p]}</dt>
-                  <dd className="text-[0.88rem] font-semibold text-ink tabular-nums">{time}</dd>
+                  <dt className="text-[0.95rem] text-ink-3">{PRAYER_BN[p]}</dt>
+                  <dd className="text-[0.95rem] font-semibold text-ink tabular-nums">{time}</dd>
                 </div>
               ))}
             </dl>
           )}
           {settings.timeSource === "ifb" && districtOf(settings.place) && (
-            <p className="mt-2 text-center text-[0.8rem] text-ink-3">সময়: {pointLine(settings)}</p>
+            <p className="mt-2 text-center text-[0.95rem] text-ink-3">সময়: {pointLine(settings)}</p>
           )}
         </div>
       )}
@@ -559,7 +554,7 @@ export function PlacePicker({ settings, full = false }: { settings: Settings; fu
       <button type="button" onClick={locate} className="btn btn-quiet w-full" disabled={locating}>
         <IconPin size={18} /> {locating ? "লোকেশন খোঁজা হচ্ছে…" : "বর্তমান লোকেশন ব্যবহার করুন"}
       </button>
-      {error && <p className="text-[0.85rem] text-madder">{error}</p>}
+      {error && <p className="text-[0.95rem] text-madder">{error}</p>}
 
       <div>
         <label htmlFor="place-q" className="eyebrow mb-1.5 block">
@@ -575,7 +570,7 @@ export function PlacePicker({ settings, full = false }: { settings: Settings; fu
         />
         <PlaceChips places={list} current={settings.place?.label} choose={choose} />
         {query.trim() !== "" && list.length === 0 && (
-          <p className="mt-2 text-[0.88rem] text-ink-3">পাওয়া যায়নি। উপরের “বর্তমান লোকেশন ব্যবহার করুন” চেপে দেখুন।</p>
+          <p className="mt-2 text-[0.95rem] text-ink-3">পাওয়া যায়নি। উপরের “বর্তমান লোকেশন ব্যবহার করুন” চেপে দেখুন।</p>
         )}
         {!query.trim() && (
           <>
@@ -588,10 +583,10 @@ export function PlacePicker({ settings, full = false }: { settings: Settings; fu
       {full && <TimeSource settings={settings} />}
 
       <div>
-        <button type="button" className="btn-text btn !min-h-11 !px-0 text-[0.88rem]" onClick={() => setShowMethod((v) => !v)} aria-expanded={showMethod}>
+        <button type="button" className="btn btn-text !px-0 py-1 text-left" onClick={() => setShowMethod((v) => !v)} aria-expanded={showMethod}>
           হিসাব পদ্ধতি: {methodOf(settings.method).label.split(" (")[0]} · আসর: {settings.madhab === "hanafi" ? "হানাফি" : "শাফেয়ি/অন্যান্য"}
         </button>
-        {adjustLine(settings.adjust) && <p className="text-[0.82rem] text-ink-3">{adjustLine(settings.adjust)}</p>}
+        {adjustLine(settings.adjust) && <p className="text-[0.95rem] text-ink-3">{adjustLine(settings.adjust)}</p>}
         {showMethod && (
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <label className="block">
@@ -625,7 +620,7 @@ function PlaceChips({ places, current, choose }: { places: PlaceOption[]; curren
     <ul className="mt-2 flex flex-wrap gap-2">
       {places.map((p) => (
         <li key={p.label}>
-          <button type="button" className={`chip ${TALL}`} aria-pressed={current === p.label} onClick={() => choose(p)}>
+          <button type="button" className="chip" aria-pressed={current === p.label} onClick={() => choose(p)}>
             {p.label}
           </button>
         </li>
@@ -724,52 +719,48 @@ function WebChannels({ app }: { app: AppState }) {
 
   return (
     <div className="space-y-4">
-      <div className="leaf p-4 !shadow-none">
+      <div className="leaf gutter py-4 !shadow-none">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-green-wash text-green">
             <IconBell size={19} />
           </span>
           <div className="flex-1">
-            <p className="font-semibold text-ink">এই ডিভাইসে নোটিফিকেশন</p>
-            <p className="text-[0.86rem] text-ink-3">
-              {app.push ? "চালু আছে। নির্ধারিত সময়ে এই ফোন/কম্পিউটারে আসবে।" : "নামাজের ওয়াক্তে ও বেছে নেওয়া সময়ে লক স্ক্রিনে আসবে।"}
-            </p>
-            {iosNeedsInstall && !app.push && <p className="mt-2 text-[0.84rem] text-madder">{PUSH_MESSAGES["ios-install"]}</p>}
-            {pushMsg && <p className="mt-2 text-[0.84rem] text-madder">{pushMsg}</p>}
+            <h3 className="font-semibold text-ink">এই ডিভাইসে নোটিফিকেশন</h3>
+            {app.push && <p className="text-[0.95rem] text-ink-3">চালু আছে।</p>}
+            {iosNeedsInstall && !app.push && <p className="mt-2 text-[0.95rem] text-madder">{PUSH_MESSAGES["ios-install"]}</p>}
+            {pushMsg && <p className="mt-2 text-[0.95rem] text-madder">{pushMsg}</p>}
           </div>
         </div>
         <div className="mt-3 flex justify-end">
           {app.push ? (
-            <button type="button" className="btn btn-quiet !min-h-10" onClick={turnOffPush} disabled={busy === "push"}>
+            <button type="button" className="btn btn-quiet" onClick={turnOffPush} disabled={busy === "push"}>
               বন্ধ করুন
             </button>
           ) : (
-            <button type="button" className="btn btn-primary !min-h-10" onClick={turnOnPush} disabled={busy === "push"}>
+            <button type="button" className="btn btn-primary" onClick={turnOnPush} disabled={busy === "push"}>
               {busy === "push" ? "চালু হচ্ছে…" : "চালু করুন"}
             </button>
           )}
         </div>
       </div>
 
-      <div className="leaf p-4 !shadow-none">
+      <div className="leaf gutter py-4 !shadow-none">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-green-wash text-green">
             <IconMail size={19} />
           </span>
           <div className="flex-1">
-            <p className="font-semibold text-ink">ইমেইল</p>
-            <p className="text-[0.86rem] text-ink-3">
-              {app.emailStatus === "verified"
-                ? `${app.email} — যাচাই করা, চালু আছে।`
-                : app.emailStatus === "pending"
-                  ? `${app.email} — যাচাই লিংকে ক্লিক করার অপেক্ষায়।`
-                  : "প্রতিটি রিমাইন্ডার পূর্ণ আয়াত/হাদিসসহ ইমেইলেও আসবে।"}
-            </p>
+            <h3 className="font-semibold text-ink">ইমেইল</h3>
+            {app.emailStatus !== "none" && (
+              <p className="text-[0.95rem] text-ink-3 [overflow-wrap:anywhere]">
+                {app.emailStatus === "verified" ? `${app.email} — চালু আছে।` : `${app.email} — যাচাই লিংকে ক্লিক করার অপেক্ষায়।`}
+              </p>
+            )}
           </div>
         </div>
         {app.emailStatus === "verified" ? (
           <div className="mt-3 flex justify-end">
-            <button type="button" className="btn btn-quiet !min-h-10" onClick={stopEmail} disabled={busy === "email"}>
+            <button type="button" className="btn btn-quiet" onClick={stopEmail} disabled={busy === "email"}>
               ইমেইল বন্ধ করুন
             </button>
           </div>
@@ -790,15 +781,15 @@ function WebChannels({ app }: { app: AppState }) {
             </button>
           </form>
         )}
-        {emailMsg && <p className="mt-2 text-[0.84rem] text-ink-2">{emailMsg}</p>}
+        {emailMsg && <p className="mt-2 text-[0.95rem] text-ink-2">{emailMsg}</p>}
       </div>
 
       {(app.push || app.emailStatus === "verified") && (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="btn btn-quiet !min-h-10" onClick={sendTest} disabled={busy === "test"}>
+          <button type="button" className="btn btn-quiet" onClick={sendTest} disabled={busy === "test"}>
             {busy === "test" ? "পাঠানো হচ্ছে…" : "একটি পরীক্ষামূলক রিমাইন্ডার পাঠান"}
           </button>
-          {testMsg && <span className="text-[0.85rem] text-ink-2">{testMsg}</span>}
+          {testMsg && <span className="text-[0.95rem] text-ink-2">{testMsg}</span>}
         </div>
       )}
     </div>

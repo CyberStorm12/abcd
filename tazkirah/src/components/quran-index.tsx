@@ -59,7 +59,8 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
   const unmark = (key: string) => update((s) => ({ ...s, bookmarks: (Array.isArray(s.bookmarks) ? s.bookmarks : []).filter((b) => b !== key) }));
 
   return (
-    <div className="space-y-6">
+    // a container: with a large font the পারা grid becomes one column
+    <div className="@container space-y-6">
       {last && (
         <ReadLink surah={last.surah} href={quranHref(last.surah, last.ayah)} className="leaf flex items-center justify-between gap-4 p-4 transition hover:!border-rule-strong">
           <span>
@@ -80,16 +81,16 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
           <ul className="leaf divide-y divide-rule !shadow-none">
             {(allMarks ? marks : marks.slice(0, FEW)).map((m) => (
               <li key={m.key} className="flex items-center">
-                <Link href={quranHref(m.surah, m.ayah)} className="min-w-0 flex-1 py-3 pl-4 font-semibold text-ink transition hover:text-green">
+                <Link href={quranHref(m.surah, m.ayah)} className="flex min-h-12 min-w-0 flex-1 items-center py-2 pl-4 font-semibold text-ink transition hover:text-green">
                   সূরা {surahs[m.surah - 1].bn} · আয়াত {bn(m.ayah)}
                 </Link>
                 <button
                   type="button"
                   onClick={() => unmark(m.key)}
                   aria-label={`বুকমার্ক সরান: সূরা ${surahs[m.surah - 1].bn}, আয়াত ${bn(m.ayah)}`}
-                  className="grid size-11 shrink-0 place-items-center rounded-full text-ink-3 transition hover:text-ink"
+                  className="mr-1 inline-flex min-h-12 shrink-0 items-center gap-1 rounded-full px-3 text-[0.95rem] text-ink-2 transition hover:bg-paper-sunk hover:text-ink"
                 >
-                  <IconClose size={18} />
+                  <IconClose size={16} /> সরান
                 </button>
               </li>
             ))}
@@ -104,10 +105,10 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1">
-          <IconSearch size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-3" />
-          <input className="field !pl-10" placeholder="সূরার নাম বা নম্বর" value={q} onChange={(e) => setQ(e.target.value)} aria-label="সূরা খুঁজুন" />
+          <IconSearch size={18} className="pointer-events-none absolute top-1/2 left-[14px] -translate-y-1/2 text-ink-3" />
+          <input className="field !pl-[40px]" placeholder="সূরার নাম বা নম্বর" value={q} onChange={(e) => setQ(e.target.value)} aria-label="সূরা খুঁজুন" />
         </div>
-        <div className="flex gap-1.5" role="tablist" aria-label="তালিকা">
+        <div className="flex gap-2" role="tablist" aria-label="তালিকা">
           <button type="button" role="tab" aria-selected={view === "surah"} aria-pressed={view === "surah"} className="chip" onClick={() => setView("surah")}>
             সূরা
           </button>
@@ -118,20 +119,21 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
       </div>
 
       {view === "surah" ? (
-        <ol className="grid gap-x-8 sm:grid-cols-2">
+        <ol className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
           {list.map((s) => (
             <li key={s.id} className="border-b border-rule/70">
-              <ReadLink surah={s.id} href={quranHref(s.id)} className="group flex items-center gap-4 py-3.5">
-                <Star size={38} className="text-gold transition group-hover:text-green">
-                  <span className="text-[0.78rem] font-semibold text-ink-2">{bn(s.id)}</span>
+              {/* with a large font the Arabic name goes under the Bengali, rather than squeezing it */}
+              <ReadLink surah={s.id} href={quranHref(s.id)} className="group flex flex-wrap items-center gap-x-[min(1rem,4vw)] gap-y-1 py-3.5">
+                <Star size="2.75rem" className="text-gold transition group-hover:text-green">
+                  <span className="text-[0.95rem] font-semibold text-ink-2">{bn(s.id)}</span>
                 </Star>
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 basis-[8rem]">
                   <span className="block font-semibold text-ink group-hover:text-green">{s.bn}</span>
-                  <span className="text-[0.8rem] text-ink-3">
+                  <span className="text-[0.95rem] text-ink-3">
                     {s.makki ? "মাক্কী" : "মাদানী"} · {bn(s.ayahs)} আয়াত
                   </span>
                 </span>
-                <span className="font-quran text-[1.45rem] text-ink-2" lang="ar" dir="rtl">
+                <span className="ml-auto font-quran text-[1.45rem] text-ink-2" lang="ar" dir="rtl">
                   {s.ar}
                 </span>
               </ReadLink>
@@ -140,7 +142,7 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
           {!list.length && <li className="py-6 text-ink-3">কোনো সূরা মেলেনি।</li>}
         </ol>
       ) : (
-        <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 @max-2xs:grid-cols-1">
           {juz.map((j) => (
             <li key={j.id}>
               {/* a পারা that starts a surah opens at its top, with the name and bismillah */}
@@ -149,13 +151,13 @@ export function QuranIndex({ surahs, juz }: { surahs: SurahItem[]; juz: JuzItem[
                 href={quranHref(j.surah, j.ayah > 1 ? j.ayah : undefined)}
                 className="leaf flex h-full items-center gap-3 p-3.5 !shadow-none transition hover:!border-rule-strong"
               >
-                <Star size={34} className="text-gold">
-                  <span className="text-[0.78rem] font-semibold text-ink-2">{bn(j.id)}</span>
+                <Star size="2.5rem" className="text-gold">
+                  <span className="text-[0.95rem] font-semibold text-ink-2">{bn(j.id)}</span>
                 </Star>
                 <span className="min-w-0">
                   <span className="block font-semibold text-ink">পারা {bn(j.id)}</span>
-                  <span className="block truncate text-[0.78rem] text-ink-3">{j.surahBn}</span>
-                  <span className="block text-[0.78rem] text-ink-3">
+                  <span className="block truncate text-[0.95rem] text-ink-3">{j.surahBn}</span>
+                  <span className="block text-[0.95rem] text-ink-3">
                     {bn(j.surah)}:{bn(j.ayah)}
                   </span>
                 </span>

@@ -21,7 +21,7 @@ export function MobileSurah({ surah }: { surah: SurahMeta }) {
   // ReaderProvider goes to the link's #ayah once the ayahs are on the page (observeKey)
   return (
     <ReaderProvider key={surah.id} surah={surah.id} total={surah.ayah_count} observeKey={ayahs?.length ?? 0}>
-      <article className="mx-auto max-w-3xl px-4 pt-6 sm:px-6">
+      <article className="mx-auto max-w-3xl gutter pt-6 sm:px-6">
         <SurahHeader surah={surah} />
         {ayahs ? <AyahItems ayahs={ayahs} /> : <div className="min-h-[60vh]" aria-busy />}
         <SurahNav id={surah.id} />

@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * Plays an ayah's recitation with Android's own media player. The Quran reader uses it only when
@@ -39,6 +40,10 @@ import org.json.JSONException;
  * Also says whether the phone can read Bengali aloud, for the reminders (BengaliVoice); how loud the
  * phone plays media (the reminders' audio) and alarms, raising them when the user taps for it; and
  * keeps the sound settings the reminders follow natively (prefs).
+ * And what the user starts in the app, played by RecitationService so it goes on with the screen off:
+ * "শুনুন" (speak, stopSpeaking; "speech" events), the reader's listening (listen, listenControl,
+ * listenOptions, listenState; "listen" events), and a surah's recitation kept on the phone
+ * (download, cancelDownload, deleteDownload, downloadStatus; "download" events, SurahDownloads).
  */
 @CapacitorPlugin(name = "Recitation")
 public class RecitationPlugin extends Plugin {
@@ -75,9 +80,182 @@ public class RecitationPlugin extends Plugin {
     /** The request being played (its "stopped" goes to it). */
     private int token;
 
+    /** RecitationService's news for the page: "শুনুন" and the listening. */
+    private final RecitationService.Events serviceEvents = new RecitationService.Events() {
+        @Override
+        public void speech(int token, String state) {
+            JSObject data = new JSObject();
+            data.put("token", token);
+            data.put("state", state);
+            notifyListeners("speech", data);
+        }
+
+        @Override
+        public void listen(JSONObject state) {
+            try {
+                notifyListeners("listen", new JSObject(state.toString()));
+            } catch (JSONException ignored) {
+                // a state is always an object
+            }
+        }
+    };
+
     @Override
     public void load() {
         player = new AyahPlayer(getContext(), ATTRIBUTES);
+        RecitationService.setEvents(serviceEvents);
+    }
+
+    /* ─────────────── "শুনুন": the phone's Bengali voice ─────────────── */
+
+    /**
+     * Reads `text` (already prepared for speech by the app: src/lib/speech.ts) in the phone's Bengali
+     * voice at `rate` (0.8 or 1 times its pace), with a "থামান" notification; `title` names what is read.
+     * The user pressed play: it plays on vibrate too. State events ("speech") carry `token`.
+     */
+    @PluginMethod
+    public void speak(PluginCall call) {
+        String text = call.getString("text", "");
+        if (text == null || text.trim().isEmpty()) {
+            call.reject("nothing to read");
+            return;
+        }
+        float rate = call.getDouble("rate", 1.0) == 0.8 ? 0.8f : 1f;
+        int token = call.getInt("token", 0);
+        String title = call.getString("title", "");
+        main.post(() -> {
+            // the reader's own player gives way
+            player.stop();
+            release();
+            RecitationService.say(getContext(), text, rate, token, title);
+        });
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopSpeaking(PluginCall call) {
+        int token = call.getInt("token", 0);
+        main.post(() -> RecitationService.stopSaying(getContext(), token));
+        call.resolve();
+    }
+
+    /* ─────────────── the reader's listening ─────────────── */
+
+    /** Starts listening with the plan the app gives (src/lib/listen-plan.ts nativePlan). */
+    @PluginMethod
+    public void listen(PluginCall call) {
+        JSObject plan = call.getObject("plan");
+        ListenQueue queue = plan == null ? null : ListenQueue.parse(plan.toString());
+        if (queue == null) {
+            call.reject("plan not usable");
+            return;
+        }
+        main.post(() -> {
+            player.stop();
+            release();
+            RecitationService.listen(getContext(), queue);
+        });
+        call.resolve();
+    }
+
+    /** "pause", "resume", "toggle", "next", "prev" or "stop". */
+    @PluginMethod
+    public void listenControl(PluginCall call) {
+        String what = call.getString("action", "");
+        main.post(() -> RecitationService.control(getContext(), what));
+        call.resolve();
+    }
+
+    /** Changes how the listening goes on: any of repeat, after, meaning, rate. */
+    @PluginMethod
+    public void listenOptions(PluginCall call) {
+        JSObject options = call.getData();
+        main.post(() -> RecitationService.options(options));
+        call.resolve();
+    }
+
+    /** The listening going on ({token, surah, ayah, rep, part, state, …}), or {} when there is none. */
+    @PluginMethod
+    public void listenState(PluginCall call) {
+        main.post(() -> {
+            JSONObject state = RecitationService.listenState();
+            try {
+                call.resolve(state == null ? new JSObject() : new JSObject(state.toString()));
+            } catch (JSONException e) {
+                call.resolve(new JSObject());
+            }
+        });
+    }
+
+    /* ─────────────── a surah kept on the phone ─────────────── */
+
+    /** Downloads a surah's recitation for a reciter: {reciter, servers, surah, total, before}. Resolves {started, running?}. */
+    @PluginMethod
+    public void download(PluginCall call) {
+        String reciter = call.getString("reciter", "");
+        int surah = call.getInt("surah", 0);
+        int total = call.getInt("total", 0);
+        int before = call.getInt("before", 0);
+        JSArray array = call.getArray("servers");
+        List<String> servers = new ArrayList<>();
+        try {
+            if (array != null) {
+                for (int i = 0; i < array.length(); i++) {
+                    String t = array.getString(i);
+                    if (t.startsWith("https://")) servers.add(t);
+                }
+            }
+        } catch (JSONException e) {
+            call.reject("servers must be strings");
+            return;
+        }
+        if (reciter == null || reciter.isEmpty() || surah < 1 || surah > 114 || total < 1 || servers.isEmpty()) {
+            call.reject("download not usable");
+            return;
+        }
+        JSONObject other = SurahDownloads.start(getContext(), reciter, surah, total, before, servers, state -> {
+            try {
+                notifyListeners("download", new JSObject(state.toString()));
+            } catch (JSONException ignored) {
+                // a state is always an object
+            }
+        });
+        JSObject result = new JSObject();
+        result.put("started", other == null);
+        if (other != null) {
+            // one at a time: which download is going on, so the page can say so and offer to cancel it
+            try {
+                result.put("running", new JSObject(other.toString()));
+            } catch (JSONException ignored) {
+                // an object always reads back
+            }
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void cancelDownload(PluginCall call) {
+        SurahDownloads.cancel(call.getString("reciter", ""), call.getInt("surah", 0));
+        call.resolve();
+    }
+
+    /** Deletes a surah's downloaded recitation for a reciter. Resolves {deleted}: how many files went. */
+    @PluginMethod
+    public void deleteDownload(PluginCall call) {
+        int n = SurahDownloads.delete(getContext(), call.getString("reciter", ""), call.getInt("surah", 0));
+        JSObject result = new JSObject();
+        result.put("deleted", n);
+        call.resolve(result);
+    }
+
+    /** What of a surah is on the phone for a reciter: {files, bytes, total, complete, running, done}. */
+    @PluginMethod
+    public void downloadStatus(PluginCall call) {
+        try {
+            call.resolve(new JSObject(SurahDownloads.status(getContext(), call.getString("reciter", ""), call.getInt("surah", 0), call.getInt("total", 0)).toString()));
+        } catch (JSONException e) {
+            call.reject("status");
+        }
     }
 
     @PluginMethod
@@ -227,10 +405,16 @@ public class RecitationPlugin extends Plugin {
     public void prefs(PluginCall call) {
         String title = call.getString("title", "off");
         if (!"first".equals(title) && !"only".equals(title)) title = "off";
-        ReminderAlarmReceiver.sound(app()).edit()
+        android.content.SharedPreferences.Editor edit = ReminderAlarmReceiver.sound(app()).edit()
             .putString(RecitationService.KEY_TITLE, title)
-            .putBoolean("loud", Boolean.TRUE.equals(call.getBoolean("loud", false)))
-            .apply();
+            .putBoolean("loud", Boolean.TRUE.equals(call.getBoolean("loud", false)));
+        // the passage's size on the full-screen reminder (settings.bnScale), kept within what it allows
+        Double scale = call.getDouble("textScale");
+        if (scale != null && !scale.isNaN()) edit.putFloat(ReminderView.KEY_TEXT_SCALE, ReminderView.clampScale(scale.floatValue()));
+        edit.apply();
+        // what the voice may read of a reminder (src/lib/speech.ts): never its Arabic
+        JSArray rules = call.getArray("rules");
+        if (rules != null) SpeechRules.save(app(), rules);
         call.resolve();
     }
 
@@ -250,6 +434,9 @@ public class RecitationPlugin extends Plugin {
             release();
             for (BengaliVoice.Search search : new ArrayList<>(checks)) search.cancel();
             checks.clear();
+            // "শুনুন" ends with the app; the listening goes on (its notification stops it)
+            RecitationService.stopSaying(getContext(), 0);
+            RecitationService.clearEvents(serviceEvents);
         });
     }
 

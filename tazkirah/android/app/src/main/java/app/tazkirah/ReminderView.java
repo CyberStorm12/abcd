@@ -49,6 +49,11 @@ final class ReminderView extends FrameLayout {
     }
 
     static final int READ_SECONDS = 5;
+    /** The passage's size as the user set it for the Bengali text in the app (settings.bnScale), in ReminderAlarmReceiver.sound. */
+    static final String KEY_TEXT_SCALE = "textScale";
+    /** The passage's size at 1 (the citation follows it). */
+    private static final float QUOTE_SP = 21f;
+    private static final float CITATION_SP = 15f;
 
     // the app's dark palette (src/app/globals.css)
     private static final int INK = 0xFFECE5D6;
@@ -225,6 +230,10 @@ final class ReminderView extends FrameLayout {
         quote.setVisibility(View.VISIBLE);
         citation.setText("— " + r.optString("citation"));
         citation.setVisibility(View.VISIBLE);
+        // the Bengali size chosen in the app; a long passage scrolls above the buttons, which stay where they are
+        float scale = textScale(getContext());
+        quote.setTextSize(TypedValue.COMPLEX_UNIT_SP, QUOTE_SP * scale);
+        citation.setTextSize(TypedValue.COMPLEX_UNIT_SP, CITATION_SP * scale);
         open.setVisibility(r.optString("url").isEmpty() ? View.GONE : View.VISIBLE);
         String prayed = prayedLabel(r);
         second.setText(prayed == null ? "" : prayed);
@@ -232,6 +241,21 @@ final class ReminderView extends FrameLayout {
         sizeOk(56, 17);
         audible = RecitationService.hasAudio(getContext(), json);
         secondsLeft = Math.max(0, Math.min(seconds, READ_SECONDS));
+    }
+
+    /** The Bengali size the app handed over (RecitationPlugin.prefs), 1 if none. */
+    static float textScale(Context context) {
+        try {
+            return clampScale(ReminderAlarmReceiver.sound(context).getFloat(KEY_TEXT_SCALE, 1f));
+        } catch (ClassCastException e) {
+            return 1f;
+        }
+    }
+
+    /** Only the sizes the app offers (settings.ts: 0.9–1.6); anything else is 1. */
+    static float clampScale(float scale) {
+        if (Float.isNaN(scale) || Float.isInfinite(scale)) return 1f;
+        return Math.max(0.9f, Math.min(1.6f, scale));
     }
 
     /** An alarm: no passage, no countdown; its words, "উঠেছি", and "১০ মিনিট পরে" while a snooze may come. */
@@ -242,6 +266,7 @@ final class ReminderView extends FrameLayout {
         title.setText(r.optString("title"));
         tone.setVisibility(View.GONE);
         String line = r.optString("line");
+        quote.setTextSize(TypedValue.COMPLEX_UNIT_SP, QUOTE_SP);
         quote.setText(line);
         quote.setVisibility(line.isEmpty() ? View.GONE : View.VISIBLE);
         citation.setVisibility(View.GONE);

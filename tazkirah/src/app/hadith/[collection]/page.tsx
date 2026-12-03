@@ -28,8 +28,8 @@ export default async function CollectionPage({
   if (n) redirect(`/hadith/${collection}/${encodeURIComponent(parseHadithNumber(n) ?? fromBnDigits(n).toLowerCase())}`);
   const chapters = listChapters(collection);
   return (
-    <div className="rise mx-auto max-w-3xl px-4 pt-6 sm:px-6">
-      <Link href="/hadith" className="inline-flex items-center gap-1 text-[0.88rem] text-ink-3 hover:text-ink">
+    <div className="rise mx-auto max-w-3xl gutter pt-6 sm:px-6">
+      <Link href="/hadith" className="inline-flex min-h-12 items-center gap-1 text-[0.95rem] text-ink-2 hover:text-ink">
         <IconBack size={16} /> সব গ্রন্থ
       </Link>
       <header className="mt-5 mb-8">
@@ -37,13 +37,13 @@ export default async function CollectionPage({
           {c.name_ar}
         </p>
         <h1 className="display text-[2rem] text-ink">{c.name_bn}</h1>
-        <p className="mt-1 text-[0.92rem] text-ink-3">
+        <p className="mt-1 text-[0.95rem] text-ink-3">
           {c.name_en} · {bn(c.total.toLocaleString("en-US"))} হাদিস · {bn(chapters.length)}টি অধ্যায়
         </p>
-        <form className="mt-5 flex max-w-sm gap-2" action={`/hadith/${collection}`}>
+        <form className="mt-5 flex max-w-sm flex-wrap gap-2" action={`/hadith/${collection}`}>
           <input
             name="n"
-            className="field"
+            className="field min-w-[min(12rem,100%)] flex-1"
             placeholder="হাদিস নম্বর, যেমন ৫২৭"
             inputMode={collection === "muslim" ? "text" : "numeric"}
             aria-label="হাদিস নম্বর"
@@ -66,7 +66,7 @@ export default async function CollectionPage({
                   </span>
                 )}
               </span>
-              <span className="shrink-0 text-[0.8rem] text-ink-3">{bn(ch.count)}</span>
+              <span className="shrink-0 text-[0.95rem] text-ink-3">{bn(ch.count)}</span>
             </Link>
           </li>
         ))}

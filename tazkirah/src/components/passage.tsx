@@ -4,6 +4,7 @@ import Link from "next/link";
 import { GRADE_CLASS_BN, gradeBn, gradeDisagreement, graderBn, realGrades, type Grade, type GradeClass } from "@/lib/grades";
 import { COLLECTION_BY_SLUG } from "@/content/collections";
 import { IconArrowUpRight } from "./icons";
+import { ListenButton } from "./listen";
 
 export function GradeBadge({ cls, grades, collection }: { cls: GradeClass; grades: Grade[]; collection: string }) {
   const meta = COLLECTION_BY_SLUG[collection];
@@ -22,7 +23,7 @@ export function GradeBadge({ cls, grades, collection }: { cls: GradeClass; grade
         ? "এই হাদিসের মান আমাদের উৎসে উল্লেখ নেই"
         : "এই গ্রন্থের জন্য মান-নির্ণয় তথ্য আমাদের উৎসে নেই";
   return (
-    <span title={title} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.78rem] font-semibold ${tone}`}>
+    <span title={title} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.95rem] font-semibold ${tone}`}>
       {GRADE_CLASS_BN[cls]}
     </span>
   );
@@ -31,12 +32,12 @@ export function GradeBadge({ cls, grades, collection }: { cls: GradeClass; grade
 export function GradeDetails({ grades, collection }: { grades: Grade[]; collection: string }) {
   const meta = COLLECTION_BY_SLUG[collection];
   if (meta?.sahihByDefault) {
-    return <p className="text-[0.82rem] text-ink-3">{meta.bn}-এর সকল হাদিস সহীহ হিসেবে উম্মাহর নিকট গৃহীত।</p>;
+    return <p className="text-[0.95rem] text-ink-3">{meta.bn}-এর সকল হাদিস সহীহ হিসেবে উম্মাহর নিকট গৃহীত।</p>;
   }
   const real = realGrades(grades);
   if (!real.length) {
     return (
-      <p className="text-[0.82rem] text-ink-3">
+      <p className="text-[0.95rem] text-ink-3">
         {grades.length || meta?.graded ? "এই হাদিসের মান মুহাদ্দিসগণ আমাদের উৎসে উল্লেখ করেননি।" : "এই গ্রন্থের জন্য মুহাদ্দিসদের মান-নির্ণয় আমাদের উৎসে অন্তর্ভুক্ত নেই।"}
       </p>
     );
@@ -44,7 +45,7 @@ export function GradeDetails({ grades, collection }: { grades: Grade[]; collecti
   const split = gradeDisagreement(real);
   return (
     <div className="space-y-1">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[0.82rem]">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[0.95rem]">
         {real.map((g) => (
           <div key={g.name} className="contents">
             <dt className="text-ink-3">{graderBn(g.name)}</dt>
@@ -52,7 +53,7 @@ export function GradeDetails({ grades, collection }: { grades: Grade[]; collecti
           </div>
         ))}
       </dl>
-      {split && <p className="text-[0.82rem] text-ink-3">{split}</p>}
+      {split && <p className="text-[0.95rem] text-ink-3">{split}</p>}
     </div>
   );
 }
@@ -85,14 +86,14 @@ export function HadithBn({ text, className = "" }: { text: string; className?: s
 
 export function SourceLink({ href, label }: { href: string; label: string }) {
   return (
-    <Link href={href} className="inline-flex items-center gap-1 text-[0.85rem] font-medium text-green-2 hover:underline">
+    <Link href={href} className="inline-flex min-h-12 items-center gap-1 text-[0.95rem] font-medium text-green-2 hover:underline">
       {label}
       <IconArrowUpRight size={15} />
     </Link>
   );
 }
 
-/** Large verbatim pull-quote with its citation. */
+/** Large verbatim pull-quote with its citation, and "ফোনের কণ্ঠে শুনুন" for its Bengali (listen.tsx). */
 export function Quote({
   text,
   citation,
@@ -128,6 +129,7 @@ export function Quote({
         {extra}
         {href && <SourceLink href={href} label="মূল উৎসে দেখুন" />}
       </figcaption>
+      <ListenButton text={text} citation={citation} />
     </figure>
   );
 }

@@ -29,7 +29,7 @@ type Perm = { display: PermissionState; exact: string };
 type Held = { count: number; until: Date | null };
 
 /** The one style of every action that opens a phone setting other than the notification permission itself. */
-const SUB = "btn btn-quiet !px-3.5 !text-[0.88rem]";
+const SUB = "btn btn-quiet !px-3.5";
 
 /** What to do by hand when a settings page couldn't be opened (the phone has none of the pages tried). */
 const BY_HAND = {
@@ -41,9 +41,6 @@ const BY_HAND = {
 
 /** Whether a settings page opened (a plugin error counts as not). */
 const opened = (p: Promise<{ opened?: boolean } | undefined>) => p.then((r) => r?.opened !== false, () => false);
-
-/** "৩১ জানুয়ারি", the day where the user lives. */
-const dayMonth = (d: Date, tz?: string) => bn(zoneFormat("bn-BD", tz, { day: "numeric", month: "long" }).format(d));
 
 /** What the notification card knows. */
 export type CardState = {
@@ -63,28 +60,22 @@ export type CardState = {
 
 /**
  * The card's state and its line: "ask" offers the permission dialog, "blocked" the phone's settings
- * (Android shows the dialog no more, or the reminder channel is off), "on" says what the phone holds.
+ * (Android shows the dialog no more, or the reminder channel is off), "on" says only "চালু আছে" while the
+ * phone holds reminders, and otherwise what is missing for them.
  */
-export function notifyStatus(c: CardState, tz?: string): { state: "loading" | "ask" | "blocked" | "on"; text: string } {
+export function notifyStatus(c: CardState, _tz?: string): { state: "loading" | "ask" | "blocked" | "on"; text: string } {
   if (c.display === null) return { state: "loading", text: "…" };
   if (c.display !== "granted") {
     return c.display === "denied" || c.refused
       ? { state: "blocked", text: "নোটিফিকেশন বন্ধ আছে, তাই কোনো রিমাইন্ডার আসবে না। ফোনের সেটিংসে তাযকিরাহর নোটিফিকেশন চালু করে এখানে ফিরে আসুন।" }
-      : { state: "ask", text: "নামাজের ওয়াক্তে ও বেছে নেওয়া সময়ে লক স্ক্রিনে আসবে। ইন্টারনেট লাগে না।" };
+      : { state: "ask", text: "চালু না করলে কোনো রিমাইন্ডার আসবে না।" };
   }
   if (c.gated) return { state: "on", text: "চালু আছে। সেটআপ শেষ হলেই রিমাইন্ডার আসা শুরু হবে।" };
   if (!c.deeds || !c.place) {
     const what = !c.deeds && !c.place ? "আমল ও এলাকা" : !c.deeds ? "অন্তত একটি আমল" : "এলাকা";
     return { state: "on", text: `চালু আছে। ${what} বেছে নিলে রিমাইন্ডার সাজানো হবে।` };
   }
-  if (!c.held) return { state: "on", text: "চালু আছে।" };
-  if (c.held.count > 0) {
-    const until = c.held.until ? `, ${dayMonth(c.held.until, tz)} পর্যন্ত` : "";
-    return {
-      state: "on",
-      text: `চালু আছে। ${bn(c.held.count)}টি রিমাইন্ডার ফোনে সাজানো আছে${until}। ইন্টারনেট ছাড়াও আসবে; অ্যাপ খুললে আরও সামনের রিমাইন্ডার যোগ হয়।`,
-    };
-  }
+  if (!c.held || c.held.count > 0) return { state: "on", text: "চালু আছে।" };
   return c.waiting
     ? { state: "on", text: "চালু আছে। রিমাইন্ডার সাজানো হচ্ছে…" }
     : { state: "on", text: `চালু আছে, তবে সামনের ${bn(DAYS_AHEAD)} দিনে বেছে নেওয়া আমলের কোনো রিমাইন্ডার নেই।` };
@@ -241,14 +232,14 @@ export default function AppNotifications({ fullScreen = true }: { fullScreen?: b
   );
   return (
     <div className="space-y-4">
-      <div className="leaf p-4 !shadow-none">
+      <div className="leaf gutter py-4 !shadow-none">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-green-wash text-green">
             <IconBell size={19} />
           </span>
           <div className="flex-1">
-            <p className="font-semibold text-ink">এই ফোনে নোটিফিকেশন</p>
-            <p className={`text-[0.86rem] leading-6 ${status.state === "blocked" ? "text-madder" : "text-ink-3"}`} role="status">
+            <h3 className="font-semibold text-ink">এই ফোনে নোটিফিকেশন</h3>
+            <p className={`text-[0.95rem] leading-6 ${status.state === "blocked" ? "text-madder" : "text-ink-3"}`} role="status">
               {status.text}
             </p>
           </div>
@@ -267,11 +258,11 @@ export default function AppNotifications({ fullScreen = true }: { fullScreen?: b
             </button>
           </div>
         )}
-        {hint && status.state === "blocked" && <p className="mt-2 text-[0.85rem] leading-6 text-ink-2">{hint}</p>}
+        {hint && status.state === "blocked" && <p className="mt-2 text-[0.95rem] leading-6 text-ink-2">{hint}</p>}
       </div>
 
       {granted && perm.exact !== "granted" && (
-        <div className="rounded-xl bg-madder-wash p-4 text-[0.9rem] leading-6 text-madder">
+        <div className="rounded-xl bg-madder-wash p-4 text-[0.95rem] leading-6 text-madder">
           <p>“Alarms &amp; reminders” অনুমতি না থাকলে রিমাইন্ডার কয়েক মিনিট দেরিতে আসতে পারে।</p>
           <button type="button" className={`${SUB} mt-3 !border-madder/40 !text-madder`} onClick={() => void openExactAlarmSettings()}>
             অনুমতি দিন
@@ -311,7 +302,7 @@ function SampleReminder({ setup = false }: { setup?: boolean }) {
         নমুনা রিমাইন্ডার দেখুন
       </button>
       {note && (
-        <p className="mt-2 text-[0.86rem] leading-6 text-ink-2" role="status">
+        <p className="mt-2 text-[0.95rem] leading-6 text-ink-2" role="status">
           {note}
         </p>
       )}
@@ -396,41 +387,36 @@ function ReminderAudio({ notifications, heading = true, setup = false }: { notif
   const toggle = (key: "recite" | "speak") => update((s) => ({ ...s, [key]: !s[key] }), { sync: true });
 
   return (
-    <div className="leaf p-4 !shadow-none">
+    <div className="leaf gutter py-4 !shadow-none">
       {heading && (
         <div className="flex items-start gap-3">
           <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-green-wash text-green">
             <IconSound size={19} />
           </span>
-          <div className="flex-1">
-            <p className="font-semibold text-ink">রিমাইন্ডারে অডিও</p>
-            <p className="text-[0.86rem] leading-6 text-ink-3">রিমাইন্ডার এলে সাথে সাথে শুনিয়ে দেবে। যেটা চান চালু করুন।</p>
-          </div>
+          <h3 className="flex-1 self-center font-semibold text-ink">রিমাইন্ডারে অডিও</h3>
         </div>
       )}
 
       <ul className={`divide-y divide-rule ${heading ? "mt-4 border-t border-rule" : "-my-3.5"}`}>
         <li className="py-3.5">
-          <button type="button" role="switch" aria-checked={recite} onClick={() => toggle("recite")} className="flex w-full items-center justify-between gap-4 text-left">
+          <button type="button" role="switch" aria-checked={recite} onClick={() => toggle("recite")} className="flex min-h-12 w-full items-center justify-between gap-4 text-left">
             <span>
               <span className="block font-medium text-ink">আয়াতের তিলাওয়াত</span>
-              <span className="text-[0.85rem] leading-6 text-ink-3">কুরআনের আয়াত থাকলে আরবি তিলাওয়াত, মিশারি রাশিদ আল-আফাসির কণ্ঠে</span>
+              <span className="text-[0.95rem] leading-6 text-ink-3">কুরআনের আয়াত থাকলে আরবি তিলাওয়াত, মিশারি রাশিদ আল-আফাসির কণ্ঠে</span>
             </span>
             <span className="switch shrink-0" aria-checked={recite} />
           </button>
         </li>
         <li className="py-3.5">
-          <button type="button" role="switch" aria-checked={speak} onClick={() => toggle("speak")} className="flex w-full items-center justify-between gap-4 text-left">
+          <button type="button" role="switch" aria-checked={speak} onClick={() => toggle("speak")} className="flex min-h-12 w-full items-center justify-between gap-4 text-left">
             <span>
               <span className="block font-medium text-ink">বাংলায় পড়ে শোনানো</span>
-              <span className="text-[0.85rem] leading-6 text-ink-3">
-                পর্দায় যে বাংলা লেখা থাকে (আয়াতের অর্থ বা হাদিস), হুবহু সেটাই ফোনের বাংলা কণ্ঠে পড়ে শোনাবে; তিলাওয়াত চালু থাকলে তার পরে
-              </span>
+              <span className="text-[0.95rem] leading-6 text-ink-3">পর্দার বাংলা লেখাটি ফোনের বাংলা কণ্ঠে (আরবি ও বন্ধনীর চিহ্ন বাদে); তিলাওয়াতের পরে</span>
             </span>
             <span className="switch shrink-0" aria-checked={speak} />
           </button>
           {(speak || titled) && voice && !voice.bengali && (
-            <div className="mt-3 rounded-xl bg-madder-wash p-3.5 text-[0.85rem] leading-6 text-madder">
+            <div className="mt-3 rounded-xl bg-madder-wash p-3.5 text-[0.95rem] leading-6 text-madder">
               <p>
                 {voice.google
                   ? "এই ফোনে এখনো বাংলা কণ্ঠ নেই। Google-এর “Speech Services”-এ বাংলা (Bangladesh) ভয়েস ডাউনলোড করে নিলেই পড়বে।"
@@ -458,11 +444,10 @@ function ReminderAudio({ notifications, heading = true, setup = false }: { notif
       {(recite || speak || titled) && (
         <>
           <VolumeCheck sample={tryIt} className="mt-4" />
-          <ul className="mt-4 space-y-1.5 border-t border-rule pt-4 text-[0.85rem] leading-6 text-ink-3">
+          <ul className="mt-4 space-y-1.5 border-t border-rule pt-4 text-[0.95rem] leading-6 text-ink-3">
             {!notifications && <li className="text-madder">নোটিফিকেশন চালু না থাকলে অডিওও বাজবে না।</li>}
-            <li>বাজে মিডিয়া ভলিউমে। ফোন সাইলেন্ট, ভাইব্রেট বা “বিরক্ত করবেন না” মোডে থাকলে, কিংবা কলের সময় বাজে না।</li>
+            <li>বাজে মিডিয়া ভলিউমে; ফোন সাইলেন্ট, ভাইব্রেট বা “বিরক্ত করবেন না”-তে থাকলে বা কলের সময় বাজে না।</li>
             {recite && <li>তিলাওয়াত আসে ইন্টারনেট থেকে; সংযোগ না থাকলে শুধু বাংলা পড়া হয় (চালু থাকলে)।</li>}
-            <li>“বুঝেছি” চাপলে, পর্দার “অডিও থামান” বা নোটিফিকেশনের “থামান” চাপলে থেমে যায়।</li>
           </ul>
           {notifications && (
             <div className="mt-4">
@@ -470,7 +455,7 @@ function ReminderAudio({ notifications, heading = true, setup = false }: { notif
                 শুনে দেখুন
               </button>
               {note && (
-                <p className="mt-2 text-[0.86rem] leading-6 text-ink-2" role="status">
+                <p className="mt-2 text-[0.95rem] leading-6 text-ink-2" role="status">
                   {note}
                 </p>
               )}
@@ -521,22 +506,19 @@ function FullScreenReminders({ notifications, heading = true, setup = false }: {
     if (!(await opened(page))) setHint({ for: which, text: BY_HAND[which] });
   };
   const hintFor = (which: "overlay" | "fullScreen" | "app") =>
-    hint?.for === which && <span className="mt-2 block text-[0.85rem] leading-6 text-ink-2">{hint.text}</span>;
+    hint?.for === which && <span className="mt-2 block text-[0.95rem] leading-6 text-ink-2">{hint.text}</span>;
 
   if (!st?.available) return null;
   return (
-    <div className="leaf p-4 !shadow-none">
+    <div className="leaf gutter py-4 !shadow-none">
       {heading && (
         <div className="mb-4 flex items-start gap-3">
           <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-madder-wash text-madder">
             <IconScreen size={19} />
           </span>
           <div className="flex-1">
-            <p className="font-semibold text-ink">পুরো স্ক্রিন জুড়ে রিমাইন্ডার</p>
-            <p className="text-[0.86rem] leading-6 text-ink-3">
-              রিমাইন্ডারের সময় পেছনের সবকিছু ঝাপসা হয়ে আয়াত বা হাদিসটি পুরো স্ক্রিনে আসবে। পড়ার জন্য {bn(5)} সেকেন্ড, তারপর
-              “বুঝেছি” চাপলে সরবে। সোয়াইপ, ব্যাক বা হোম চেপে সরানো যাবে না।
-            </p>
+            <h3 className="font-semibold text-ink">পুরো স্ক্রিন জুড়ে রিমাইন্ডার</h3>
+            <p className="text-[0.95rem] leading-6 text-ink-3">আয়াত বা হাদিসটি পুরো স্ক্রিনে আসবে; {bn(5)} সেকেন্ড পর “বুঝেছি” চাপলে সরবে।</p>
           </div>
         </div>
       )}
@@ -544,7 +526,7 @@ function FullScreenReminders({ notifications, heading = true, setup = false }: {
       <ScreenChoiceChips app={app} />
 
       {on && (
-        <div className="mt-3 space-y-3 border-t border-rule pt-4 text-[0.88rem] leading-6">
+        <div className="mt-3 space-y-3 border-t border-rule pt-4 text-[0.95rem] leading-6">
           {!notifications && (
             <p className="text-madder">নোটিফিকেশন চালু না থাকলে পুরো স্ক্রিনেও কোনো রিমাইন্ডার আসবে না।{setup ? " আগের ধাপে চালু করে নিন।" : ""}</p>
           )}
@@ -586,7 +568,7 @@ function FullScreenReminders({ notifications, heading = true, setup = false }: {
                       </button>
                       <button
                         type="button"
-                        className="inline-flex min-h-11 items-center text-[0.85rem] font-medium text-green underline underline-offset-2"
+                        className="inline-flex min-h-12 items-center text-left text-[0.95rem] font-medium text-green underline underline-offset-2"
                         aria-expanded={help}
                         onClick={() => setHelp(!help)}
                       >
@@ -595,11 +577,11 @@ function FullScreenReminders({ notifications, heading = true, setup = false }: {
                     </span>
                     {hintFor("overlay")}
                     {help && (
-                      <ol className="mt-3 list-decimal space-y-1.5 rounded-xl bg-paper-sunk p-4 pl-8 text-[0.85rem] leading-6 text-ink-2">
+                      <ol className="mt-3 list-decimal space-y-1.5 rounded-xl bg-paper-sunk p-4 pl-8 text-[0.95rem] leading-6 text-ink-2">
                         <li>Play Store-এর বাইরে থেকে ইনস্টল করা অ্যাপের জন্য Android এই সুইচ আটকে রাখে। প্রথমে উপরের “চালু করুন” থেকে সুইচটি একবার চাপুন (একটি “Restricted setting” বার্তা আসবে)।</li>
                         <li>
                           তারপর{" "}
-                          <button type="button" className="font-medium text-green underline underline-offset-2" onClick={() => void openPage("app")}>
+                          <button type="button" className="inline-flex min-h-12 items-center font-medium text-green underline underline-offset-2" onClick={() => void openPage("app")}>
                             অ্যাপের সেটিংস খুলুন
                           </button>{" "}
                           → উপরে ডান কোণের <b>⋮</b> → <b>Allow restricted settings</b> → আঙুলের ছাপ বা পিন দিন।{hintFor("app")}
@@ -668,24 +650,21 @@ export function UpcomingReminders() {
     };
   }, []);
   if (!items) return <p className="text-ink-3">…</p>;
-  if (!items.length) return <p className="sunk px-4 py-5 text-[0.92rem] text-ink-3">{emptyNote(app)}</p>;
+  if (!items.length) return <p className="sunk px-4 py-5 text-[0.95rem] text-ink-3">{emptyNote(app)}</p>;
   const tz = app?.settings.place?.tz;
   return (
     <ul className="leaf divide-y divide-rule !shadow-none">
       {items.map((it) => (
         <li key={`${it.id}-${it.at.getTime()}`}>
-          <Link href={it.url ?? "/"} className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-paper-sunk/60">
-            <span className="min-w-0">
+          <Link href={it.url ?? "/"} className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gutter py-3 hover:bg-paper-sunk/60">
+            <span className="min-w-0 flex-1 basis-[12rem]">
               <span className="block font-medium text-ink">{it.title}</span>
-              <span className="line-clamp-1 text-[0.82rem] text-ink-3">{it.body}</span>
+              <span className="line-clamp-1 text-[0.95rem] text-ink-3">{it.body}</span>
             </span>
-            <span className="shrink-0 text-right text-[0.8rem] text-ink-3">{whenBn(it.at, tz)}</span>
+            <span className="shrink-0 text-[0.95rem] text-ink-3">{whenBn(it.at, tz)}</span>
           </Link>
         </li>
       ))}
-      <li className="flex items-center gap-2 px-4 py-2.5 text-[0.8rem] text-ink-3">
-        <IconCheck size={15} /> ফোন বন্ধ-চালু হলেও রিমাইন্ডারগুলো থেকে যায়
-      </li>
     </ul>
   );
 }

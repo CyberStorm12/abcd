@@ -240,6 +240,23 @@ export function dayTimes(s: TimeSettings, ymd: YMD): DayTimes {
 }
 
 /**
+ * The sun at its height (its transit, solar noon) on `ymd`, astronomically, without any method's or the user's
+ * minutes (a method's Dhuhr is a minute or more after it): at the place, or with the district method at the
+ * district's latest edge, as its Dhuhr is; rounded up, so by the minute shown the sun has passed its height
+ * everywhere the times hold.
+ */
+export function sunTransit(s: TimeSettings, ymd: YMD): Date {
+  const params = CalculationMethod.Other();
+  params.rounding = Rounding.None;
+  params.polarCircleResolution = PolarCircleResolution.AqrabYaum;
+  const date = adhanDate(ymd);
+  const at = (lat: number, lng: number) => new PrayerTimes(new Coordinates(lat, lng), date, params).dhuhr.getTime();
+  const district = districtSource(s);
+  const exact = district ? Math.max(...district.edge.map((p) => at(p.lat, p.lng))) : at(s.place.lat, s.place.lng);
+  return new Date(up(exact));
+}
+
+/**
  * When each prayer's time runs out (used for the follow-up reminder): sunrise, the next prayer's start, the
  * middle of the night for Isha; never later than calculated (dayTimes). `t` saves recomputing that day's times.
  */

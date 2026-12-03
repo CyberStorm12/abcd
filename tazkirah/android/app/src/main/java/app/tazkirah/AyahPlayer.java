@@ -13,7 +13,8 @@ import java.util.Locale;
 
 /**
  * Plays ayahs one after another with Android's media player. Each ayah comes with the same file on
- * several servers (src/lib/recitation.ts): if one fails or stalls the next is tried. The server that
+ * several servers (src/lib/recitation.ts), after a downloaded copy if there is one (a path on the
+ * phone, SurahDownloads): if one fails or stalls the next is tried. The server that
  * last played (by its host) is tried first for every ayah — by the reminders and the Quran reader
  * alike, and still after the app was closed — so a server that hangs costs its wait only once.
  * Main thread only.
@@ -54,6 +55,8 @@ final class AyahPlayer {
     private int ayah;
     private int tries;
     private boolean started;
+    /** The current server's file is prepared: it can be paused and started again. */
+    private boolean prepared;
     private float volume = 1f;
 
     AyahPlayer(Context context, AudioAttributes attributes) {
@@ -76,6 +79,31 @@ final class AyahPlayer {
         release();
         ayahs = null;
         listener = null;
+    }
+
+    /** Holds the ayah where it is (the listening paused); false if nothing is sounding to hold. */
+    boolean pause() {
+        MediaPlayer p = player;
+        if (p == null || !prepared) return false;
+        try {
+            if (!p.isPlaying()) return false;
+            p.pause();
+            return true;
+        } catch (IllegalStateException e) {
+            return false;
+        }
+    }
+
+    /** Goes on from where {@link #pause} held it; false if there is nothing held. */
+    boolean resume() {
+        MediaPlayer p = player;
+        if (p == null || !prepared) return false;
+        try {
+            p.start();
+            return true;
+        } catch (IllegalStateException e) {
+            return false;
+        }
     }
 
     /** 1 for full; lower while another app speaks over it for a moment (navigation, a notification). Kept for the ayahs after. */
@@ -115,6 +143,7 @@ final class AyahPlayer {
             if (player != mp) return;
             main.removeCallbacks(stalled);
             remember(url);
+            prepared = true;
             mp.start();
             if (!started) {
                 started = true;
@@ -152,13 +181,15 @@ final class AyahPlayer {
         next();
     }
 
-    /** {@code urls} with the one on {@code host} first, the others after it in their own order. */
+    /** {@code urls} with the one on {@code host} first, the others after it in their own order; a downloaded copy stays before them all. */
     static List<String> byHost(List<String> urls, String host) {
         List<String> out = new ArrayList<>(urls);
         if (host == null) return out;
-        for (int i = 0; i < out.size(); i++) {
+        int first = 0;
+        while (first < out.size() && !out.get(first).startsWith("http")) first++;
+        for (int i = first; i < out.size(); i++) {
             if (host.equals(hostOf(out.get(i)))) {
-                out.add(0, out.remove(i));
+                out.add(first, out.remove(i));
                 break;
             }
         }
@@ -207,6 +238,7 @@ final class AyahPlayer {
     private void release() {
         if (stall != null) main.removeCallbacks(stall);
         stall = null;
+        prepared = false;
         MediaPlayer p = player;
         player = null;
         if (p == null) return;

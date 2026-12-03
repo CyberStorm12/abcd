@@ -27,7 +27,7 @@ const dayMonth = (ymd: YMD, tz: string) => gregorianLabel(zonedTime(ymd, "12:00"
 /** The link to the Hijri date's setting, on the evenings the moon decides a date. */
 function MoonLink() {
   return (
-    <Link href="/amal#location" className="link mt-1.5 inline-block text-[0.82rem]">
+    <Link href="/amal#location" className="link mt-0.5 inline-flex min-h-12 items-center text-[0.95rem]">
       চাঁদ দেখার ঘোষণা অনুযায়ী তারিখ বদলান
     </Link>
   );
@@ -42,9 +42,9 @@ function PointNote({ settings }: { settings: Settings }) {
   const point = settings.timeSource === "ifb" ? null : pointLine(settings);
   if (!point) return null;
   return (
-    <p className="mt-1.5 text-[0.8rem] text-ink-3">
+    <p className="mt-1.5 text-[0.95rem] text-ink-3">
       {point} হিসাব ·{" "}
-      <Link href="/amal#location" className="link">
+      <Link href="/amal#location" className="link inline-flex min-h-12 items-center">
         সময়ের উৎস
       </Link>
     </p>
@@ -64,7 +64,7 @@ export function RamadanCard({ settings, now }: { settings: Settings; now: Date }
   const tz = settings.place.tz;
   if (!c && eid) {
     return (
-      <section className="leaf px-5 pt-4 pb-3.5" aria-labelledby="ramadan-h">
+      <section className="leaf gutter-5 pt-4 pb-3.5" aria-labelledby="ramadan-h">
         <h2 id="ramadan-h" className="eyebrow">
           হিসাব অনুযায়ী ঈদুল ফিতর: {BN_WEEKDAYS[weekday(eid)]}, {dayMonth(eid, tz)}
         </h2>
@@ -78,13 +78,13 @@ export function RamadanCard({ settings, now }: { settings: Settings; now: Date }
       ? `হিসাব অনুযায়ী ১ রমজান: ${BN_WEEKDAYS[weekday(c.ymd)]}, ${dayMonth(c.ymd, tz)}`
       : `${c.tomorrow ? "আগামীকাল · " : ""}${bn(c.day)} রমজান`;
   return (
-    <section className="leaf px-5 pt-4 pb-3.5" aria-labelledby="ramadan-h">
-      <div className="flex items-baseline justify-between gap-3">
+    <section className="leaf gutter-5 pt-4 pb-3.5" aria-labelledby="ramadan-h">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
         <h2 id="ramadan-h" className="eyebrow">
           {heading}
         </h2>
-        <Link href="/ramadan" className="relative shrink-0 text-[0.88rem] font-medium text-green-2 after:absolute after:-inset-2.5">
-          সময়সূচি
+        <Link href="/ramadan" className="inline-flex min-h-12 shrink-0 items-center gap-1 text-[0.95rem] font-medium text-green-2">
+          সময়সূচি <IconChevron size={14} />
         </Link>
       </div>
       <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-ink-2">
@@ -99,18 +99,18 @@ export function RamadanCard({ settings, now }: { settings: Settings; now: Date }
         </span>
       </p>
       {c.next && (
-        <p className="mt-1.5 text-[0.85rem] text-ink-3">
+        <p className="mt-1.5 text-[0.95rem] text-ink-2">
           {c.next.what === "sehri"
             ? `সাহরি শেষ হতে ${durationBn(c.next.at.getTime() - now.getTime())}`
             : `ইফতার ${durationBn(c.next.at.getTime() - now.getTime())} পর`}
         </p>
       )}
-      {c.oddNight !== null && <p className="mt-1.5 text-[0.92rem] text-ink">আজ রাত: {bn(c.oddNight)} রমজানের রাত</p>}
+      {c.oddNight !== null && <p className="mt-1.5 text-ink">আজ রাত: {bn(c.oddNight)} রমজানের রাত</p>}
       <PointNote settings={settings} />
       {(c.before > 0 || c.moon) && <MoonLink />}
       {IS_APP && (
         // the app's sehri alarm (phone-cards.tsx AlarmCard), otherwise found only at the end of আমল's notifications
-        <Link href="/amal#alarm" className="mt-1.5 flex min-h-11 items-center gap-1 text-[0.88rem] font-medium text-green-2">
+        <Link href="/amal#alarm" className="mt-0.5 flex min-h-12 items-center gap-1 text-[0.95rem] font-medium text-green-2">
           সাহরির অ্যালার্ম <IconChevron size={14} />
         </Link>
       )}
@@ -140,7 +140,7 @@ export function RamadanTimetable() {
   if (!app || !s) return <div className="min-h-dvh" aria-busy />;
   if (!s.place || !tz || !days.length) {
     return (
-      <div className="mx-auto max-w-2xl px-4 pt-8 sm:px-6">
+      <div className="mx-auto max-w-2xl gutter pt-8 sm:px-6">
         <h1 className="display text-[1.9rem] text-ink">রমজানের সময়সূচি</h1>
         <Link href="/amal#location" className="leaf mt-6 flex items-center justify-between gap-4 p-5">
           <span className="font-semibold">সাহরি ও ইফতারের সময়ের জন্য এলাকা দিন</span>
@@ -151,12 +151,12 @@ export function RamadanTimetable() {
   }
   const adjust = adjustLine(s.adjust);
   return (
-    <div className="rise mx-auto max-w-2xl px-4 pt-8 pb-10 sm:px-6">
+    <div className="rise mx-auto max-w-2xl gutter pt-8 pb-10 sm:px-6">
       <h1 className="display text-[1.9rem] text-ink">রমজান {bn(days[0].hijri.year)}</h1>
-      <p className="mt-1 flex items-center gap-1.5 text-[0.92rem] text-ink-2">
+      <p className="mt-1 flex items-center gap-1.5 text-[0.95rem] text-ink-2">
         <IconPin size={16} /> {s.place.label}
       </p>
-      <p className="mt-1 text-[0.85rem] text-ink-3">
+      <p className="mt-1 text-[0.95rem] text-ink-3">
         {sourceLine(s)}
         {s.timeSource !== "ifb" && pointLine(s) && (
           <>
@@ -167,47 +167,55 @@ export function RamadanTimetable() {
           </>
         )}
       </p>
-      {adjust && <p className="text-[0.85rem] text-ink-3">{adjust}</p>}
+      {adjust && <p className="text-[0.95rem] text-ink-3">{adjust}</p>}
 
-      <table className="mt-6 w-full border-collapse text-left">
-        <thead>
-          <tr className="border-b border-rule-strong text-[0.82rem] text-ink-3">
-            <th scope="col" className="py-2 pr-2 font-medium">
-              রমজান
-            </th>
-            <th scope="col" className="py-2 pr-2 font-medium">
-              তারিখ
-            </th>
-            <th scope="col" className="py-2 pr-2 text-right font-medium">
-              সাহরি শেষ
-            </th>
-            <th scope="col" className="py-2 text-right font-medium">
-              ইফতার
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {days.map((d) => {
-            const today = ymdKey(d.ymd) === todayKey;
-            return (
-              <tr key={d.n} aria-current={today ? "date" : undefined} className={`border-b border-rule/70 ${today ? "bg-green-wash font-semibold" : ""}`}>
-                <th scope="row" className={`py-2.5 pr-2 pl-1 text-left font-medium tabular-nums ${today ? "text-green" : "text-ink"}`}>
-                  {bn(d.n)}
-                </th>
-                <td className="py-2.5 pr-2 text-[0.92rem] text-ink-2">
+      {/* a container: with a large font the date goes under the day of Ramadan, so the four columns fit */}
+      <div className="@container">
+        <table className="mt-6 w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-rule-strong text-[0.95rem] text-ink-3">
+              <th scope="col" className="py-2 pr-2 font-medium">
+                রমজান
+              </th>
+              <th scope="col" className="py-2 pr-2 font-medium @max-2xs:hidden">
+                তারিখ
+              </th>
+              <th scope="col" className="py-2 pr-2 text-right font-medium">
+                সাহরি শেষ
+              </th>
+              <th scope="col" className="py-2 text-right font-medium">
+                ইফতার
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {days.map((d) => {
+              const today = ymdKey(d.ymd) === todayKey;
+              const date = (
+                <>
                   {BN_WEEKDAYS_SHORT[weekday(d.ymd)]}, {dayMonth(d.ymd, tz)}
-                  {today && <span className="ml-1.5 text-[0.8rem] text-green">আজ</span>}
-                  {d.ifThirty && <span className="block text-[0.78rem] font-normal text-ink-3">মাস ৩০ দিনের হলে</span>}
-                </td>
-                <td className="py-2.5 pr-2 text-right tabular-nums text-ink">{bnTime(d.sehri, tz)}</td>
-                <td className="py-2.5 pr-1 text-right tabular-nums text-ink">{bnTime(d.iftar, tz)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                  {/* a space before it, so in a narrow column it can go under the date rather than widen the table */}
+                  {today && <span className="text-[0.95rem] text-green">{" "}আজ</span>}
+                  {d.ifThirty && <span className="block text-[0.95rem] font-normal text-ink-3">মাস ৩০ দিনের হলে</span>}
+                </>
+              );
+              return (
+                <tr key={d.n} aria-current={today ? "date" : undefined} className={`border-b border-rule/70 ${today ? "bg-green-wash font-semibold" : ""}`}>
+                  <th scope="row" className={`py-2.5 pr-2 pl-1 text-left font-medium tabular-nums ${today ? "text-green" : "text-ink"}`}>
+                    {bn(d.n)}
+                    <span className="hidden text-[0.95rem] font-normal text-ink-2 @max-2xs:block">{date}</span>
+                  </th>
+                  <td className="py-2.5 pr-2 text-[0.95rem] text-ink-2 @max-2xs:hidden">{date}</td>
+                  <td className="py-2.5 pr-2 text-right tabular-nums text-ink">{bnTime(d.sehri, tz)}</td>
+                  <td className="py-2.5 pr-1 text-right tabular-nums text-ink">{bnTime(d.iftar, tz)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
 
-      <Link href="/amal#location" className="mt-6 flex min-h-11 items-center justify-between gap-3 text-[0.88rem] text-ink-2">
+      <Link href="/amal#location" className="mt-6 flex min-h-12 items-center justify-between gap-3 text-[0.95rem] text-ink-2">
         <span>চাঁদ দেখার ঘোষণার সাথে তারিখ না মিললে হিজরি তারিখ সমন্বয় বদলান</span>
         <IconChevron size={16} className="shrink-0 text-ink-3" />
       </Link>

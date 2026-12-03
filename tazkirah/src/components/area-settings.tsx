@@ -79,14 +79,14 @@ export function TimeSource({ settings }: { settings: Settings }) {
               role="radio"
               aria-checked={on}
               onClick={() => updateSettings({ timeSource: o.id })}
-              className={`flex w-full items-start gap-3 px-4 py-3 text-left transition ${on ? "bg-green-wash/55" : "hover:bg-paper-sunk/60"}`}
+              className={`flex w-full items-start gap-3 gutter py-3 text-left transition ${on ? "bg-green-wash/55" : "hover:bg-paper-sunk/60"}`}
             >
               <span className={`mt-1 grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] ${on ? "border-green" : "border-ink-3"}`}>
                 {on && <span className="size-2.5 rounded-full bg-green" />}
               </span>
               <span>
                 <span className="block font-semibold text-ink">{o.title}</span>
-                <span className="block text-[0.84rem] leading-6 text-ink-3">{o.desc}</span>
+                <span className="block text-[0.95rem] leading-6 text-ink-3">{o.desc}</span>
               </span>
             </button>
           );
@@ -108,12 +108,12 @@ export function Adjustments({ settings }: { settings: Settings }) {
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button type="button" className="btn-text btn !min-h-11 !px-0 text-[0.88rem]" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      <button type="button" className="btn btn-text !px-0" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         ওয়াক্ত শুরুর সময় মেলান
       </button>
       {open && (
         <>
-          <p className="text-[0.82rem] leading-6 text-ink-3">{ADJUST_NOTE}</p>
+          <p className="text-[0.95rem] leading-6 text-ink-3">{ADJUST_NOTE}</p>
           <AdjustRows settings={settings} />
         </>
       )}
@@ -131,33 +131,36 @@ function AdjustRows({ settings }: { settings: Settings }) {
     updateSettings({ adjust: next });
   };
   const any = TIME_KEYS.some((k) => adjustOf(settings.adjust, k) !== 0);
-  const step = "grid size-11 shrink-0 place-items-center rounded-full border border-rule-strong text-[1.2rem] leading-none text-ink transition hover:bg-paper-sunk disabled:opacity-40";
+  const step =
+    "inline-flex min-h-12 shrink-0 items-center gap-1 rounded-full border border-rule-strong px-3 text-[0.95rem] leading-none text-ink transition hover:bg-paper-sunk disabled:opacity-40";
   return (
     <div className="mt-1">
       <ul className="divide-y divide-rule border-y border-rule">
         {TIME_KEYS.map((k) => {
           const v = adjustOf(settings.adjust, k);
           return (
-            <li key={k} className="flex items-center gap-2 py-1.5">
-              <span className="flex-1">
+            <li key={k} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
+              <span className="min-w-[8rem] flex-1">
                 <span className="font-medium text-ink">{TIME_BN[k]}</span>
-                {today && place && <span className="ml-2 text-[0.85rem] text-ink-3 tabular-nums">{bnTime(today[k], place.tz)}</span>}
+                {today && place && <span className="ml-2 text-[0.95rem] text-ink-3 tabular-nums">{bnTime(today[k], place.tz)}</span>}
               </span>
-              <button type="button" className={step} aria-label={`${TIME_BN[k]} এক মিনিট আগে`} disabled={v <= -30} onClick={() => set(k, v - 1)}>
-                −
-              </button>
-              <span className={`w-12 text-center tabular-nums ${v ? "font-semibold text-green" : "text-ink-3"}`} aria-live="polite">
-                {signedBn(v)}
+              <span className="flex items-center gap-2">
+                <button type="button" className={step} aria-label={`${TIME_BN[k]} এক মিনিট আগে`} disabled={v <= -30} onClick={() => set(k, v - 1)}>
+                  <span aria-hidden className="text-[1.2rem]">−</span> আগে
+                </button>
+                <span className={`w-10 text-center tabular-nums ${v ? "font-semibold text-green" : "text-ink-3"}`} aria-live="polite">
+                  {signedBn(v)}
+                </span>
+                <button type="button" className={step} aria-label={`${TIME_BN[k]} এক মিনিট পরে`} disabled={v >= 30} onClick={() => set(k, v + 1)}>
+                  পরে <span aria-hidden className="text-[1.2rem]">+</span>
+                </button>
               </span>
-              <button type="button" className={step} aria-label={`${TIME_BN[k]} এক মিনিট পরে`} disabled={v >= 30} onClick={() => set(k, v + 1)}>
-                +
-              </button>
             </li>
           );
         })}
       </ul>
       {any && (
-        <button type="button" className="btn btn-text !min-h-11 !px-0 text-[0.88rem]" onClick={() => updateSettings({ adjust: {} })}>
+        <button type="button" className="btn btn-text !px-0" onClick={() => updateSettings({ adjust: {} })}>
           সব সমন্বয় মুছুন
         </button>
       )}
@@ -206,34 +209,34 @@ export function MosqueTimes({ settings }: { settings: Settings }) {
   };
   return (
     <div>
-      <button type="button" className="btn-text btn !min-h-11 !px-0 text-[0.88rem]" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      <button type="button" className="btn btn-text !px-0 py-1 text-left" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         মসজিদের জামাতের সময় (ঐচ্ছিক){count ? ` · ${bn(count)}টি দেওয়া আছে` : ""}
       </button>
       {open && (
         <div className="mt-1">
-          <p className="text-[0.82rem] leading-6 text-ink-3">{JAMAAT_NOTE}</p>
+          <p className="text-[0.95rem] leading-6 text-ink-3">{JAMAAT_NOTE}</p>
           <ul className="mt-2 divide-y divide-rule border-y border-rule">
             {JAMAAT_KEYS.map((k) => {
               const v = jamaat[k];
               const outside = v && place && day && today ? !jamaatInWaqt(k, v, day, place.tz, today) : false;
               return (
                 <li key={k} className="py-2">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <label htmlFor={`jamaat-${k}`} className="w-16 shrink-0 font-medium text-ink">
                       {JAMAAT_BN[k]}
                     </label>
                     <input
                       id={`jamaat-${k}`}
                       type="time"
-                      className="field !min-h-11 !w-auto !py-1"
+                      className="field !w-auto !py-1"
                       value={v ?? ""}
                       onChange={(e) => setTime(k, e.target.value)}
                     />
-                    {v && <span className="flex-1 text-[0.85rem] text-ink-2">{clock(v)}</span>}
+                    {v && <span className="flex-1 text-[0.95rem] text-ink-2">{clock(v)}</span>}
                     {v && (
                       <button
                         type="button"
-                        className="btn btn-text !min-h-11 !px-2 text-[0.85rem]"
+                        className="btn btn-text !px-2"
                         aria-label={`${JAMAAT_BN_OF[k]} সময় মুছুন`}
                         onClick={() => setTime(k, "")}
                       >
@@ -242,7 +245,7 @@ export function MosqueTimes({ settings }: { settings: Settings }) {
                     )}
                   </div>
                   {outside && (
-                    <p className="mt-1 text-[0.82rem] text-madder">
+                    <p className="mt-1 text-[0.95rem] text-madder">
                       আজ এই সময়টি {k === "jumuah" ? "যোহরের" : JAMAAT_BN_OF[k]} ওয়াক্তের মধ্যে নয়।
                     </p>
                   )}
@@ -260,7 +263,7 @@ export function MosqueTimes({ settings }: { settings: Settings }) {
 export function RamadanSettings() {
   return (
     <div className="leaf overflow-hidden !shadow-none">
-      <Link href="/ramadan" className="flex min-h-14 items-center justify-between gap-4 px-4 py-3 hover:bg-paper-sunk/60">
+      <Link href="/ramadan" className="flex min-h-14 items-center justify-between gap-4 gutter py-3 hover:bg-paper-sunk/60">
         <span className="font-semibold text-ink">রমজানের সময়সূচি</span>
         <IconChevron size={18} className="shrink-0 text-ink-3" />
       </Link>

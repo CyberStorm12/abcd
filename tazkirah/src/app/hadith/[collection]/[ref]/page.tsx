@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CHAPTER_PAGE_SIZE, chapterPosition, getChapter, getCollection, getHadith, hadithNeighbours } from "@/server/corpus";
 import { HadithCard } from "@/components/hadith-card";
+import { KeepAwake } from "@/components/keep-awake";
 import { IconBack, IconChevron } from "@/components/icons";
 import { bnHadithNumber, parseHadithNumber } from "@/lib/citation";
 
@@ -37,17 +38,19 @@ export default async function HadithPage({ params }: { params: Params }) {
   const page = ch ? Math.ceil(chapterPosition(h) / CHAPTER_PAGE_SIZE) : 1;
   const { prev, next } = hadithNeighbours(h);
   return (
-    <div className="rise mx-auto max-w-3xl px-4 pt-6 sm:px-6">
+    <div className="rise mx-auto max-w-3xl gutter pt-6 sm:px-6">
       <Link
         href={ch ? `/hadith/${collection}/book/${ch.num}${page > 1 ? `?page=${page}` : ""}#h-${h.ref}` : `/hadith/${collection}`}
-        className="inline-flex items-center gap-1 text-[0.88rem] text-ink-3 hover:text-ink"
+        className="inline-flex min-h-12 items-center gap-1 text-[0.95rem] text-ink-2 hover:text-ink"
       >
         <IconBack size={16} /> {ch?.name_bn ?? ch?.name_en ?? c.name_bn}
       </Link>
+      {/* the screen stays on while the hadith is read */}
+      <KeepAwake />
       <div className="mt-6">
         <HadithCard h={h} standalone />
       </div>
-      <nav className="mt-10 flex items-center justify-between gap-3 border-t border-rule pt-5" aria-label="হাদিস নেভিগেশন">
+      <nav className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-5" aria-label="হাদিস নেভিগেশন">
         {prev ? (
           <Link className="btn btn-quiet" href={`/hadith/${collection}/${prev}`}>
             <IconBack size={16} /> {bnHadithNumber(prev)}
@@ -56,7 +59,7 @@ export default async function HadithPage({ params }: { params: Params }) {
           <span />
         )}
         {next && (
-          <Link className="btn btn-quiet" href={`/hadith/${collection}/${next}`}>
+          <Link className="btn btn-quiet ml-auto" href={`/hadith/${collection}/${next}`}>
             {bnHadithNumber(next)} <IconChevron size={16} />
           </Link>
         )}

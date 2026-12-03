@@ -14,6 +14,7 @@ import { Channels, DeedPicker, PlacePicker, TonePicker, deedCostLine, type ToneE
 import { IconBack, IconClose } from "./icons";
 import { Mark } from "./ornament";
 import { IS_APP } from "@/lib/target";
+import { UndoBar } from "./undo-bar";
 
 const FullScreenSetup = dynamic(() => import("./app-notify-ui").then((m) => m.FullScreenSetup), { ssr: false });
 const AudioSetup = dynamic(() => import("./app-notify-ui").then((m) => m.AudioSetup), { ssr: false });
@@ -24,9 +25,8 @@ export type Step = {
   key: StepKey;
   title: string;
   sub: string;
-  /** How the step is listed on the welcome screen. Only these are counted: not the welcome, nor the closing summary. */
+  /** The step's name. Only these are counted (the progress bar): not the welcome, nor the closing summary. */
   label?: string;
-  what?: string;
 };
 export type Epigraph = { ar: string; bn: string; citation: string } | null;
 
@@ -46,28 +46,24 @@ const STEPS: Step[] = [
     title: "কোন কোন বিষয়ে মনে করাবো?",
     sub: "বেছে নিলে কয়েকটির নিচে ওয়াক্ত বা সময়ও ঠিক করা যায়। পরে যেকোনো সময় বদলানো যাবে।",
     label: "আমল",
-    what: "কোন কোন বিষয়ে মনে করাবো, আর কখন",
   },
   {
     key: "tone",
     title: "কী দিয়ে মনে করাবো?",
     sub: "প্রতিটি রিমাইন্ডারে থাকবে কুরআনের আয়াত বা সহীহ/হাসান হাদিস, হুবহু ও রেফারেন্সসহ।",
     label: "রিমাইন্ডারের ধরন",
-    what: "সতর্কবাণী, ফজিলত, নাকি সব ধরনের",
   },
   {
     key: "place",
     title: "আপনার এলাকা",
     sub: "নামাজের সময় এলাকা অনুযায়ী হিসাব হয়। লোকেশন শুধু এই হিসাবের কাজে লাগে।",
     label: "এলাকা",
-    what: "নামাজের সময়ের হিসাবের জন্য",
   },
   {
     key: "channels",
     title: IS_APP ? "নোটিফিকেশন" : "কোথায় পৌঁছাবে?",
     sub: IS_APP ? "নির্দিষ্ট সময়ে এই ফোনে নোটিফিকেশন আসবে।" : "এই ডিভাইসে নোটিফিকেশন, ইমেইল, বা দুটোই।",
     label: "নোটিফিকেশন",
-    what: "নির্দিষ্ট সময়ে এই ফোনে, ইন্টারনেট ছাড়াও",
   },
   ...(IS_APP
     ? [
@@ -76,14 +72,12 @@ const STEPS: Step[] = [
           title: "পুরো স্ক্রিন জুড়ে রিমাইন্ডার",
           sub: `রিমাইন্ডারের সময় পেছনের সবকিছু ঝাপসা হয়ে আয়াত বা হাদিসটি পুরো স্ক্রিন জুড়ে আসবে। পড়ার জন্য ${bn(5)} সেকেন্ড, তারপর “বুঝেছি” চাপলে সরবে। সোয়াইপ, ব্যাক বা হোম চেপে সরানো যাবে না।`,
           label: "পুরো স্ক্রিন",
-          what: "রিমাইন্ডার যেন এড়িয়ে যাওয়া না যায়",
         },
         {
           key: "audio" as const,
           title: "রিমাইন্ডারে অডিও",
           sub: "রিমাইন্ডার এলে আয়াতের তিলাওয়াত, আর বাংলা লেখাটি পড়ে শোনানো যাবে। যেটা চান চালু করুন, পরেও বদলাতে পারবেন।",
           label: "অডিও",
-          what: "চাইলে তিলাওয়াত আর বাংলায় পড়ে শোনানো",
         },
       ]
     : []),
@@ -272,41 +266,40 @@ export function Onboarding({
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-xl flex-col px-4 sm:px-6">
+    <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-xl flex-col gutter sm:px-6">
       {current.key !== "welcome" && (
-        <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 -mx-4 bg-paper/90 px-4 pt-3 pb-2 backdrop-blur sm:-mx-6 sm:px-6">
-          <div className="flex items-center gap-3">
+        <div className="sticky top-[calc(var(--bar-h)+1px+env(safe-area-inset-top))] z-10 -mx-[min(1rem,4vw)] bg-paper/90 gutter pt-3 pb-2 backdrop-blur sm:-mx-6 sm:px-6">
+          <div className="flex flex-wrap items-center gap-x-3">
             <button
               type="button"
               onClick={back}
-              className="-ml-1 grid size-11 shrink-0 place-items-center rounded-full hover:bg-paper-sunk"
-              aria-label={step > first ? "আগের ধাপ" : "ফিরে যান"}
+              className="-ml-2 inline-flex min-h-12 shrink-0 items-center gap-1 rounded-full pr-3 pl-2 text-[0.95rem] font-medium text-ink-2 hover:bg-paper-sunk hover:text-ink"
             >
-              <IconBack size={20} />
+              <IconBack size={20} /> {step > first ? "আগের ধাপ" : "ফিরে যান"}
             </button>
-            <ol className="flex flex-1 gap-1.5" aria-label={current.key === "done" ? "সব ধাপ শেষ" : `ধাপ ${bn(position + 1)} / ${bn(COUNTED.length)}`}>
-              {COUNTED.map((x, i) => (
-                <li key={x.key} className={`h-1 flex-1 rounded-full transition-colors ${i <= position ? "bg-green" : "bg-rule"}`} />
-              ))}
-            </ol>
-            <span className="w-10 text-right text-[0.8rem] text-ink-3 tabular-nums" aria-hidden>
+            <span className="flex-1 text-[0.95rem] text-ink-3 tabular-nums" aria-hidden>
               {current.key !== "done" && `${bn(position + 1)}/${bn(COUNTED.length)}`}
             </span>
             {rerun && (
               <button
                 type="button"
                 onClick={() => leave()}
-                className="-mr-1 grid size-11 shrink-0 place-items-center rounded-full hover:bg-paper-sunk"
+                className="-mr-2 inline-flex min-h-12 shrink-0 items-center gap-1 rounded-full pr-2 pl-3 text-[0.95rem] font-medium text-ink-2 hover:bg-paper-sunk hover:text-ink"
                 aria-label="সেটআপ বন্ধ করুন"
               >
-                <IconClose size={20} />
+                <IconClose size={20} /> বন্ধ
               </button>
             )}
           </div>
+          <ol className="mt-1 flex gap-1.5" aria-label={current.key === "done" ? "সব ধাপ শেষ" : `ধাপ ${bn(position + 1)} / ${bn(COUNTED.length)}`}>
+            {COUNTED.map((x, i) => (
+              <li key={x.key} className={`h-1 flex-1 rounded-full transition-colors ${i <= position ? "bg-green" : "bg-rule"}`} />
+            ))}
+          </ol>
         </div>
       )}
 
-      <div key={current.key} className={`rise flex-1 pb-32 ${current.key === "welcome" ? "pt-8" : "pt-4"}`}>
+      <div key={current.key} className={`rise flex-1 ${rerun ? "pb-48" : "pb-32"} ${current.key === "welcome" ? "pt-8" : "pt-4"}`}>
         {current.key === "welcome" && epigraph && (
           <figure className="mb-9 border-y border-rule py-6 text-center">
             <p className="ar-quran !text-center !text-[1.75rem]" lang="ar">
@@ -317,23 +310,7 @@ export function Onboarding({
           </figure>
         )}
         <h1 className="display text-[1.75rem] leading-snug text-ink">{current.title}</h1>
-        {current.sub && <p className="mt-2 mb-7 text-[0.98rem] leading-7 text-ink-2">{current.sub}</p>}
-
-        {current.key === "welcome" && (
-          <ol className="leaf divide-y divide-rule !shadow-none">
-            {COUNTED.map((x, i) => (
-              <li key={x.key} className="flex items-start gap-4 px-4 py-3.5">
-                <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-green-wash text-[0.85rem] font-semibold text-green">
-                  {bn(i + 1)}
-                </span>
-                <span>
-                  <span className="block font-semibold text-ink">{x.label}</span>
-                  <span className="text-[0.86rem] text-ink-3">{x.what}</span>
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
+        {current.sub && <p className="mt-2 mb-7 text-[1rem] leading-7 text-ink-2">{current.sub}</p>}
         {current.key === "deeds" && <DeedPicker settings={s} />}
         {current.key === "tone" && <TonePicker tone={s.tone} examples={examples} />}
         {current.key === "place" && <PlacePicker settings={s} />}
@@ -353,8 +330,14 @@ export function Onboarding({
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-        <div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <span className={`text-[0.85rem] ${hint?.warn ? "text-madder" : "text-ink-3"}`}>{hint?.text}</span>
+        {/* opened again from আমল: "আগের মতো করুন" after each change, as there, over the step's buttons */}
+        {rerun && (
+          <div className="mx-auto max-w-xl gutter pt-2 sm:px-6">
+            <UndoBar inline />
+          </div>
+        )}
+        <div className="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-x-3 gap-y-1 gutter py-3 sm:px-6">
+          <span className={`text-[0.95rem] ${hint?.warn ? "text-madder" : "text-ink-3"}`}>{hint?.text}</span>
           {current.key === "done" ? (
             <button type="button" className="btn btn-primary shrink-0 px-8" onClick={() => void finish()}>
               {rerun ? "সম্পন্ন" : IS_APP ? "অ্যাপ খুলুন" : "শুরু করুন"}
@@ -398,7 +381,7 @@ function Ready({ app, delivery, onEnable }: { app: AppState; delivery: Delivery;
   return (
     <div className="mt-5 space-y-6">
       {delivery !== "on" && (
-        <div className="rounded-xl bg-madder-wash px-4 py-3 text-[0.9rem] leading-6 text-madder">
+        <div className="rounded-xl bg-madder-wash px-4 py-3 text-[0.95rem] leading-6 text-madder">
           <p>
             {delivery === "pending-email"
               ? "ইমেইল যাচাই বাকি। ইনবক্স (বা স্প্যাম) থেকে লিংকে ক্লিক না করা পর্যন্ত রিমাইন্ডার পৌঁছাবে না।"
@@ -416,19 +399,19 @@ function Ready({ app, delivery, onEnable }: { app: AppState; delivery: Delivery;
       {IS_APP && delivery === "on" && <PhoneHealth setup />}
       {first.items.length ? (
         <div>
-          <p className="mb-3 text-[0.98rem] leading-7 text-ink-2">{heading}</p>
+          <p className="mb-3 text-[1rem] leading-7 text-ink-2">{heading}</p>
           <ol className="leaf divide-y divide-rule !shadow-none">
             {first.items.map((o) => {
               const title = reminderTitle(o);
               const deed = deedOf(o.deedId)?.title;
-              // as on the home screen: a follow-up comes only for a prayer left unticked
-              const sub = o.kind === "followup" ? "আদায় করে টিক না দিলে" : deed && deed !== title ? deed : null;
+              // as on the home screen: a follow-up's own title says enough
+              const sub = o.kind === "main" && deed && deed !== title ? deed : null;
               return (
-                <li key={o.slot} className="flex items-center gap-4 px-4 py-3">
-                  <span className="w-24 shrink-0 text-[0.88rem] text-ink-3 tabular-nums">{bnClock(o.at, tz)}</span>
-                  <span>
+                <li key={o.slot} className="flex flex-wrap items-baseline gap-x-4 gutter py-3">
+                  <span className="w-24 shrink-0 text-[0.95rem] text-ink-3 tabular-nums">{bnClock(o.at, tz)}</span>
+                  <span className="min-w-0 flex-1 basis-[10rem]">
                     <span className="block font-medium text-ink">{title}</span>
-                    {sub && <span className="text-[0.82rem] text-ink-3">{sub}</span>}
+                    {sub && <span className="text-[0.95rem] text-ink-3">{sub}</span>}
                   </span>
                 </li>
               );
@@ -436,11 +419,11 @@ function Ready({ app, delivery, onEnable }: { app: AppState; delivery: Delivery;
           </ol>
         </div>
       ) : (
-        <p className="sunk p-4 text-[0.92rem] text-ink-3">{heading}</p>
+        <p className="sunk p-4 text-[0.95rem] text-ink-3">{heading}</p>
       )}
       <div className="flex items-center gap-3 text-ink-3">
         <Mark size={18} className="text-gold" />
-        <p className="text-[0.88rem]">প্রতিটি উদ্ধৃতি কুরআন বা হাদিসের মূল পাঠ থেকে, রেফারেন্সসহ।</p>
+        <p className="text-[0.95rem]">প্রতিটি উদ্ধৃতি কুরআন বা হাদিসের মূল পাঠ থেকে, রেফারেন্সসহ।</p>
       </div>
     </div>
   );

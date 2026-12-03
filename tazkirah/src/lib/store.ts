@@ -61,6 +61,12 @@ export type AppState = {
   /** The phone maker's own page for apps running in the background has been opened from the app (phone-health.ts mayStop). */
   makerOpened?: boolean;
   /* ── end of alarm and sound ── */
+  /* ── listening (read through recitation.ts reciterOf and listen-plan.ts listenPrefs, which fill in what is missing) ── */
+  /** The reciter the Quran reader plays and downloads (recitation.ts RECITERS); missing: Alafasy. Reminders always recite Alafasy. */
+  reciter?: string;
+  /** How the reader's player goes on: each ayah's repeats, the meaning after it and its speed, and what comes at the end. */
+  listen?: { repeat?: number; after?: string; meaning?: boolean; rate?: number };
+  /* ── end of listening ── */
   /** One-time changes already made to state an older version saved (see migrate). */
   migrated?: number;
 };
@@ -349,4 +355,16 @@ export function updateQada(fn: (q: Qada) => Qada) {
 /** "+১ আদায় করেছি" for one prayer (or fast) on `today`, or (−1) that tap taken back. */
 export function qadaMadeUp(kind: QadaKind, today: string, step: 1 | -1 = 1) {
   updateQada((q) => madeUp(q, kind, today, step));
+}
+
+/* ───────────── listening: the reader's reciter and how it goes on ───────────── */
+
+/** The reciter the reader plays (recitation.ts); never synced: it stays on this device. */
+export function setReciter(id: string) {
+  update((s) => ({ ...s, reciter: id }));
+}
+
+/** Changes how the reader's player goes on (listen-plan.ts ListenPrefs); never synced. */
+export function setListen(patch: NonNullable<AppState["listen"]>) {
+  update((s) => ({ ...s, listen: { ...(s.listen && typeof s.listen === "object" ? s.listen : {}), ...patch } }));
 }

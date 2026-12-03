@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CHAPTER_PAGE_SIZE as PER_PAGE, chapterHadiths, getChapter, getCollection, listChapters } from "@/server/corpus";
 import { HadithCard } from "@/components/hadith-card";
+import { KeepAwake } from "@/components/keep-awake";
 import { IconBack, IconChevron } from "@/components/icons";
 import { bn } from "@/lib/bn";
 
@@ -34,8 +35,8 @@ export default async function ChapterPage({
   const next = chapters[idx + 1];
 
   return (
-    <div className="rise mx-auto max-w-3xl px-4 pt-6 sm:px-6">
-      <Link href={`/hadith/${collection}`} className="inline-flex items-center gap-1 text-[0.88rem] text-ink-3 hover:text-ink">
+    <div className="rise mx-auto max-w-3xl gutter pt-6 sm:px-6">
+      <Link href={`/hadith/${collection}`} className="inline-flex min-h-12 items-center gap-1 text-[0.95rem] text-ink-2 hover:text-ink">
         <IconBack size={16} /> {c.name_bn}
       </Link>
       <header className="mt-5 mb-4 border-b border-rule pb-6">
@@ -47,10 +48,12 @@ export default async function ChapterPage({
           </p>
         )}
       </header>
+      {/* the screen stays on while the chapter is read */}
+      <KeepAwake />
       {list.map((h) => (
         <HadithCard key={h.id} h={h} />
       ))}
-      <nav className="mt-8 flex items-center justify-between gap-3" aria-label="পাতা">
+      <nav className="mt-8 flex flex-wrap items-center justify-between gap-3" aria-label="পাতা">
         {page > 1 ? (
           <Link className="btn btn-quiet" href={`?page=${page - 1}`}>
             <IconBack size={16} /> আগের পাতা
@@ -58,7 +61,7 @@ export default async function ChapterPage({
         ) : (
           <span />
         )}
-        <span className="text-[0.85rem] text-ink-3">
+        <span className="text-[0.95rem] text-ink-3">
           পাতা {bn(page)} / {bn(pages)}
         </span>
         {page < pages ? (

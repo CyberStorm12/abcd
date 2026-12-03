@@ -14,9 +14,6 @@ import { updateSettings } from "@/lib/store";
 import { ymdIn, zonedTime } from "@/lib/time";
 import { bn, bnClock } from "@/lib/bn";
 
-/** A chip keeps its 36px look; its tap area reaches 44px, upward and downward only (as settings-parts.tsx). */
-const TALL = "relative after:absolute after:inset-x-0 after:-inset-y-1";
-
 /**
  * The voluntary fasts as their chips name them, with their days where the narrations fix them. The six
  * of Shawwal have none: which days to keep them on is the user's own, so the chip names none, and their
@@ -112,20 +109,20 @@ function ZakatDate({ settings }: { settings: Settings }) {
   }, [month, day, tz, adjust]);
   const set = (patch: Partial<Settings["zakatDate"]>) => updateSettings({ zakatDate: { month, day, ...patch } });
   return (
-    <div className="bg-green-wash/55 px-4 pb-3.5">
+    <div className="bg-green-wash/55 gutter pb-3.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p id="zakat-date-l" className="text-[0.82rem] text-ink-2">
+        <p id="zakat-date-l" className="text-[0.95rem] text-ink-2">
           প্রতি বছর কোন হিজরি তারিখে?
         </p>
         <div className="flex gap-2" role="group" aria-labelledby="zakat-date-l">
-          <select aria-label="তারিখ" className="field !min-h-11 !w-auto !py-1" value={day} onChange={(e) => set({ day: Number(e.target.value) })}>
+          <select aria-label="তারিখ" className="field !w-auto !py-1" value={day} onChange={(e) => set({ day: Number(e.target.value) })}>
             {Array.from({ length: 30 }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>
                 {bn(n)}
               </option>
             ))}
           </select>
-          <select aria-label="মাস" className="field !min-h-11 !w-auto !py-1" value={month} onChange={(e) => set({ month: Number(e.target.value) })}>
+          <select aria-label="মাস" className="field !w-auto !py-1" value={month} onChange={(e) => set({ month: Number(e.target.value) })}>
             {HIJRI_MONTHS_BN.map((m, i) => (
               <option key={m} value={i + 1}>
                 {m}
@@ -134,7 +131,7 @@ function ZakatDate({ settings }: { settings: Settings }) {
           </select>
         </div>
       </div>
-      {next && <p className="mt-1.5 text-[0.82rem] text-ink-3">পরের বার: {next}</p>}
+      {next && <p className="mt-1.5 text-[0.95rem] text-ink-3">পরের বার: {next}</p>}
     </div>
   );
 }
@@ -150,17 +147,17 @@ function FastChips({ settings }: { settings: Settings }) {
     updateSettings({ fasts: FAST_KINDS.filter((x) => next.includes(x)) });
   };
   return (
-    <div className="bg-green-wash/55 px-4 pb-4">
-      <p className="mb-2 text-[0.82rem] text-ink-2">কোন রোজাগুলোর কথা মনে করাবো?</p>
+    <div className="bg-green-wash/55 gutter pb-4">
+      <p className="mb-2 text-[0.95rem] text-ink-2">কোন রোজাগুলোর কথা মনে করাবো?</p>
       <div className="flex flex-wrap gap-2">
         {FAST_KINDS.map((k) => (
-          <button key={k} type="button" className={`chip !min-h-9 aria-[pressed=false]:bg-leaf ${TALL}`} aria-pressed={current.includes(k)} onClick={() => toggle(k)}>
+          <button key={k} type="button" className="chip aria-[pressed=false]:bg-leaf" aria-pressed={current.includes(k)} onClick={() => toggle(k)}>
             {FAST_LABELS[k]}
           </button>
         ))}
       </div>
       {/* a live region before it has words, so a screen reader says them when they come */}
-      <p className={`text-[0.82rem] text-madder ${kept ? "mt-2" : ""}`} role="status">
+      <p className={`text-[0.95rem] text-madder ${kept ? "mt-2" : ""}`} role="status">
         {kept ? "অন্তত একটি রোজা বেছে রাখুন। কোনোটিই না চাইলে আমলটি বন্ধ করুন।" : ""}
       </p>
     </div>
@@ -169,10 +166,10 @@ function FastChips({ settings }: { settings: Settings }) {
 
 function Switch({ on, onClick, title, sub }: { on: boolean; onClick: () => void; title: string; sub: string }) {
   return (
-    <button type="button" role="switch" aria-checked={on} onClick={onClick} className="flex min-h-11 w-full items-center justify-between gap-4 border-t border-rule pt-3 text-left">
+    <button type="button" role="switch" aria-checked={on} onClick={onClick} className="flex min-h-12 w-full items-center justify-between gap-4 border-t border-rule pt-3 text-left">
       <span>
-        <span className="block text-[0.92rem] font-medium text-ink">{title}</span>
-        <span className="block text-[0.82rem] leading-6 text-ink-2">{sub}</span>
+        <span className="block font-medium text-ink">{title}</span>
+        <span className="block text-[0.95rem] leading-6 text-ink-2">{sub}</span>
       </span>
       <span className="switch shrink-0" aria-checked={on} />
     </button>
@@ -192,10 +189,10 @@ function RamadanNights({ settings }: { settings: Settings }) {
   const lead = Number.isFinite(settings.sehriLead) ? settings.sehriLead : DEFAULT_SETTINGS.sehriLead;
   const leads = SEHRI_LEADS.includes(lead) ? SEHRI_LEADS : [...SEHRI_LEADS, lead].sort((a, b) => a - b);
   return (
-    <div className="space-y-3 bg-green-wash/55 px-4 pb-3.5">
+    <div className="space-y-3 bg-green-wash/55 gutter pb-3.5">
       <label className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <span className="text-[0.82rem] text-ink-2">সাহরির রিমাইন্ডার</span>
-        <select className="field !min-h-11 !w-auto !py-1" value={lead} onChange={(e) => updateSettings({ sehriLead: Number(e.target.value) })}>
+        <span className="text-[0.95rem] text-ink-2">সাহরির রিমাইন্ডার</span>
+        <select className="field !w-auto !py-1" value={lead} onChange={(e) => updateSettings({ sehriLead: Number(e.target.value) })}>
           {leads.map((n) => (
             <option key={n} value={n}>
               সাহরি শেষ হওয়ার {bn(n)} মিনিট আগে
@@ -211,14 +208,14 @@ function RamadanNights({ settings }: { settings: Settings }) {
         sub="রমজানের প্রতি রাতে, আপনার মসজিদের সময়ে"
       />
       {tarawih && (
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor="t-tarawih" className="text-[0.82rem] text-ink-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <label htmlFor="t-tarawih" className="text-[0.95rem] text-ink-2">
             কখন মনে করাবো?
           </label>
           <input
             id="t-tarawih"
             type="time"
-            className="field !min-h-11 !w-auto !py-1"
+            className="field !w-auto !py-1"
             value={tarawih}
             onChange={(e) => e.target.value && updateSettings({ tarawih: e.target.value })}
           />

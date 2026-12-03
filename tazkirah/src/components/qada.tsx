@@ -16,17 +16,17 @@ import { IconChevron } from "./icons";
 export function QadaSettings({ app }: { app: AppState }) {
   const q = qadaOf(app.qada);
   return (
-    <div className="leaf p-4 !shadow-none">
+    <div className="leaf gutter py-4 !shadow-none">
       <button
         type="button"
         role="switch"
         aria-checked={q.on}
         onClick={() => updateQada((x) => ({ ...x, on: !x.on }))}
-        className="flex min-h-11 w-full items-center justify-between gap-4 text-left"
+        className="flex min-h-12 w-full items-center justify-between gap-4 text-left"
       >
         <span>
           <span className="block font-medium text-ink">কাযা নামাজ ও রোজার হিসাব রাখুন</span>
-          <span className="text-[0.85rem] leading-6 text-ink-3">
+          <span className="text-[0.95rem] leading-6 text-ink-3">
             সংখ্যা নিজে লিখুন; আদায় করলে হোম পেজ থেকে কমান। শুধু এই {IS_APP ? "ফোনে" : "ডিভাইসে"} থাকে।
           </span>
         </span>
@@ -44,11 +44,11 @@ export function QadaSettings({ app }: { app: AppState }) {
             role="switch"
             aria-checked={q.estimate}
             onClick={() => updateQada((x) => ({ ...x, estimate: !x.estimate }))}
-            className="mt-3 flex min-h-11 w-full items-center justify-between gap-4 text-left"
+            className="mt-3 flex min-h-12 w-full items-center justify-between gap-4 text-left"
           >
             <span>
               <span className="block font-medium text-ink">আনুমানিক কবে শেষ হবে, তা দেখান</span>
-              <span className="text-[0.85rem] leading-6 text-ink-3">যে হারে আদায় করছেন, সেই হারে</span>
+              <span className="text-[0.95rem] leading-6 text-ink-3">যে হারে আদায় করছেন, সেই হারে</span>
             </span>
             <span className="switch shrink-0" aria-checked={q.estimate} />
           </button>
@@ -72,7 +72,7 @@ function QadaCount({ kind, value }: { kind: QadaKind; value: number }) {
         type="text"
         inputMode="numeric"
         autoComplete="off"
-        className="field !min-h-11 !w-28 !py-1 text-right tabular-nums"
+        className="field !w-28 !py-1 text-right tabular-nums"
         value={draft ?? bn(value)}
         onFocus={(e) => e.target.select()}
         onChange={(e) => {
@@ -104,11 +104,11 @@ export function QadaHome({ app, today }: { app: AppState; today: string }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-12 w-full items-center justify-between gap-3 px-5 py-3 text-left transition hover:bg-paper-sunk/60"
+        className="flex min-h-12 w-full items-center justify-between gap-3 gutter-5 py-3 text-left transition hover:bg-paper-sunk/60"
       >
         <span>
-          <span className="block text-[0.92rem] text-ink-2">{line ?? "কাযা বাকি নেই"}</span>
-          {estimate && <span className="block text-[0.82rem] text-ink-3">{estimate}</span>}
+          <span className="block text-ink-2">{line ?? "কাযা বাকি নেই"}</span>
+          {estimate && <span className="block text-[0.95rem] text-ink-3">{estimate}</span>}
         </span>
         <IconChevron size={16} className={`shrink-0 text-ink-3 transition ${open ? "rotate-90" : ""}`} />
       </button>
@@ -117,18 +117,18 @@ export function QadaHome({ app, today }: { app: AppState; today: string }) {
           {shown.map((k) => {
             const left = q.left[k] ?? 0;
             return (
-              <li key={k} className="flex items-center justify-between gap-3 px-5 py-1.5">
+              <li key={k} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 gutter-5 py-1.5">
                 <span>
                   <span className="font-medium text-ink">{QADA_BN[k]}</span>{" "}
                   <span className="text-ink-2 tabular-nums" aria-live="polite">
                     {bn(left)}
                   </span>
                 </span>
-                <span className="flex items-center gap-1">
+                <span className="ml-auto flex items-center gap-2">
                   {last === k && (
                     <button
                       type="button"
-                      className="btn btn-text !min-h-11 !px-2 text-[0.85rem]"
+                      className="btn btn-text !px-2"
                       onClick={() => {
                         qadaMadeUp(k, today, -1);
                         setLast(null);
@@ -139,7 +139,7 @@ export function QadaHome({ app, today }: { app: AppState; today: string }) {
                   )}
                   <button
                     type="button"
-                    className="btn btn-quiet !min-h-11 !px-3 !text-[0.86rem]"
+                    className="btn btn-quiet !px-3"
                     disabled={left <= 0}
                     aria-label={`${QADA_BN[k]}: +১ আদায় করেছি`}
                     onClick={() => {

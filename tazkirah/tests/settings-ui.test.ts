@@ -48,15 +48,13 @@ test("the card asks for the permission while Android may still show its dialog, 
   assert.match(notifyStatus(card({ display: "denied" })).text, /সেটিংসে/);
 });
 
-test("the card says what the phone really holds, up to when, in Bengali", () => {
+test("the card says only that it is on while the phone holds reminders", () => {
   const on = notifyStatus(card(), "Asia/Dhaka");
   assert.equal(on.state, "on");
-  assert.match(on.text, /৩২৮টি রিমাইন্ডার/);
-  assert.match(on.text, /৩১ জানুয়ারি পর্যন্ত/);
-  assert.doesNotMatch(on.text, LATIN_DIGIT);
-  // the last reminder's day where the user lives: 23:30 on 31 January in Dhaka is still the 31st
-  assert.match(notifyStatus(card({ held: { count: 1, until: new Date("2027-01-31T17:30:00Z") } }), "Asia/Dhaka").text, /৩১ জানুয়ারি/);
-  assert.match(notifyStatus(card({ held: { count: 1, until: new Date("2027-01-31T17:30:00Z") } }), "America/Toronto").text, /৩১ জানুয়ারি/);
+  assert.equal(on.text, "চালু আছে।");
+  assert.equal(notifyStatus(card({ held: { count: 1, until: new Date("2027-01-31T17:30:00Z") } }), "America/Toronto").text, "চালু আছে।");
+  // still being read
+  assert.equal(notifyStatus(card({ held: null })).text, "চালু আছে।");
 });
 
 test("the card never tells the user to choose what they have chosen", () => {
@@ -158,9 +156,11 @@ test("the follow-up line says when it comes, and that Isha's is before half the 
 /* ───────────── tone ───────────── */
 test("the tone notes say what the reminders really bring", () => {
   assert.equal(TONE_NOTE.both, null);
-  assert.match(TONE_NOTE.warning!, /তাহাজ্জুদ/);
-  assert.match(TONE_NOTE.virtue!, /প্রতিবেশীর হক/);
+  // one line each: warnings are joined by virtues, virtues by guidance and never by warnings
+  assert.match(TONE_NOTE.warning!, /ফজিলত/);
+  assert.match(TONE_NOTE.virtue!, /নির্দেশনা/);
   assert.match(TONE_NOTE.virtue!, /সতর্কবাণী নয়/);
+  for (const note of [TONE_NOTE.warning!, TONE_NOTE.virtue!]) assert.equal(note.split("।").filter((x) => x.trim()).length, 1, note);
   for (const d of DEEDS) {
     const all = lib.deeds[d.id] ?? [];
     const prayers = d.schedule.type === "prayer" ? chosenPrayers({ ...DEFAULT_SETTINGS, deeds: [d.id] }, d.id) : null;

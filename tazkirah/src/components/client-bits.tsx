@@ -216,10 +216,10 @@ export function AyahTexts({ ayahs, surah }: { ayahs: AyahText[]; surah: number }
       {ayahs.map((a) => (
         <div key={a.n} className="space-y-2">
           <p className="ar-quran" lang="ar">
-            {a.ar} <span className="font-sans text-[0.9rem] text-gold">﴿{a.n.toLocaleString("ar-EG")}﴾</span>
+            {a.ar} <span className="font-sans text-[0.95rem] text-gold">﴿{a.n.toLocaleString("ar-EG")}﴾</span>
           </p>
           <p className="bn-quote">
-            <span className="mr-1 align-top text-[0.75rem] text-ink-3">
+            <span className="mr-1 align-top text-[0.95rem] text-ink-3">
               {bn(surah)}:{bn(a.n)}
             </span>
             {t === "taisirul" ? a.taisirul : t === "muhiuddin" ? a.muhiuddin : a.zakaria}
@@ -227,7 +227,7 @@ export function AyahTexts({ ayahs, surah }: { ayahs: AyahText[]; surah: number }
           {en && <p className="en-text">{a.en}</p>}
         </div>
       ))}
-      <p className="text-[0.78rem] text-ink-3">অনুবাদ: {TRANSLATIONS[t].label}</p>
+      <p className="text-[0.95rem] text-ink-3">অনুবাদ: {TRANSLATIONS[t].label}</p>
     </div>
   );
 }
@@ -238,8 +238,8 @@ export function EnglishToggleText({ text }: { text: string | null }) {
   return <p className="en-text mt-4 border-t border-rule pt-4">{text}</p>;
 }
 
-/** A small text button, 44px tall so it is easy to tap. */
-const PILL = "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[0.82rem] text-ink-3 transition hover:bg-paper-sunk hover:text-ink";
+/** A small text button, 48px tall so it is easy to tap. */
+const PILL = "inline-flex min-h-12 items-center gap-1.5 rounded-full px-3 text-[0.95rem] text-ink-2 transition hover:bg-paper-sunk hover:text-ink";
 
 export function CopyButton({ text, label = "কপি" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);

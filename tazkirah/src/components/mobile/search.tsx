@@ -273,9 +273,8 @@ export function MobileSearch() {
   };
 
   return (
-    <div className="rise mx-auto max-w-3xl px-4 pt-8 sm:px-6">
+    <div className="rise mx-auto max-w-3xl gutter pt-8 sm:px-6">
       <h1 className="display text-[2rem] text-ink">খুঁজুন</h1>
-      <p className="mt-1 text-[0.92rem] text-ink-3">বাংলা, ইংরেজি বা আরবিতে লিখে কুরআন ও হাদিসে খুঁজুন। ইন্টারনেট লাগবে না।</p>
       <form
         className="relative mt-6"
         role="search"
@@ -284,11 +283,11 @@ export function MobileSearch() {
           search(input);
         }}
       >
-        <IconSearch size={20} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-3" />
+        <IconSearch size={20} className="pointer-events-none absolute top-1/2 left-[14px] -translate-y-1/2 text-ink-3" />
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          className="field !min-h-14 !rounded-2xl !pl-12 !text-[1.05rem]"
+          className="field !min-h-14 !rounded-2xl !pl-[44px] !text-[1.05rem]"
           placeholder="যেমন: নামাজ ছেড়ে দেওয়া"
           aria-label="খোঁজার শব্দ"
           enterKeyHint="search"
@@ -305,7 +304,7 @@ export function MobileSearch() {
               </button>
             ))}
           </div>
-          <p className="mt-8 text-[0.88rem] leading-7 text-ink-3">
+          <p className="mt-8 text-[0.95rem] leading-7 text-ink-3">
             সরাসরি যেতে লিখুন: <span className="font-medium text-ink-2">২:২৫৫</span> (সূরা:আয়াত), <span className="font-medium text-ink-2">বুখারী ৫২৭</span>,{" "}
             <span className="font-medium text-ink-2">মুসলিম ৮২ক</span>
           </p>
@@ -392,7 +391,7 @@ function Results({ q, sahihOnly, onSearch }: { q: string; sahihOnly: boolean; on
     <>
       {jump && <JumpCard jump={jump} />}
       <div className="mt-6 flex flex-wrap items-center gap-2 border-b border-rule pb-4">
-        <span className="text-[0.88rem] text-ink-3">
+        <span className="text-[0.95rem] text-ink-3">
           কুরআন · {bn(quran?.length ?? 0)} &nbsp; হাদিস · {bn(total)}
           {!finished && (res?.books ? ` (খোঁজা হচ্ছে ${bn(res.done)}/${bn(res.books)})` : " (খোঁজা হচ্ছে…)")}
         </span>
@@ -425,7 +424,7 @@ function Results({ q, sahihOnly, onSearch }: { q: string; sahihOnly: boolean; on
             {quran.slice(0, showQ).map((a) => (
               <li key={a.id}>
                 <Link href={quranHref(a.surah, a.ayah)} className="block py-4">
-                  <span className="text-[0.82rem] font-semibold text-green-2">
+                  <span className="text-[0.95rem] font-semibold text-green-2">
                     সূরা {SURAH_NAMES_BN[a.surah - 1]} {bn(a.surah)}:{bn(a.ayah)}
                   </span>
                   {/* Arabic is searched in a plain form (no harakat, letters folded) that is not the text itself: no excerpt */}
@@ -455,11 +454,11 @@ function Results({ q, sahihOnly, onSearch }: { q: string; sahihOnly: boolean; on
             <li key={`${h.c}:${h.ref}`}>
               <Link href={hadithHref(h.c, h.ref)} className="block py-4">
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className="text-[0.82rem] font-semibold text-green-2">
+                  <span className="text-[0.95rem] font-semibold text-green-2">
                     {COLLECTION_BY_SLUG[h.c]?.bn} {bnHadithNumber(h.ref)}
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[0.78rem] font-semibold ${accepted(h.g) ? "bg-green-wash text-green" : h.g === "daif" ? "bg-madder-wash text-madder" : "bg-paper-sunk text-ink-3"}`}
+                    className={`rounded-full px-2.5 py-0.5 text-[0.95rem] font-semibold ${accepted(h.g) ? "bg-green-wash text-green" : h.g === "daif" ? "bg-madder-wash text-madder" : "bg-paper-sunk text-ink-3"}`}
                   >
                     {GRADE_CLASS_BN[h.g]}
                   </span>
@@ -475,7 +474,7 @@ function Results({ q, sahihOnly, onSearch }: { q: string; sahihOnly: boolean; on
           </button>
         )}
         {finished && list.length <= showH && total > list.length && (
-          <p className="mt-2 text-[0.88rem] leading-7 text-ink-3">
+          <p className="mt-2 text-[0.95rem] leading-7 text-ink-3">
             মোট {bn(total)}টির মধ্যে প্রথম {bn(list.length)}টি দেখানো হলো। আরও নির্দিষ্ট শব্দ লিখে খুঁজুন।
           </p>
         )}

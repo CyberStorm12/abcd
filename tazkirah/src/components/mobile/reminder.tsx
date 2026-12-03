@@ -22,7 +22,7 @@ export function MobileReminder() {
   const p = q.get("p");
   const prayer = PRAYERS.includes(p as PrayerName) ? (p as PrayerName) : undefined;
   const passage = passageFor(list, q.get("ref"), prayer);
-  if (!deed || !passage) return <p className="mx-auto max-w-2xl px-4 py-16 text-ink-3">রিমাইন্ডারটি খুঁজে পাওয়া যায়নি।</p>;
+  if (!deed || !passage) return <p className="mx-auto max-w-2xl gutter py-16 text-ink-3">রিমাইন্ডারটি খুঁজে পাওয়া যায়নি।</p>;
   const day = q.get("day");
   // which fast or Ramadan night it was for, for its title
   const occasion = linkOccasion(q.get("o"), q.get("n"));

@@ -4,7 +4,8 @@
  * Android app only: what the app asks of the phone beyond the reminders (android/.../PhoneCarePlugin.java).
  * The Fajr and sehri alarms (wake-plan.ts) and the jamaat silence (quiet-plan.ts) are worked out here and
  * handed over whenever the reminders are arranged (local-notify.ts), with the sound settings the reminders
- * follow natively; and whether the phone lets the reminders come (phone-health.ts), with the pages to fix it.
+ * follow natively and the Bengali size of the full-screen reminder's passage; and whether the phone lets the
+ * reminders come (phone-health.ts), with the pages to fix it.
  */
 import { registerPlugin } from "@capacitor/core";
 import type { AppState } from "./store";
@@ -13,6 +14,7 @@ import { quietPlan, quietPrefs } from "./quiet-plan";
 import { setSoundPrefs } from "./recitation-native";
 import type { Health } from "./phone-health";
 import { DAYS_AHEAD } from "./notify-plan";
+import { SPEECH_RULES } from "./speech";
 
 /** `page`: what opened — the maker's own page, the battery optimisation list, the app's info page, the Do Not Disturb access list. */
 type Opened = { opened: boolean; page?: "maker" | "battery" | "app" | "access" };
@@ -52,7 +54,19 @@ export async function handPhone(s: AppState, now: Date, on: { alarms: boolean; q
   const alarms = on.alarms ? fitAlarms(wakePlan(s.settings, alarmPrefs(s.alarm), now, DAYS_AHEAD), windows) : [];
   await PhoneCare.alarms({ alarms }).catch(() => {});
   await PhoneCare.quiet({ windows, dnd: prefs.dnd }).catch(() => {});
-  await setSoundPrefs({ title: s.sayTitle === "first" || s.sayTitle === "only" ? s.sayTitle : "off", loud: s.loud === true });
+  await setSoundPrefs({
+    title: s.sayTitle === "first" || s.sayTitle === "only" ? s.sayTitle : "off",
+    loud: s.loud === true,
+    // the full-screen reminder's passage at the Bengali size chosen in the app (ReminderView clamps it too)
+    textScale: textScaleOf(s.settings.bnScale),
+    // what the phone's voice may read of a reminder: never its Arabic (RecitationService, SpeechRules)
+    rules: SPEECH_RULES,
+  });
+}
+
+/** The Bengali size as the phone's reminder screen takes it: 0.9–1.6, 1 for anything else. */
+export function textScaleOf(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(0.9, Math.min(1.6, v)) : 1;
 }
 
 /** What the phone reports (phone-health.ts); null outside the app, or from an app without it. */

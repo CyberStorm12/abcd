@@ -24,7 +24,7 @@ export default async function SurahPage({ params }: { params: Params }) {
 
   return (
     <ReaderProvider surah={id} total={surah.ayah_count}>
-      <article className="mx-auto max-w-3xl px-4 pt-6 sm:px-6">
+      <article className="mx-auto max-w-3xl gutter pt-6 sm:px-6">
         <SurahHeader surah={surah} />
         <AyahItems ayahs={ayahs.map((a) => ({ id: a.id, ayah: a.ayah, ar: a.ar, bn: a.bn_zakaria, links: links[a.ayah] ?? 0 }))} />
         <SurahNav id={id} />

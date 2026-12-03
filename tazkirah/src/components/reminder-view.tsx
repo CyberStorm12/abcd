@@ -8,6 +8,7 @@ import { doneKey, pickPassage } from "@/lib/schedule";
 import type { Translation } from "@/lib/settings";
 import { GradeBadge, GradeDetails, HadithBn, SourceLink } from "./passage";
 import { AyahTexts, DoneToday, EnglishToggleText, FastSehri, MarkPrayed, PassageShare } from "./client-bits";
+import { PassageListen } from "./listen";
 import { Divider } from "./ornament";
 import { TONE_LABEL } from "@/lib/tone";
 
@@ -27,7 +28,7 @@ export function excerptQuote(p: LibraryPassage): string {
   return `${words(p.bn.slice(0, at)) ? "… " : ""}${ex}${words(p.bn.slice(at + ex.length)) ? " …" : ""}`;
 }
 
-/** What কপি and শেয়ার take: an ayah's whole text in each translation, as the page shows it; a hadith's quoted excerpt. */
+/** What কপি, শেয়ার and শুনুন take: an ayah's whole text in each translation, as the page shows it; a hadith's quoted excerpt. */
 function shareTexts(p: LibraryPassage): Record<Translation, string> {
   if (p.kind === "quran") return { zakaria: passageBn(p, "zakaria"), taisirul: passageBn(p, "taisirul"), muhiuddin: passageBn(p, "muhiuddin") };
   const q = excerptQuote(p);
@@ -73,7 +74,7 @@ export function ReminderView({
   const sunnah = ref.kind === "hadith" ? sunnahUrl(ref.collection, ref.number) : null;
 
   return (
-    <article className="rise mx-auto max-w-2xl px-4 pt-8 sm:px-6">
+    <article className="rise mx-auto max-w-2xl gutter pt-8 sm:px-6">
       {/* most deeds' heading is the deed's own name: say it once */}
       {deed && deed.title !== title && <p className="eyebrow">{deed.title}</p>}
       <h1 className="display mt-1 text-[1.9rem] leading-snug text-ink">{title}</h1>
@@ -83,6 +84,9 @@ export function ReminderView({
         <span className="rubric" data-tone={passage.tone}>
           {TONE_LABEL[passage.tone]}
         </span>
+
+        {/* "ফোনের কণ্ঠে শুনুন" before the text, on the first screen: the chosen translation of an ayah, a hadith's excerpt */}
+        <PassageListen texts={shareTexts(passage)} citation={passage.citation} />
 
         {ref.kind === "quran" ? (
           <AyahTexts
@@ -98,9 +102,9 @@ export function ReminderView({
           />
         ) : (
           <div className="space-y-6">
-            {passage.excerpt && <blockquote className="bn-quote text-[1.3rem] leading-[1.85]">“{excerptQuote(passage)}”</blockquote>}
+            {passage.excerpt && <blockquote className="bn-quote text-[calc(1.3rem*var(--bn-scale,1))] leading-[1.85]">“{excerptQuote(passage)}”</blockquote>}
             <details className="group sunk p-4" open={!passage.excerpt}>
-              <summary className="cursor-pointer list-none text-[0.9rem] font-semibold text-green-2">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center text-[0.95rem] font-semibold text-green-2">
                 <span className="group-open:hidden">পূর্ণ হাদিস (আরবি ও বাংলা)</span>
                 <span className="hidden group-open:inline">পূর্ণ হাদিস</span>
               </summary>
@@ -113,7 +117,7 @@ export function ReminderView({
                 {passage.bn && <HadithBn text={passage.bn} />}
                 <EnglishToggleText text={passage.en} />
                 {sunnah && (
-                  <a href={sunnah} target="_blank" rel="noreferrer" className="link text-[0.85rem]">
+                  <a href={sunnah} target="_blank" rel="noreferrer" className="link inline-flex min-h-12 items-center text-[0.95rem]">
                     sunnah.com-এ মিলিয়ে দেখুন
                   </a>
                 )}
@@ -123,7 +127,7 @@ export function ReminderView({
         )}
 
         <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-rule pt-4">
-          <span className="display text-[1.1rem] text-ink">— {passage.citation}</span>
+          <span className="display cite text-[1.1rem] text-ink">— {passage.citation}</span>
           {passage.grade && ref.kind === "hadith" && <GradeBadge cls={passage.grade.class} grades={passage.grade.by} collection={ref.collection} />}
           <span className="flex-1" />
           <PassageShare texts={shareTexts(passage)} citation={passage.citation} path={refHref(passage.ref)} />
@@ -153,7 +157,7 @@ export function ReminderView({
           >
             <span className="eyebrow">এই আমল নিয়ে আরও</span>
             <span className="bn-text mt-2 line-clamp-3 block text-ink-2">“{excerptQuote(another)}”</span>
-            <span className="mt-2 block text-[0.85rem] text-ink-3">— {another.citation}</span>
+            <span className="mt-2 block text-[0.95rem] text-ink-3">— {another.citation}</span>
           </Link>
         </div>
       )}

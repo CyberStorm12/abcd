@@ -22,11 +22,11 @@ import { screenChoice } from "@/lib/notify-plan";
 import { IconMoon, IconSun } from "./icons";
 
 /** The style of an action that opens a phone setting (as app-notify-ui.tsx's). */
-const SUB = "btn btn-quiet !px-3.5 !text-[0.88rem]";
-const WARN = "rounded-xl bg-madder-wash p-3.5 text-[0.85rem] leading-6 text-madder";
+const SUB = "btn btn-quiet !px-3.5";
+const WARN = "rounded-xl bg-madder-wash p-3.5 text-[0.95rem] leading-6 text-madder";
 const SUB_WARN = `${SUB} mt-2.5 !border-madder/40 !text-madder`;
-const ROW = "flex w-full items-center justify-between gap-4 text-left";
-const NOTE = "text-[0.85rem] leading-6 text-ink-3";
+const ROW = "flex min-h-12 w-full items-center justify-between gap-4 text-left";
+const NOTE = "text-[0.95rem] leading-6 text-ink-3";
 
 /** Runs `check` now and on every return to the app (the user may have changed a phone setting meanwhile). */
 function useOnVisible(check: () => void) {
@@ -71,8 +71,8 @@ function CardHead({ icon, title, sub }: { icon: React.ReactNode; title: string; 
     <div className="flex items-start gap-3">
       <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-green-wash text-green">{icon}</span>
       <div className="flex-1">
-        <p className="font-semibold text-ink">{title}</p>
-        <p className="text-[0.86rem] leading-6 text-ink-3">{sub}</p>
+        <h3 className="font-semibold text-ink">{title}</h3>
+        <p className="text-[0.95rem] leading-6 text-ink-3">{sub}</p>
       </div>
     </div>
   );
@@ -136,8 +136,8 @@ export function AlarmCard({ notifications }: { notifications: boolean }) {
   const lowAlarm = alarmVolume && volumeLow(alarmVolume.level, alarmVolume.max) ? (alarmVolume.level === 0 ? "zero" : "low") : null;
 
   return (
-    <div id="alarm" className="leaf p-4 !shadow-none">
-      <CardHead icon={<IconSun size={19} />} title="ফজর ও সাহরির অ্যালার্ম" sub="অ্যালার্মের মতো বাজবে, ফোন সাইলেন্টে থাকলেও: ধীরে ধীরে জোরে, সাথে কম্পন।" />
+    <div id="alarm" className="leaf gutter py-4 !shadow-none">
+      <CardHead icon={<IconSun size={19} />} title="ফজর ও সাহরির অ্যালার্ম" sub="ফোন সাইলেন্টে থাকলেও বাজবে।" />
       <ul className="mt-4 divide-y divide-rule border-t border-rule">
         <li className="py-3.5">
           <Switch on={prefs.fajr.on} label="ফজরে অ্যালার্মের মতো বাজবে" onClick={() => set((p) => ({ ...p, fajr: { ...p.fajr, on: !p.fajr.on } }))} />
@@ -191,7 +191,7 @@ export function AlarmCard({ notifications }: { notifications: boolean }) {
         </li>
       </ul>
       {any && (
-        <ul className="mt-1 space-y-1.5 border-t border-rule pt-4 text-[0.85rem] leading-6 text-ink-3">
+        <ul className="mt-1 space-y-1.5 border-t border-rule pt-4 text-[0.95rem] leading-6 text-ink-3">
           {!notifications && <li className="text-madder">নোটিফিকেশন চালু না থাকলে অ্যালার্ম বাজবে না।</li>}
           {notifications && health?.alarm === false && (
             // the alarm's notification is its way to be stopped: without it (and without its screen) it doesn't ring
@@ -203,7 +203,7 @@ export function AlarmCard({ notifications }: { notifications: boolean }) {
             </li>
           )}
           <li>
-            “উঠেছি” চাপলে থামবে। “{bn(SNOOZE_MIN)} মিনিট পরে” বড়জোর {bn(MAX_SNOOZES)} বার, সাহরির শেষ বা সূর্যোদয় পেরিয়ে নয়।
+            “{bn(SNOOZE_MIN)} মিনিট পরে” বড়জোর {bn(MAX_SNOOZES)} বার, সাহরির শেষ বা সূর্যোদয় পেরিয়ে নয়।
           </li>
           {lowAlarm && (
             <li className={WARN}>
@@ -248,7 +248,6 @@ export function QuietCard() {
   const lengths = (["prayer", "jumuah", "tarawih"] as QuietLength[]).filter((l) => QUIET_KEYS.some((k) => lengthOf(k) === l && prefs.on[k] && quietTime(s, k)));
   const any = QUIET_KEYS.some((k) => prefs.on[k] && quietTime(s, k));
   const noJamaat = QUIET_KEYS.every((k) => k === "tarawih" || !quietTime(s, k));
-  const dnd = prefs.dnd && access === true;
   // a phone that may stop the app stops its alarm at the window's end too: then the sound comes back only
   // when the app is opened, so vibrate (the safer way to fail) until the app is let run (mayStop)
   const risky = health !== null && mayStop(health, app.makerOpened === true);
@@ -259,7 +258,7 @@ export function QuietCard() {
   };
 
   return (
-    <div id="quiet" className="leaf p-4 !shadow-none">
+    <div id="quiet" className="leaf gutter py-4 !shadow-none">
       <CardHead
         icon={<IconMoon size={19} />}
         title="জামাতের সময় ফোন নীরব"
@@ -291,7 +290,7 @@ export function QuietCard() {
       {noJamaat && (
         <p className={`mt-3 ${NOTE}`}>
           মসজিদের জামাতের সময় দিন:{" "}
-          <a href="#location" className="font-medium text-green underline underline-offset-2">
+          <a href="#location" className="inline-flex min-h-12 items-center font-medium text-green underline underline-offset-2">
             এলাকা ও নামাজের সময়
           </a>{" "}
           → মসজিদের জামাতের সময়।
@@ -344,10 +343,6 @@ export function QuietCard() {
               {hint && <p className="mt-2">সেটিংস খোলা যায়নি। ফোনের Settings-এ “Do Not Disturb access” খুঁজে তাযকিরাহ চালু করুন।</p>}
             </div>
           )}
-          <ul className="space-y-1.5 text-[0.85rem] leading-6 text-ink-3">
-            {!dnd && <li>ভাইব্রেটে কল বা নোটিফিকেশন এলে ফোন কাঁপবে।</li>}
-            <li>মাঝে আপনি নিজে বদলালে শেষে আর বদলাবে না। নোটিফিকেশনের “এখনই চালু করুন” চাপলে তখনই আগের মতো হবে।</li>
-          </ul>
         </div>
       )}
     </div>
@@ -370,8 +365,8 @@ export function PhoneHealth({ setup = false }: { setup?: boolean }) {
   if (!issues.length) return null;
 
   return (
-    <div className="rounded-xl bg-madder-wash p-4 text-[0.9rem] leading-6 text-madder" role="status">
-      <p className="font-semibold">রিমাইন্ডার যেন সময়মতো আসে</p>
+    <div className="rounded-xl bg-madder-wash p-4 text-[0.95rem] leading-6 text-madder" role="status">
+      <h3 className="font-semibold">রিমাইন্ডার যেন সময়মতো আসে</h3>
       <ul className="mt-2 space-y-3">
         {issues.includes("late") && (
           <li>

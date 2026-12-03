@@ -180,6 +180,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     else if (app) document.documentElement.style.removeProperty("--ar-scale");
   }, [app?.settings.arScale]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the passages' Bengali (and English) text size, the same way (globals.css .bn-text, .bn-quote, .en-text)
+  useEffect(() => {
+    const scale = app?.settings.bnScale;
+    if (typeof scale === "number" && scale >= 0.9 && scale <= 1.6) document.documentElement.style.setProperty("--bn-scale", String(scale));
+    else if (app) document.documentElement.style.removeProperty("--bn-scale");
+  }, [app?.settings.bnScale]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!IS_APP || app === null) return;
     // set before first paint by the root layout's script; cleared once the setup is complete
@@ -221,16 +228,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-rule/70 bg-paper/85 pt-[env(safe-area-inset-top)] backdrop-blur-md supports-[backdrop-filter]:bg-paper/70">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+        {/* a container: with a large font the name gives way to the mark, so the theme button keeps its word */}
+        <div className="@container mx-auto flex h-[var(--bar-h)] max-w-5xl items-center justify-between gap-4 gutter sm:px-6">
           {gated ? (
-            <span className="flex items-center gap-2.5 text-green">
+            <span className="flex min-h-[min(3rem,60px)] items-center gap-2.5 text-green">
               <Mark size={26} />
-              <span className="display text-[1.32rem] leading-none text-ink">তাযকিরাহ</span>
+              <span className="display text-[1.32rem] leading-none text-ink @max-[15rem]:hidden">তাযকিরাহ</span>
             </span>
           ) : (
-            <Link href="/" className="flex items-center gap-2.5 text-green" aria-label="তাযকিরাহ — প্রথম পাতা">
+            <Link href="/" className="flex min-h-[min(3rem,60px)] min-w-12 items-center gap-2.5 text-green" aria-label="তাযকিরাহ — প্রথম পাতা">
               <Mark size={26} />
-              <span className="display text-[1.32rem] leading-none text-ink">তাযকিরাহ</span>
+              <span className="display text-[1.32rem] leading-none text-ink @max-[15rem]:hidden">তাযকিরাহ</span>
             </Link>
           )}
           {!bare && (
@@ -247,14 +255,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ))}
             </nav>
           )}
+          {/* the word of the theme it switches to, with its icon (globals.css shows the one that applies) */}
           <button
             type="button"
             onClick={nextTheme}
-            className="grid size-11 shrink-0 place-items-center rounded-full text-ink-2 transition hover:bg-paper-sunk hover:text-ink"
-            aria-label="আলো/অন্ধকার থিম"
+            className="flex min-h-[min(3rem,60px)] shrink-0 items-center rounded-full px-3 text-[0.95rem] font-medium text-ink-2 transition hover:bg-paper-sunk hover:text-ink"
           >
-            <IconSun size={20} className="theme-sun" />
-            <IconMoon size={20} className="theme-moon" />
+            <span className="theme-sun items-center gap-1.5">
+              <IconSun size={20} /> আলো
+            </span>
+            <span className="theme-moon inline-flex items-center gap-1.5">
+              <IconMoon size={20} /> অন্ধকার
+            </span>
           </button>
         </div>
       </header>
@@ -294,21 +306,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           aria-label="প্রধান"
           className="app-nav fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-leaf/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
         >
-          <ul className="mx-auto grid h-16 max-w-md grid-cols-5">
+          <ul className="mx-auto grid h-[var(--nav-h)] max-w-md grid-cols-5">
             {TABS.map(({ href, label, Icon }) => {
               const active = isActive(pathname, href);
               return (
                 <li key={href}>
+                  {/* a container: the label as large as fits its fifth of the bar (never over 0.95rem; where an
+                      older WebView has no container units, simply 0.95rem) */}
                   <Link
                     href={href}
                     aria-current={active ? "page" : undefined}
-                    className={`relative flex h-full flex-col items-center justify-center gap-0.5 text-[0.8rem] font-medium transition ${
+                    className={`@container relative flex h-full flex-col items-center justify-center gap-0.5 text-[0.95rem] leading-tight font-medium whitespace-nowrap transition ${
                       active ? "text-green" : "text-ink-3 hover:text-ink-2"
                     }`}
                   >
                     {active && <span className="absolute top-0 h-[2px] w-7 rounded-full bg-green" />}
                     <Icon size={22} strokeWidth={active ? 1.9 : 1.6} />
-                    {label}
+                    <span className="text-[length:min(0.95rem,29cqw)]">{label}</span>
                   </Link>
                 </li>
               );

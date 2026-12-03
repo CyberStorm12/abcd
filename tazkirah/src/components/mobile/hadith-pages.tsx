@@ -10,6 +10,7 @@ import { bnHadithNumber, parseHadithNumber } from "@/lib/citation";
 import { chapterHref, hadithHref } from "@/lib/hrefs";
 import { getJson } from "@/lib/app-data";
 import { HadithItem, type HadithData } from "../hadith-item";
+import { useKeepAwake } from "@/lib/keep-awake";
 import { IconBack, IconChevron } from "../icons";
 
 /** A bundled chapter (scripts/data/mobile.ts): its narrations, and the neighbouring chapters' last/first ref. */
@@ -56,6 +57,8 @@ export function MobileChapter() {
   const [data, setData] = useState<ChapterFile | null>(null);
   const [error, setError] = useState(false);
   const [shown, setShown] = useState(PAGE);
+  // the screen stays on while the chapter is read
+  useKeepAwake();
   /** where to put the page once the chapter has rendered: a saved scroll position, or a #h- target */
   const restore = useRef<{ y: number } | { target: string } | null>(null);
 
@@ -116,11 +119,11 @@ export function MobileChapter() {
 
   const nums = useMemo(() => chapterNums(c), [c]);
   const next = nums[nums.indexOf(n) + 1];
-  if (error || !meta) return <p className="mx-auto max-w-3xl px-4 py-16 text-ink-3">অধ্যায়টি পাওয়া যায়নি।</p>;
+  if (error || !meta) return <p className="mx-auto max-w-3xl gutter py-16 text-ink-3">অধ্যায়টি পাওয়া যায়নি।</p>;
 
   return (
-    <div className="rise mx-auto max-w-3xl px-4 pt-6 sm:px-6">
-      <Link href={`/hadith/${c}/`} className="inline-flex items-center gap-1 text-[0.88rem] text-ink-3 hover:text-ink">
+    <div className="rise mx-auto max-w-3xl gutter pt-6 sm:px-6">
+      <Link href={`/hadith/${c}/`} className="inline-flex min-h-12 items-center gap-1 text-[0.95rem] text-ink-2 hover:text-ink">
         <IconBack size={16} /> {meta.bn}
       </Link>
       <header className="mt-5 mb-4 border-b border-rule pb-6">
@@ -139,7 +142,7 @@ export function MobileChapter() {
           {data.items.slice(0, shown).map((h) => (
             <HadithItem key={h.ref} collection={c} h={{ ...h, chapter: n }} />
           ))}
-          <nav className="mt-8 flex items-center justify-between gap-3">
+          <nav className="mt-8 flex flex-wrap items-center justify-between gap-3">
             {shown < data.items.length ? (
               <button type="button" className="btn btn-quiet" onClick={() => setShown((s) => s + PAGE)}>
                 আরও {bn(Math.min(PAGE, data.items.length - shown))}টি হাদিস
@@ -166,6 +169,8 @@ export function MobileHadith() {
   const r = q.get("r") ?? "";
   const meta = COLLECTION_BY_SLUG[c];
   const [state, setState] = useState<{ h: HadithData; prev?: string; next?: string; chapter: number } | "missing" | null>(null);
+  // the screen stays on while the hadith is read
+  useKeepAwake();
 
   useEffect(() => {
     setState(null);
@@ -197,21 +202,21 @@ export function MobileHadith() {
     };
   }, [c, r, meta]);
 
-  if (state === "missing" || !meta) return <p className="mx-auto max-w-3xl px-4 py-16 text-ink-3">হাদিসটি পাওয়া যায়নি।</p>;
+  if (state === "missing" || !meta) return <p className="mx-auto max-w-3xl gutter py-16 text-ink-3">হাদিসটি পাওয়া যায়নি।</p>;
   if (!state) return <div className="min-h-[60vh]" aria-busy />;
   const chapterName = NAMES[c]?.[String(state.chapter)];
   return (
-    <div className="rise mx-auto max-w-3xl px-4 pt-6 sm:px-6">
+    <div className="rise mx-auto max-w-3xl gutter pt-6 sm:px-6">
       <Link
         href={chapterName ? `${chapterHref(c, state.chapter)}#h-${encodeURIComponent(state.h.ref)}` : `/hadith/${c}/`}
-        className="inline-flex items-center gap-1 text-[0.88rem] text-ink-3 hover:text-ink"
+        className="inline-flex min-h-12 items-center gap-1 text-[0.95rem] text-ink-2 hover:text-ink"
       >
         <IconBack size={16} /> {chapterName ?? meta.bn}
       </Link>
       <div className="mt-6">
         <HadithItem collection={c} h={state.h} standalone />
       </div>
-      <nav className="mt-10 flex items-center justify-between gap-3 border-t border-rule pt-5" aria-label="হাদিস নেভিগেশন">
+      <nav className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-5" aria-label="হাদিস নেভিগেশন">
         {state.prev ? (
           <Link className="btn btn-quiet" href={hadithHref(c, state.prev)}>
             <IconBack size={16} /> {bnHadithNumber(state.prev)}
@@ -220,7 +225,7 @@ export function MobileHadith() {
           <span />
         )}
         {state.next && (
-          <Link className="btn btn-quiet" href={hadithHref(c, state.next)}>
+          <Link className="btn btn-quiet ml-auto" href={hadithHref(c, state.next)}>
             {bnHadithNumber(state.next)} <IconChevron size={16} />
           </Link>
         )}
@@ -235,7 +240,7 @@ export function JumpToNumber({ collection }: { collection: string }) {
   const [v, setV] = useState("");
   return (
     <form
-      className="mt-5 flex max-w-sm gap-2"
+      className="mt-5 flex max-w-sm flex-wrap gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         const ref = parseHadithNumber(v) ?? fromBnDigits(v.trim()).toLowerCase();
@@ -245,7 +250,7 @@ export function JumpToNumber({ collection }: { collection: string }) {
       <input
         value={v}
         onChange={(e) => setV(e.target.value)}
-        className="field"
+        className="field min-w-[min(12rem,100%)] flex-1"
         placeholder="হাদিস নম্বর, যেমন ৫২৭"
         inputMode={collection === "muslim" ? "text" : "numeric"}
         aria-label="হাদিস নম্বর"

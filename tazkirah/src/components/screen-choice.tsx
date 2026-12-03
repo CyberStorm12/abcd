@@ -15,9 +15,6 @@ export const SCREEN_CHOICES: { id: ScreenChoice; label: string }[] = [
   { id: "off", label: "বন্ধ" },
 ];
 
-/** A chip keeps its 36px look; its tap area reaches 44px, upward and downward only (as settings-parts.tsx). */
-const TALL = "relative after:absolute after:inset-x-0 after:-inset-y-1";
-
 export function ScreenChoiceChips({ app }: { app: Pick<AppState, "overlay" | "screen"> | null }) {
   const choice = screenChoice(app ?? {});
   return (
@@ -25,9 +22,9 @@ export function ScreenChoiceChips({ app }: { app: Pick<AppState, "overlay" | "sc
       <span id="screen-choice-l" className="font-medium text-ink">
         পুরো স্ক্রিন জুড়ে দেখান
       </span>
-      <div role="group" aria-labelledby="screen-choice-l" className="flex gap-2">
+      <div role="group" aria-labelledby="screen-choice-l" className="flex flex-wrap gap-2">
         {SCREEN_CHOICES.map((c) => (
-          <button key={c.id} type="button" aria-pressed={choice === c.id} onClick={() => setScreen(c.id)} className={`chip !min-h-9 ${TALL}`}>
+          <button key={c.id} type="button" aria-pressed={choice === c.id} onClick={() => setScreen(c.id)} className="chip">
             {c.label}
           </button>
         ))}
