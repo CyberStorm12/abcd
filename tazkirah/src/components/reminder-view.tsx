@@ -11,6 +11,7 @@ import { AyahTexts, DoneToday, EnglishToggleText, FastSehri, MarkPrayed, Passage
 import { PassageListen } from "./listen";
 import { Divider } from "./ornament";
 import { TONE_LABEL } from "@/lib/tone";
+import { AdhkarButton } from "./dua-links";
 
 /** A reminder link's `day` as the pages accept it (MarkPrayed checks that it is a real day, not one to come). */
 export const DAY_PARAM = /^\d{4}-\d{2}-\d{2}$/;
@@ -135,6 +136,13 @@ export function ReminderView({
         </footer>
         {passage.grade && ref.kind === "hadith" && <GradeDetails grades={passage.grade.by} collection={ref.collection} />}
       </div>
+
+      {/* the morning and evening dhikr's reminder: its page of the morning and evening amal (duas.tsx) */}
+      {deedId === "adhkar" && (
+        <div className="mt-10">
+          <AdhkarButton />
+        </div>
+      )}
 
       {deedId === "salah" && prayer && !test && (
         <div className="mt-10">

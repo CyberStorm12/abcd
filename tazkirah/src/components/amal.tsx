@@ -18,6 +18,8 @@ import { Credit } from "./credit";
 import { IconChevron } from "./icons";
 import { AreaExtras } from "./area-settings";
 import { UndoBar } from "./undo-bar";
+// setup, parent preset, backup: the status page's row and the backup (status-page.tsx, backup-ui.tsx)
+import { BackupCard } from "./backup-ui";
 
 const UpcomingReminders = dynamic(() => import("./app-notify-ui").then((m) => m.UpcomingReminders), { ssr: false });
 
@@ -144,6 +146,7 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
             ["#reading", "পড়ার সেটিংস"],
             ["#qada", "কাযা হিসাব"],
             ["#history", IS_APP ? "আগামী রিমাইন্ডার" : "পাঠানো রিমাইন্ডার"],
+            ["#backup", "ব্যাকআপ"],
           ].map(([h, l]) => (
             <a key={h} href={h} className="chip">
               {l}
@@ -153,6 +156,15 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
       </header>
 
       {notice && <p className="rounded-xl bg-green-wash px-4 py-3 text-[0.95rem] text-green">{notice}</p>}
+
+      {/* "সব ঠিক আছে কি না" (status-page.tsx): whether the reminders will come, at any time */}
+      <Link href="/status" className="leaf flex min-h-14 items-center justify-between gap-4 gutter py-4 !shadow-none hover:bg-paper-sunk/60">
+        <span>
+          <span className="block font-semibold text-ink">সব ঠিক আছে কি না</span>
+          <span className="block text-[0.95rem] text-ink-3">রিমাইন্ডার ঠিকমতো আসবে কি না, এক নজরে</span>
+        </span>
+        <IconChevron size={18} className="shrink-0 text-ink-3" />
+      </Link>
 
       <Section id="deeds" title="আমল" sub={costLine}>
         <PauseRow settings={s} sehriAlarm={IS_APP && alarmPrefs(app.alarm).sehri.on} />
@@ -263,6 +275,10 @@ export function Amal({ examples }: { examples: Record<"warning" | "virtue", Tone
         {IS_APP ? <UpcomingReminders /> : <Inbox id={app.id} tz={tz} />}
       </Section>
 
+      <Section id="backup" title="ব্যাকআপ">
+        <BackupCard />
+      </Section>
+
       <section className="space-y-4 border-t border-rule pt-8 pb-6 text-[0.95rem] text-ink-3">
         <Link href="/about" className="leaf flex min-h-14 items-center justify-between gap-4 gutter py-4 !shadow-none hover:bg-paper-sunk/60">
           <span>
@@ -369,7 +385,7 @@ function Inbox({ id, tz }: { id: string; tz?: string }) {
               <span className="block font-medium text-ink">{it.title}</span>
               <span className="text-[0.95rem] text-ink-3">{DEED_BY_ID[it.deed]?.title}</span>
             </span>
-            <span className="shrink-0 text-[0.95rem] text-ink-3">{sentAt(new Date(it.at), tz)}</span>
+            <span className="max-w-full text-[0.95rem] text-ink-3">{sentAt(new Date(it.at), tz)}</span>
           </Link>
         </li>
       ))}

@@ -5,7 +5,8 @@ import { deliveryState, firstReminders, firstRemindersHeading } from "@/lib/deli
 import { reminderTitle } from "@/lib/message";
 import { bnClock } from "@/lib/bn";
 import { ymdIn, ymdKey } from "@/lib/time";
-import { COUNTED, barPosition, openingStep, stepDone, type Step } from "@/components/onboarding";
+import { COUNTED, FIRST_DEEDS, STEP_KEYS, barPosition, openingStep, stepDone, stepOf, withFirstDeeds } from "@/lib/setup-steps";
+import { DEED_BY_ID } from "@/content/deeds";
 
 const dhaka = { lat: 23.8103, lng: 90.4125, label: "ঢাকা", tz: "Asia/Dhaka" };
 const madrid = { lat: 40.4168, lng: -3.7038, label: "Madrid", tz: "Europe/Madrid" };
@@ -111,49 +112,62 @@ test("no place: nothing to list, and the line says so", () => {
 });
 
 /* ───────────── the setup's steps ───────────── */
-const APP_STEPS: Pick<Step, "key" | "label">[] = [
-  { key: "welcome" },
-  { key: "deeds", label: "আমল" },
-  { key: "tone", label: "রিমাইন্ডারের ধরন" },
-  { key: "place", label: "এলাকা" },
-  { key: "channels", label: "নোটিফিকেশন" },
-  { key: "screen", label: "পুরো স্ক্রিন" },
-  { key: "audio", label: "অডিও" },
-  { key: "done" },
-];
-
-test("the step count leaves out the welcome and the closing summary", () => {
-  // this runs as the web build: four steps, numbered 1/4 to 4/4
-  assert.deepEqual(
-    COUNTED.map((x) => x.key),
-    ["deeds", "tone", "place", "channels"],
-  );
-  // the app: six, as the welcome says, and the summary fills the bar
-  assert.equal(barPosition(APP_STEPS, "deeds"), 0);
-  assert.equal(barPosition(APP_STEPS, "screen"), 4);
-  assert.equal(barPosition(APP_STEPS, "audio"), 5);
-  assert.equal(barPosition(APP_STEPS, "done"), 5);
-  assert.equal(APP_STEPS.filter((x) => x.label).length, 6);
+test("three screens are counted, and the status page after them fills the bar", () => {
+  assert.deepEqual([...COUNTED], ["place", "deeds", "delivery"]);
+  assert.deepEqual([...STEP_KEYS], ["place", "deeds", "delivery", "done"]);
+  assert.equal(barPosition("place"), 0);
+  assert.equal(barPosition("deeds"), 1);
+  assert.equal(barPosition("delivery"), 2);
+  assert.equal(barPosition("done"), 2);
 });
 
-test("the setup opens where it was left, never past a missing choice", () => {
+test("a step kept by the setup of eight steps opens the screen that holds it now", () => {
+  assert.equal(stepOf("welcome"), "place");
+  assert.equal(stepOf("place"), "place");
+  assert.equal(stepOf("deeds"), "deeds");
+  assert.equal(stepOf("tone"), "deeds");
+  for (const k of ["channels", "screen", "audio", "delivery"]) assert.equal(stepOf(k), "delivery", k);
+  assert.equal(stepOf("done"), "done");
+  assert.equal(stepOf("nonsense"), null);
+  assert.equal(stepOf(null), null);
+});
+
+test("the setup opens where it was left or asked, never past a missing choice", () => {
   const ready = settings();
   const noDeeds = settings({ deeds: [] });
   const noPlace = settings({ place: null });
-  // a first run: the welcome, or the step kept for the session
-  assert.equal(openingStep(APP_STEPS, null, 0, ready), 0);
-  assert.equal(openingStep(APP_STEPS, "screen", 0, ready), 5);
-  assert.equal(openingStep(APP_STEPS, "audio", 0, ready), 6);
-  assert.equal(openingStep(APP_STEPS, "done", 0, ready), 7);
-  // a step kept from another build, or nonsense: the start
-  assert.equal(openingStep(APP_STEPS, "nonsense", 0, ready), 0);
-  // a re-run starts after the welcome
-  assert.equal(openingStep(APP_STEPS, null, 1, ready), 1);
-  assert.equal(openingStep(APP_STEPS, "welcome", 1, ready), 1);
-  // choices undone meanwhile: back to them
-  assert.equal(openingStep(APP_STEPS, "done", 0, noDeeds), 1);
-  assert.equal(openingStep(APP_STEPS, "channels", 0, noPlace), 3);
-  assert.equal(openingStep(APP_STEPS, "deeds", 0, noPlace), 1);
-  assert.equal(openingStep(APP_STEPS, null, 0, noDeeds), 0, "the welcome comes before the deeds");
-  assert.ok(stepDone("tone", noDeeds) && !stepDone("deeds", noDeeds) && !stepDone("place", noPlace));
+  const nothing = settings({ place: null, deeds: [] });
+  // a first run or a re-run: the first screen
+  assert.equal(openingStep(null, ready), 0);
+  // the screen kept for the session or asked for (/start?step=…), an old step's included
+  assert.equal(openingStep("deeds", ready), 1);
+  assert.equal(openingStep("tone", ready), 1);
+  assert.equal(openingStep("delivery", ready), 2);
+  assert.equal(openingStep("audio", ready), 2);
+  assert.equal(openingStep("done", ready), 3);
+  assert.equal(openingStep("nonsense", ready), 0);
+  // choices undone meanwhile: back to the first of them
+  assert.equal(openingStep("done", noDeeds), 1);
+  assert.equal(openingStep("done", noPlace), 0);
+  assert.equal(openingStep("delivery", nothing), 0);
+  assert.equal(openingStep("deeds", noPlace), 0);
+  assert.equal(openingStep("place", noDeeds), 0, "a screen before the missing choice opens as asked");
+  // only the place and at least one deed are required; the delivery can be left for later
+  assert.ok(stepDone("delivery", nothing) && stepDone("done", nothing));
+  assert.ok(!stepDone("deeds", noDeeds) && !stepDone("place", noPlace) && stepDone("place", noDeeds));
+});
+
+test("a first setup starts with the prayers chosen, never over a choice made", () => {
+  const empty = settings({ deeds: [] });
+  const s = withFirstDeeds(empty);
+  assert.deepEqual(s.deeds, ["salah", "jumuah", "ramadan"]);
+  assert.ok(FIRST_DEEDS.every((id) => DEED_BY_ID[id]), "each is a deed of the catalogue");
+  assert.deepEqual(empty.deeds, [], "the settings given are left as they were");
+  const mine = settings({ deeds: ["quran"] });
+  assert.equal(withFirstDeeds(mine), mine, "deeds already chosen stay as they are");
+  // with them the second screen can be passed at once; the first still needs a place
+  const fresh = withFirstDeeds(settings({ deeds: [], place: null }));
+  assert.ok(stepDone("deeds", fresh));
+  assert.ok(!stepDone("place", fresh));
+  assert.equal(openingStep("done", fresh), 0);
 });

@@ -9,6 +9,8 @@ import { SETUP_VERSION } from "./setup";
 import type { Pause } from "./settings";
 import { addDays, parseYmd, ymdKey } from "./time";
 import { madeUp, qadaOf } from "./qada";
+// who the phone is set up for
+import { applyForWhom, type ForWhom, type PresetWas } from "./for-whom";
 
 /**
  * Device-local state. The profile id is a random UUID that acts as the key for
@@ -67,6 +69,12 @@ export type AppState = {
   /** How the reader's player goes on: each ayah's repeats, the meaning after it and its speed, and what comes at the end. */
   listen?: { repeat?: number; after?: string; meaning?: boolean; rate?: number };
   /* ── end of listening ── */
+  /* ── who the phone is set up for (for-whom.ts; read through forWhomOf and presetWasOf) ── */
+  /** The setup's "কার জন্য": the person themself, or a parent or another older person (a preset); missing: "self". */
+  forWhom?: ForWhom;
+  /** What the parent preset replaced, put back when "নিজের জন্য" is chosen again. */
+  presetWas?: PresetWas;
+  /* ── end of who the phone is set up for ── */
   /** One-time changes already made to state an older version saved (see migrate). */
   migrated?: number;
 };
@@ -123,8 +131,7 @@ function load(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as AppState;
-      const loaded: AppState = { ...fresh(), migrated: 0, ...parsed, settings: { ...DEFAULT_SETTINGS, ...parsed.settings } };
+      const loaded = filled(JSON.parse(raw) as AppState);
       const s = migrate(loaded);
       if (s !== loaded) {
         persist(s);
@@ -139,6 +146,15 @@ function load(): AppState {
   const s = fresh();
   persist(s);
   return s;
+}
+
+/**
+ * A saved state with what it lacks filled in, as a new one has it (the settings from DEFAULT_SETTINGS); one
+ * saved before the migrations counts as not migrated. Not yet migrated: load, and a restored backup
+ * (backup.ts), run migrate after it.
+ */
+export function filled(parsed: Partial<AppState>): AppState {
+  return { ...fresh(), migrated: 0, ...parsed, settings: { ...DEFAULT_SETTINGS, ...parsed.settings } };
 }
 
 /**
@@ -367,4 +383,11 @@ export function setReciter(id: string) {
 /** Changes how the reader's player goes on (listen-plan.ts ListenPrefs); never synced. */
 export function setListen(patch: NonNullable<AppState["listen"]>) {
   update((s) => ({ ...s, listen: { ...(s.listen && typeof s.listen === "object" ? s.listen : {}), ...patch } }));
+}
+
+/* ───────────── who the phone is set up for ───────────── */
+
+/** "নিজের জন্য" or "মা-বাবার জন্য" (for-whom.ts): the preset applied or put back, and the reminders arranged again. */
+export function setForWhom(who: ForWhom) {
+  update((s) => applyForWhom(s, who, IS_APP), { sync: true });
 }

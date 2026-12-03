@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android's own backup and phone-to-phone transfer on Android 12 and later (backup_rules.xml before): the same
+  as there. Everything but the downloaded recitations (files/recitation) and the WebView's caches, so the
+  app's state in the WebView's local storage and the reminders' shared preferences come back on a new phone.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="recitation" />
+        <exclude domain="root" path="app_webview/Default/GPUCache" />
+        <exclude domain="root" path="app_webview/Default/Code Cache" />
+        <exclude domain="root" path="app_webview/Default/Service Worker" />
+        <exclude domain="root" path="app_webview/Default/blob_storage" />
+        <exclude domain="root" path="app_webview/BrowserMetrics" />
+        <exclude domain="root" path="app_webview/GPUCache" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="recitation" />
+        <exclude domain="root" path="app_webview/Default/GPUCache" />
+        <exclude domain="root" path="app_webview/Default/Code Cache" />
+        <exclude domain="root" path="app_webview/Default/Service Worker" />
+        <exclude domain="root" path="app_webview/Default/blob_storage" />
+        <exclude domain="root" path="app_webview/BrowserMetrics" />
+        <exclude domain="root" path="app_webview/GPUCache" />
+    </device-transfer>
+</data-extraction-rules>

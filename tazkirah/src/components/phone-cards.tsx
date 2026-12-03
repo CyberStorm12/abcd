@@ -405,7 +405,7 @@ export function PhoneHealth({ setup = false }: { setup?: boolean }) {
  * optimisation list — numbered steps when both, each saying what to do there before it opens. The maker's
  * page opened is remembered (AppState.makerOpened): the app can't read that setting (phone-health.ts mayStop).
  */
-function KeepRunning({ h }: { h: Health }) {
+export function KeepRunning({ h }: { h: Health }) {
   const [hint, setHint] = useState<string | null>(null);
   const maker = h.maker !== "other" ? MAKER_STEPS[h.maker] : null;
   // the steps say what to do on each page; a hint only when neither opened, or only the app's info page did

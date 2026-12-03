@@ -75,7 +75,7 @@ test("a test that didn't go says why, and never asks for a permission itself", (
   const no = (reason: "permission" | "no-deeds" | "error") => ({ sent: false, overlay: false, recite: false, reason });
   assert.match(reasonNote("no-deeds"), /আমল বেছে নিন/);
   assert.match(reasonNote("permission"), /নোটিফিকেশন চালু করুন/);
-  assert.match(reasonNote("permission", true), /আগের ধাপে/);
+  assert.match(reasonNote("permission", true), /উপরে নোটিফিকেশন চালু করুন/);
   assert.match(reasonNote("error"), /আবার চেষ্টা/);
   assert.equal(sampleNote(no("permission"), { overlay: true, fullScreen: true }), reasonNote("permission"));
   assert.equal(listenNote(no("no-deeds"), true), reasonNote("no-deeds", true));

@@ -536,7 +536,8 @@ export function PlacePicker({ settings, full = false }: { settings: Settings; fu
             <IconPin size={18} className="text-green" /> {settings.place.label}
           </p>
           {preview && (
-            <dl className="mt-3 grid grid-cols-5 gap-1 text-center">
+            // five columns while they fit; with a large font fewer, in rows, so the names don't run into each other
+            <dl className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-x-1 gap-y-3 text-center">
               {preview.map(({ p, time }) => (
                 <div key={p}>
                   <dt className="text-[0.95rem] text-ink-3">{PRAYER_BN[p]}</dt>
@@ -632,9 +633,9 @@ function PlaceChips({ places, current, choose }: { places: PlaceOption[]; curren
 /* ───────────────────────────── delivery ───────────────────────────── */
 const AppNotifications = dynamic(() => import("./app-notify-ui"), { ssr: false });
 
-/** Where reminders arrive. In the app, `fullScreen={false}` leaves out the full-screen card (the setup gives it a step of its own). */
-export function Channels({ app, fullScreen = true }: { app: AppState; fullScreen?: boolean }) {
-  if (IS_APP) return <AppNotifications fullScreen={fullScreen} />;
+/** Where reminders arrive. In the app, `setup`: the setup's screen, without the alarms and the jamaat silence (app-notify-ui.tsx). */
+export function Channels({ app, setup = false }: { app: AppState; setup?: boolean }) {
+  if (IS_APP) return <AppNotifications setup={setup} />;
   return <WebChannels app={app} />;
 }
 

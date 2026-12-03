@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isReminderPath, landing } from "@/components/app-shell";
+import { isActive, isReminderPath, landing } from "@/components/app-shell";
 
 test("reminder pages are recognised with or without the trailing slash and query", () => {
   for (const p of ["/r", "/r/", "/r/?d=salah&ref=muslim%3A82a&p=asr", "/r?d=salah&ref=q%3A2%3A3", "/r/?d=salah&ref=x&test=1"]) {
@@ -34,4 +34,22 @@ test("a page a WebView reload left is reopened, unless the setup gate keeps it s
 
 test("once the setup is done nothing is redirected", () => {
   for (const p of ["/", "/start/", "/r/", "/quran/2/", "/amal/"]) assert.equal(landing(p, null, false), null, p);
+});
+
+test("the tab bar: the dua pages under আজ (opened from the home), the status page under আমল", () => {
+  const tab = (path: string) => ["/", "/quran", "/hadith", "/search", "/amal"].filter((h) => isActive(path, h));
+  assert.deepEqual(tab("/"), ["/"]);
+  assert.deepEqual(tab("/r/"), ["/"]);
+  assert.deepEqual(tab("/ramadan/"), ["/"]);
+  assert.deepEqual(tab("/dua/"), ["/"]);
+  assert.deepEqual(tab("/dua/quran/"), ["/"]);
+  assert.deepEqual(tab("/adhkar"), ["/"]);
+  assert.deepEqual(tab("/status/"), ["/amal"]);
+  assert.deepEqual(tab("/amal/"), ["/amal"]);
+  assert.deepEqual(tab("/quran/2/"), ["/quran"]);
+  assert.deepEqual(tab("/hadith/bukhari/"), ["/hadith"]);
+  assert.deepEqual(tab("/search/"), ["/search"]);
+  // the setup and the about page are no tab's
+  assert.deepEqual(tab("/start/"), []);
+  assert.deepEqual(tab("/about/"), []);
 });

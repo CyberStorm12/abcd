@@ -16,8 +16,15 @@ const TABS = [
   { href: "/amal", label: "আমল", Icon: IconAmal },
 ];
 
-function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" || pathname.startsWith("/r") : pathname.startsWith(href);
+/**
+ * Whether a tab is the page's own: আজ also for a reminder's page and the pages opened from the home (রমজান,
+ * দোয়া ও যিকির with কুরআনের দোয়া, সকাল-সন্ধ্যার আমল), আমল also for "সব ঠিক আছে কি না" (/status), opened from it.
+ */
+export function isActive(pathname: string, href: string) {
+  const at = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
+  if (href === "/") return pathname === "/" || isReminderPath(pathname) || at("/ramadan") || at("/dua") || at("/adhkar");
+  if (href === "/amal") return at("/amal") || at("/status");
+  return pathname.startsWith(href);
 }
 
 /** A reminder's page: open even while the Android app's setup is still to be done. */

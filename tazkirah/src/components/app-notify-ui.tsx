@@ -81,10 +81,10 @@ export function notifyStatus(c: CardState, _tz?: string): { state: "loading" | "
     : { state: "on", text: `চালু আছে, তবে সামনের ${bn(DAYS_AHEAD)} দিনে বেছে নেওয়া আমলের কোনো রিমাইন্ডার নেই।` };
 }
 
-/** Why a test didn't go (sendTest's reason). In the setup, the notification permission is the step before. */
+/** Why a test didn't go (sendTest's reason). In the setup, the notification card is at the top of the same screen. */
 export function reasonNote(reason: TestResult["reason"], setup = false): string {
   if (reason === "no-deeds") return "আগে অন্তত একটি আমল বেছে নিন।";
-  if (reason === "permission") return setup ? "আগের ধাপে নোটিফিকেশন চালু করুন, তারপর দেখুন।" : "আগে নোটিফিকেশন চালু করুন।";
+  if (reason === "permission") return setup ? "উপরে নোটিফিকেশন চালু করুন, তারপর দেখুন।" : "আগে নোটিফিকেশন চালু করুন।";
   return "পাঠানো যায়নি, আবার চেষ্টা করুন।";
 }
 
@@ -107,25 +107,12 @@ export function listenNote(r: TestResult, setup = false): string {
     : `${bn(TEST_SECONDS)} সেকেন্ড পরে একটি রিমাইন্ডার আসবে; এর কোনো অডিও চালু নেই।`;
 }
 
-/** Whether the phone shows the reminders (null until known), read again on coming back to the app. */
-function useNotificationsOn(): boolean | null {
-  const [on, setOn] = useState<boolean | null>(null);
-  useEffect(() => {
-    const check = () =>
-      void permissionState().then(
-        (p) => setOn(p.display === "granted"),
-        () => setOn(false),
-      );
-    check();
-    const onVisible = () => document.visibilityState === "visible" && check();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, []);
-  return on;
-}
-
-/** Notification setup inside the Android app (replaces web push + email). `fullScreen={false}`: only the permission (the setup's step). */
-export default function AppNotifications({ fullScreen = true }: { fullScreen?: boolean }) {
+/**
+ * Notification setup inside the Android app (replaces web push + email). `setup`: the setup's screen "how the
+ * reminders come": the permission, the full screen, the audio and the sample, and what the phone may stop;
+ * the alarms and the jamaat silence are left to the settings.
+ */
+export default function AppNotifications({ setup = false }: { setup?: boolean }) {
   const app = useAppState();
   const [perm, setPerm] = useState<Perm | null>(null);
   const [held, setHeld] = useState<Held | null>(null);
@@ -270,12 +257,12 @@ export default function AppNotifications({ fullScreen = true }: { fullScreen?: b
         </div>
       )}
 
-      {fullScreen && <PhoneHealth />}
-      {fullScreen && perm && <FullScreenReminders notifications={granted} />}
-      {fullScreen && perm && <ReminderAudio notifications={granted} />}
-      {fullScreen && granted && <SampleReminder />}
-      {fullScreen && perm && <AlarmCard notifications={granted} />}
-      {fullScreen && perm && <QuietCard />}
+      <PhoneHealth />
+      {perm && <FullScreenReminders notifications={granted} setup={setup} />}
+      {perm && <ReminderAudio notifications={granted} setup={setup} />}
+      {granted && <SampleReminder setup={setup} />}
+      {!setup && perm && <AlarmCard notifications={granted} />}
+      {!setup && perm && <QuietCard />}
     </div>
   );
 }
@@ -308,29 +295,6 @@ function SampleReminder({ setup = false }: { setup?: boolean }) {
       )}
     </div>
   );
-}
-
-/**
- * The setup's full-screen step: the same card, under the step's own heading, then the sample.
- * `audio={false}` when the setup gives the audio a step of its own (AudioSetup).
- */
-export function FullScreenSetup({ audio = true }: { audio?: boolean }) {
-  const granted = useNotificationsOn();
-  if (granted === null) return null;
-  return (
-    <div className="space-y-4">
-      <FullScreenReminders notifications={granted} heading={false} setup />
-      {audio && <ReminderAudio notifications={granted} setup />}
-      {granted && <SampleReminder setup />}
-    </div>
-  );
-}
-
-/** A setup step of its own for the reminders' audio, under the step's heading. */
-export function AudioSetup() {
-  const granted = useNotificationsOn();
-  if (granted === null) return null;
-  return <ReminderAudio notifications={granted} heading={false} setup />;
 }
 
 /**
@@ -528,7 +492,7 @@ function FullScreenReminders({ notifications, heading = true, setup = false }: {
       {on && (
         <div className="mt-3 space-y-3 border-t border-rule pt-4 text-[0.95rem] leading-6">
           {!notifications && (
-            <p className="text-madder">নোটিফিকেশন চালু না থাকলে পুরো স্ক্রিনেও কোনো রিমাইন্ডার আসবে না।{setup ? " আগের ধাপে চালু করে নিন।" : ""}</p>
+            <p className="text-madder">নোটিফিকেশন চালু না থাকলে পুরো স্ক্রিনেও কোনো রিমাইন্ডার আসবে না।{setup ? " উপরে চালু করে নিন।" : ""}</p>
           )}
           <ul className="space-y-3">
             <li className="flex items-start gap-2.5">
@@ -661,7 +625,8 @@ export function UpcomingReminders() {
               <span className="block font-medium text-ink">{it.title}</span>
               <span className="line-clamp-1 text-[0.95rem] text-ink-3">{it.body}</span>
             </span>
-            <span className="shrink-0 text-[0.95rem] text-ink-3">{whenBn(it.at, tz)}</span>
+            {/* not shrink-0: with a large font the date wraps on its own line instead of running off the screen */}
+            <span className="max-w-full text-[0.95rem] text-ink-3">{whenBn(it.at, tz)}</span>
           </Link>
         </li>
       ))}

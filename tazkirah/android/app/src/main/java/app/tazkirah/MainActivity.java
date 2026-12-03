@@ -30,6 +30,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ReminderOverlayPlugin.class);
         registerPlugin(RecitationPlugin.class);
         registerPlugin(PhoneCarePlugin.class);
+        // the backup file: saved and opened through Android's own pages (src/lib/backup-io.ts)
+        registerPlugin(BackupPlugin.class);
         super.onCreate(savedInstanceState);
         paintBehindPage();
         paintBars();

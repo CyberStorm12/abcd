@@ -54,6 +54,12 @@ const APP_SLOTS: Record<string, Slot> = {
   },
   // the paused days the week strip greys go with the pause (Settings.pause)
   pauses: own("pauses"),
+  // "কার জন্য" and what its preset replaced are one setting (for-whom.ts): undone with the preset's own changes
+  forWhom: {
+    read: (s) => ({ forWhom: s.forWhom, presetWas: s.presetWas }),
+    write: (s, v) => ({ ...s, ...(v as Pick<AppState, "forWhom" | "presetWas">) }),
+    server: false,
+  },
 };
 
 /** The slots of two states: each Settings key either has, then the app's own. */

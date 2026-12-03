@@ -191,11 +191,12 @@ function RamadanNights({ settings }: { settings: Settings }) {
   return (
     <div className="space-y-3 bg-green-wash/55 gutter pb-3.5">
       <label className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <span className="text-[0.95rem] text-ink-2">সাহরির রিমাইন্ডার</span>
-        <select className="field !w-auto !py-1" value={lead} onChange={(e) => updateSettings({ sehriLead: Number(e.target.value) })}>
+        {/* the words of the choice kept short: at a large font the whole line didn't fit the screen's width */}
+        <span className="text-[0.95rem] text-ink-2">সাহরি শেষ হওয়ার কত আগে মনে করাবো?</span>
+        <select className="field !w-auto max-w-full !py-1" value={lead} onChange={(e) => updateSettings({ sehriLead: Number(e.target.value) })}>
           {leads.map((n) => (
             <option key={n} value={n}>
-              সাহরি শেষ হওয়ার {bn(n)} মিনিট আগে
+              {bn(n)} মিনিট আগে
             </option>
           ))}
         </select>

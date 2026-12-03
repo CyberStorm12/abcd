@@ -77,6 +77,34 @@ public class PhoneCarePlugin extends Plugin {
         });
     }
 
+    /**
+     * One buzz of the phone, `ms` long (1–1000): the dua counter's (src/components/duas.tsx, lib/duas.ts
+     * counterBuzz), short at each 33, longer at a step's end, longest at the card's own count. Nothing on a phone
+     * without a vibrator, and never an error: the count on the screen is enough.
+     */
+    @PluginMethod
+    @SuppressWarnings("deprecation")
+    public void vibrate(PluginCall call) {
+        Integer asked = call.getInt("ms", 60);
+        long ms = Math.max(1, Math.min(1000, asked == null ? 60 : asked));
+        try {
+            android.os.Vibrator v;
+            if (Build.VERSION.SDK_INT >= 31) {
+                android.os.VibratorManager manager = (android.os.VibratorManager) getContext().getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                v = manager == null ? null : manager.getDefaultVibrator();
+            } else {
+                v = (android.os.Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (v != null && v.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                else v.vibrate(ms);
+            }
+        } catch (RuntimeException ignored) {
+            // no buzz
+        }
+        call.resolve();
+    }
+
     /** Whether the app has Do Not Disturb access. */
     @PluginMethod
     public void quietAccess(PluginCall call) {

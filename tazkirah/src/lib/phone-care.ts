@@ -36,6 +36,8 @@ interface PhoneCarePlugin {
   openAlarmSettings(): Promise<Opened>;
   /** The app's window keeps the screen on, or lets it turn off (keep-awake.ts). */
   keepScreenOn(options: { on: boolean }): Promise<void>;
+  /** One buzz, `ms` long (1–1000): the dua counter's. Nothing on a phone without a vibrator. */
+  vibrate(options: { ms: number }): Promise<void>;
 }
 
 const PhoneCare = registerPlugin<PhoneCarePlugin>("PhoneCare");
@@ -96,3 +98,6 @@ export const openDndAccess = () => opening(PhoneCare.openQuietAccess());
 
 /** The screen kept on (or not) while a reading page is open; nothing outside the app or on failure. */
 export const keepScreenOn = (on: boolean) => PhoneCare.keepScreenOn({ on }).catch(() => {});
+
+/** The dua counter's buzz (duas.tsx); nothing outside the app, or from an app without it. */
+export const vibrate = (ms: number) => PhoneCare.vibrate({ ms }).catch(() => {});

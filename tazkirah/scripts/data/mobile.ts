@@ -12,6 +12,8 @@
  *                                 (Bengali, English, normalised Arabic)
  *   search/hadith/index.json      the collections with a file for each script, in collection order
  *   library.json                  the verified reminder library
+ *   duas.json                     the dua pages (দোয়া ও যিকির, সকাল-সন্ধ্যার আমল, কুরআনের দোয়া), from
+ *                                 src/content/generated/duas.json (scripts/data/duas.ts)
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -167,5 +169,8 @@ write("search/hadith/index.json", searchIndex);
 
 // ── reminder library ──
 write("library.json", readFileSync(path.resolve("src/content/generated/library.json"), "utf8"));
+
+// ── the dua pages (re-serialised without the indentation) ──
+write("duas.json", JSON.parse(readFileSync(path.resolve("src/content/generated/duas.json"), "utf8")));
 
 console.log(`Wrote ${files} files: ${(bytes / 1e6).toFixed(1)} MB of JSON, ${(packed / 1e6).toFixed(1)} MB gzipped → ${path.relative(process.cwd(), OUT)}`);

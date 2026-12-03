@@ -29,6 +29,7 @@ import { RamadanCard } from "./ramadan";
 import { QadaHome } from "./qada";
 import { ReadLink } from "./quran-reader";
 import { isAyah } from "./quran-index";
+import { DUA_HREF, HomeDuaRows } from "./dua-links";
 
 type Daily = { deedTitle: string; passage: LibraryPassage; citation: string; href: string } | null;
 type Epigraph = { ar: string; bn: string; citation: string; href: string };
@@ -137,6 +138,9 @@ function Welcome({ daily, epigraph }: { daily: Daily; epigraph: Epigraph | null 
           </Link>
           <Link href="/quran" className="btn btn-quiet">
             কুরআন পড়ুন
+          </Link>
+          <Link href={DUA_HREF} className="btn btn-quiet">
+            দোয়া ও যিকির
           </Link>
         </div>
       </section>
@@ -343,6 +347,9 @@ function Dashboard({ app, daily, library }: { app: AppState; daily: Daily; libra
           <IconChevron size={18} className="shrink-0 text-ink-3" />
         </ReadLink>
       )}
+
+      {/* দোয়া ও যিকির, and the morning and evening amal at those times by the clock (dua-links.tsx) */}
+      <HomeDuaRows now={now} tz={tz} />
 
       {sun && <SunMoments sun={sun} tz={tz} />}
 
