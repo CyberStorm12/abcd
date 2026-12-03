@@ -6,7 +6,7 @@ import type { LibraryPassage } from "@/content/library-types";
 import { DEED_BY_ID, type PrayerName } from "@/content/deeds";
 import { SURAH_NAMES_BN, AYAH_COUNTS } from "@/content/surah-names";
 import { pausedOn, setPause, toggleDone, toggleTrack, useAppState, type AppState } from "@/lib/store";
-import { dayTimes, timeSettings, type DayTimes } from "@/lib/prayer";
+import { dayTimes, prayerDayOf, timeSettings, type DayTimes } from "@/lib/prayer";
 import { addDays, parseYmd, weekday, ymdIn, ymdKey, type YMD } from "@/lib/time";
 import { gregorianLabel, hijriLabel, hijriOf } from "@/lib/hijri";
 import { banglaDate, banglaLabel, showsBanglaDate } from "@/lib/bangla-date";
@@ -59,11 +59,8 @@ export { deliveryState };
 // the day's reminders (lib/home.ts); kept importable from here too
 export { todaysReminders };
 
-/** The prayer-day: until today's Fajr, the prayers are still last night's (Isha's time lasts until Fajr). */
-export function prayerDayOf(settings: Settings, now: Date): YMD {
-  const today = ymdIn(now, settings.place?.tz ?? deviceZone());
-  return settings.place && now < timesOf(settings, today).fajr ? addDays(today, -1) : today;
-}
+// the prayer-day (lib/prayer.ts): until today's Fajr, the prayers are still last night's; kept importable from here too
+export { prayerDayOf };
 
 /** The home's quote of a passage: an ayah's whole meaning in the chosen translation (under its whole Arabic); a hadith's marked excerpt. */
 export function dailyQuote(p: LibraryPassage, translation: Translation): string {

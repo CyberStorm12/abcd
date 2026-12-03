@@ -3,6 +3,7 @@
  * setPause sets it). Neutral: no reason is asked, named or implied.
  */
 import type { Pause, Settings } from "./settings";
+import type { PausedDays } from "./store";
 import { bn } from "./bn";
 import { addDays, parseYmd, ymdIn, ymdKey } from "./time";
 
@@ -38,4 +39,15 @@ export const PAUSE_SCOPE_BN: Record<Pause["scope"], string> = { salah: "শু�
 /** The home's line: "বিরতি চলছে — ৭ ডিসেম্বর পর্যন্ত", with "(শুধু নামাজের)" when the other reminders still come. */
 export function pauseLine(p: Pause): string {
   return `বিরতি চলছে${p.scope === "salah" ? ` (${PAUSE_SCOPE_BN.salah})` : ""} — ${dayMonthBn(p.until)} পর্যন্ত`;
+}
+
+/**
+ * Whether reminders were paused on `day`, either scope (the week strip's, and the automatic qada count's: it
+ * adds nothing for such a day): the days noted (AppState.pauses), and today while a pause goes on. Re-exported
+ * by store.ts, where it was first.
+ */
+export function pausedOn(s: { pauses?: PausedDays[]; settings: Pick<Settings, "pause"> }, day: string, today: string): boolean {
+  if ((Array.isArray(s.pauses) ? s.pauses : []).some((p) => p.from <= day && day <= p.until)) return true;
+  const p = s.settings.pause;
+  return day === today && Boolean(p && today <= p.until);
 }

@@ -1,7 +1,7 @@
 import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PolarCircleResolution, PrayerTimes, Rounding } from "adhan";
 import type { PrayerName } from "@/content/deeds";
 import type { MethodId, Place, Settings, TimeKey } from "./settings";
-import { adhanDate, addDays, ymdKey, type YMD } from "./time";
+import { adhanDate, addDays, ymdIn, ymdKey, type YMD } from "./time";
 import { hijriOfDay } from "./hijri";
 import { districtOf, type District } from "./district";
 
@@ -275,4 +275,15 @@ export function prayerEnds(s: TimeSettings, ymd: YMD, t: DayTimes = dayTimes(s, 
 
 export function previousDayTimes(s: TimeSettings, ymd: YMD) {
   return dayTimes(s, addDays(ymd, -1));
+}
+
+/**
+ * The prayer day at `now`, as the home's prayer card shows it: until today's Fajr the prayers are still last
+ * night's (Isha's time lasts until Fajr), so before it, yesterday. Without a place, the calendar day in the
+ * device's zone. The automatic qada count (qada-auto.ts) closes a prayer day at the same Fajr.
+ */
+export function prayerDayOf(settings: Pick<Settings, "place" | "method" | "madhab" | "hijriAdjust" | "adjust" | "timeSource">, now: Date): YMD {
+  const place = settings.place;
+  const today = ymdIn(now, place?.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+  return place && now < dayTimes(timeSettings(settings, place), today).fajr ? addDays(today, -1) : today;
 }

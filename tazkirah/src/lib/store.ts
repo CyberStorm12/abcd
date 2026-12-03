@@ -48,6 +48,11 @@ export type AppState = {
   pauses?: PausedDays[];
   /** The private make-up (qada) counter (qada.ts): on this device only, never sent anywhere. */
   qada?: Qada;
+  /**
+   * The prayer days the app was in front on, while the automatic qada count runs (qada-auto.ts; the last 40):
+   * a day over that isn't here is asked about, never counted by itself. This device's own: not in the backup.
+   */
+  openedDays?: string[];
   /* ── end of reminder control ── */
   /* ── alarm and sound (Android app; read through wake-plan.ts alarmPrefs and quiet-plan.ts quietPrefs, which fill in what is missing) ── */
   /** The Fajr and sehri alarms; missing parts are off. */
@@ -94,13 +99,31 @@ export type PausedDays = { from: string; until: string };
 export type QadaKind = PrayerName | "fast";
 export type Qada = {
   on: boolean;
-  /** what is left of each, as the user typed it and changed it by their own taps; never worked out by the app */
+  /**
+   * what is left of each: as the user typed it, changed by their own taps, and (with `auto`) one more for each
+   * prayer left unticked once its day is over (qada-auto.ts); the fasts only ever by the user
+   */
   left: Partial<Record<QadaKind, number>>;
   /** made up per day by "+১ আদায় করেছি", prayers and fasts apart: the pace for the estimate (only recent days are kept) */
   log: Record<string, { salah?: number; fast?: number }>;
   /** show when, at that pace, the rest would be made up */
   estimate: boolean;
+  /* ── the automatic count (qada-auto.ts); a state saved before it has none of these: qadaOf fills them ── */
+  /** "টিক না দেওয়া নামাজ নিজে থেকে যোগ হবে": on when the counter is turned on, until turned off */
+  auto?: boolean;
+  /** when the automatic count began (epoch ms): no prayer whose time began earlier is ever added; null: never */
+  since?: number | null;
+  /** the last prayer day settled ("YYYY-MM-DD"): no day up to it is looked at again; null: none yet */
+  settled?: string | null;
+  /** the prayers added by themselves, by prayer day (the last QADA_ADDED_DAYS): the list to review and take back */
+  added?: Record<string, PrayerName[]>;
+  /** days over that the app was never opened on, waiting for the one question; asked once, either answer settles them */
+  pending?: QadaRun[];
 };
+/** Days in a row (both dates inclusive) and the prayers each of them would add: all five when `prayers` is left out. */
+export type QadaRun = { from: string; until: string; prayers?: PrayerName[] };
+/** The counter as qadaOf reads it: every part there. */
+export type QadaState = Required<Qada>;
 /* ── end of reminder control's types ── */
 
 const KEY = "tazkirah:v1";
@@ -364,12 +387,8 @@ export function setPause(pause: Pause | null, today: string) {
   void syncProfile();
 }
 
-/** Whether reminders were paused on `day` (the week strip's): the days noted, and today while a pause goes on. */
-export function pausedOn(s: Pick<AppState, "pauses" | "settings">, day: string, today: string): boolean {
-  if ((Array.isArray(s.pauses) ? s.pauses : []).some((p) => p.from <= day && day <= p.until)) return true;
-  const p = s.settings.pause;
-  return day === today && Boolean(p && today <= p.until);
-}
+/** Whether reminders were paused on `day` (the week strip's, and the automatic qada count's): pause.ts. */
+export { pausedOn } from "./pause";
 
 /** Changes the make-up counter (never synced: it stays on this device). */
 export function updateQada(fn: (q: Qada) => Qada) {

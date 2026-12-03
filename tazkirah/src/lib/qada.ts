@@ -1,10 +1,15 @@
 /**
- * The private make-up (qada) counter's arithmetic. The user types what is left of each prayer and of the
- * fasts, and only their own taps change it: the app never works out what anyone owes, and never counts
- * a prayer from a missing tick or a paused day. It stays on the device (AppState.qada) and is never sent.
+ * The private make-up (qada) counter's arithmetic. The user types what was left of each prayer and of the
+ * fasts before; "+১ আদায় করেছি" takes one off. With its switch on (on unless turned off), from the moment the
+ * counter or the switch is turned on, a prayer left unticked once its day is over is added by itself
+ * (qada-auto.ts): never one from before that moment, nor a day reminders were paused, nor a day the app was
+ * never opened on without asking first; each one added can be taken back. The app decides nothing about what
+ * anyone owes: it counts the unticked prayers as the person chose, and the person can always correct it. The
+ * fasts change only by the user. It stays on the device (AppState.qada) and is never sent.
  */
-import type { Qada, QadaKind } from "./store";
-import { PRAYERS, PRAYER_BN } from "./settings";
+import type { PrayerName } from "@/content/deeds";
+import type { Qada, QadaKind, QadaRun, QadaState } from "./store";
+import { PRAYERS, PRAYER_BN, dateKey } from "./settings";
 import { bn } from "./bn";
 import { addDays, dayIndex, parseYmd, ymdKey } from "./time";
 
@@ -21,8 +26,58 @@ const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
 const whole = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? Math.min(v, QADA_MAX) : 0);
 const record = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
-/** The counter as kept, or off and empty: whatever an older or broken state holds. */
-export function qadaOf(v: unknown): Qada {
+/** How many prayer days of automatic additions are kept to review (Qada.added). */
+export const QADA_ADDED_DAYS = 30;
+/** A run of pending days is kept only this long (a few years, prayer by prayer); the runs themselves, at most this many. */
+const RUN_DAYS_MAX = 3660;
+const RUNS_MAX = 200;
+/** Before any version of the app could have set it: a `since` earlier than this is no moment the count began. */
+const SINCE_MIN = Date.UTC(2024, 0, 1);
+
+/** Real prayers, each once, in the day's order; null when there are none. */
+function prayersOf(v: unknown): PrayerName[] | null {
+  if (!Array.isArray(v)) return null;
+  const list = PRAYERS.filter((p) => v.includes(p));
+  return list.length ? list : null;
+}
+
+/** The pending days as kept: real dates in order, each run with real prayers, none overlapping the one before. */
+function runsOf(v: unknown): QadaRun[] {
+  if (!Array.isArray(v)) return [];
+  const out: QadaRun[] = [];
+  for (const r of v.slice(0, RUNS_MAX)) {
+    const from = dateKey(record(r).from);
+    const until = dateKey(record(r).until);
+    if (!from || !until || from > until || dayIndex(parseYmd(until)) - dayIndex(parseYmd(from)) >= RUN_DAYS_MAX) continue;
+    const raw = record(r).prayers;
+    const prayers = raw === undefined ? PRAYERS : prayersOf(raw);
+    if (!prayers || (out.length && from <= out[out.length - 1].until)) continue;
+    out.push(prayers.length === PRAYERS.length ? { from, until } : { from, until, prayers });
+  }
+  return out;
+}
+
+/** The prayers added by themselves, by real prayer day: the newest QADA_ADDED_DAYS days. */
+function addedOf(v: unknown): Record<string, PrayerName[]> {
+  const out: Record<string, PrayerName[]> = {};
+  const days = Object.keys(record(v))
+    .filter((d) => dateKey(d) !== null)
+    .sort()
+    .slice(-QADA_ADDED_DAYS);
+  for (const d of days) {
+    const list = prayersOf(record(v)[d]);
+    if (list) out[d] = list;
+  }
+  return out;
+}
+
+/**
+ * The counter as kept, or off and empty: whatever an older or broken state holds. The automatic count's parts
+ * a state lacks (one saved before it) or holds broken: its switch on only if the counter is on; its moment
+ * `now` (this version's first run: nothing earlier is ever added) while both are on, else none until they are
+ * turned on; a moment still to come (a clock set wrong) is now; nothing settled, added or pending.
+ */
+export function qadaOf(v: unknown, now: number = Date.now()): QadaState {
   const q = record(v);
   const left: Qada["left"] = {};
   for (const k of QADA_KINDS) {
@@ -36,7 +91,21 @@ export function qadaOf(v: unknown): Qada {
     const fast = whole(record(e).fast);
     if (salah || fast) log[day] = { ...(salah ? { salah } : {}), ...(fast ? { fast } : {}) };
   }
-  return { on: q.on === true, left, log, estimate: q.estimate === true };
+  const on = q.on === true;
+  const auto = typeof q.auto === "boolean" ? q.auto : on;
+  const given = typeof q.since === "number" && Number.isFinite(q.since) && q.since >= SINCE_MIN ? Math.floor(q.since) : null;
+  const since = given !== null ? Math.min(given, now) : on && auto ? now : null;
+  return {
+    on,
+    left,
+    log,
+    estimate: q.estimate === true,
+    auto,
+    since,
+    settled: dateKey(q.settled),
+    added: addedOf(q.added),
+    pending: runsOf(q.pending),
+  };
 }
 
 /** A count as the user typed it, in Bengali or Latin digits; null when it is no whole number. */
